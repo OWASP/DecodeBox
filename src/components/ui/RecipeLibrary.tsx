@@ -165,7 +165,9 @@ export function RecipeLibrary() {
                   <IconButton
                     label={t.library.remove(recipe.name)}
                     onClick={() => {
-                      if (!removeSavedRecipe(recipe.id)) {
+                      if (removeSavedRecipe(recipe.id)) {
+                        setMessage('');
+                      } else {
                         setMessage('Could not delete recipe from browser storage.');
                       }
                     }}
