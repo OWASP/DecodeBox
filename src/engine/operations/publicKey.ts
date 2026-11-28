@@ -569,17 +569,28 @@ export const publicKeyOperations: Operation[] = [
       } catch {
         throw new OperationError('That is not valid JSON.');
       }
-      if (!jwk.kty) throw new OperationError("A JWK needs a 'kty' saying what kind of key it is.");
+      if (!jwk?.kty) throw new OperationError("A JWK needs a 'kty' saying what kind of key it is.");
+
+      if ((jwk.alg !== undefined && typeof jwk.alg !== 'string') ||
+          (jwk.key_ops !== undefined && !Array.isArray(jwk.key_ops)))
+        throw new OperationError('Invalid JWK algorithm or key operations.');
 
       const isPrivate = typeof jwk.d === 'string';
+      const oaepUsages: KeyUsage[] = isPrivate ? ['decrypt', 'unwrapKey'] : ['encrypt', 'wrapKey'];
+      const oaep = jwk.alg?.startsWith('RSA-OAEP') || jwk.use === 'enc' ||
+        jwk.key_ops?.some(usage => oaepUsages.includes(usage as KeyUsage));
+      const rsaName = oaep ? 'RSA-OAEP' : jwk.alg?.startsWith('PS') ? 'RSA-PSS' : 'RSASSA-PKCS1-v1_5';
       const algorithm: RsaHashedImportParams | EcKeyImportParams =
         jwk.kty === 'EC'
           ? { name: 'ECDSA', namedCurve: jwk.crv ?? 'P-256' }
-          : { name: 'RSASSA-PKCS1-v1_5', hash: String(arg(args, 'Hash', 'SHA-256')) };
+          : { name: rsaName, hash: String(arg(args, 'Hash', 'SHA-256')) };
 
       let key: CryptoKey;
       try {
-        key = await subtle().importKey('jwk', jwk, algorithm, true, isPrivate ? ['sign'] : ['verify']);
+        const usage = algorithm.name === 'RSA-OAEP'
+          ? oaepUsages.find(value => jwk.key_ops?.includes(value)) ?? (isPrivate ? 'decrypt' : 'encrypt')
+          : isPrivate ? 'sign' : 'verify';
+        key = await subtle().importKey('jwk', jwk, algorithm, true, [usage]);
       } catch (error) {
         throw new OperationError(
           `That JWK could not be read: ${error instanceof Error ? error.message : 'import failed'}`,

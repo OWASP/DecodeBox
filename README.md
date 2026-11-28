@@ -31,12 +31,13 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 ## JavaScript SDK
 
 Embed operation discovery, recipes and multilayer analysis in a browser or Java-enabled GraalJS.
-The SDK uses the same local processing engine as the workbench. This example uses the existing
-SDK distribution. The official site's SDK paths will become available after deployment.
+The SDK uses the same local processing engine as the workbench. Run `npm ci` and
+`npm run build` with Node.js 24. Save this example as `dist/example.html`, open it in a
+browser and check the console for `Hello`.
 
 ```html
 <meta charset="utf-8">
-<script src="https://decodebox.m4sh.ir/api.js"></script>
+<script src="./api.js"></script>
 <script>
   DecodeBox.ready.then(async () => {
     console.log(await DecodeBox.executeOperation("from-base64", "SGVsbG8=")); // Hello

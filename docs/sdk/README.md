@@ -6,13 +6,13 @@ There is no REST endpoint for submitting data.
 
 ## Quick start
 
-The existing distribution is hosted at [decodebox.m4sh.ir](https://decodebox.m4sh.ir/).
-The same paths under `https://decodebox.owasp.org` are pending official deployment.
-This example uses the existing distribution.
+From the repository root with Node.js 24 installed, run `npm ci` and `npm run build`.
+Save the following as `dist/example.html`, alongside the generated `api.js`. Open it in
+a browser and look for `Hello` in the developer console. This example works offline once built.
 
 ```html
 <meta charset="utf-8">
-<script src="https://decodebox.m4sh.ir/api.js"></script>
+<script src="./api.js"></script>
 <script>
   DecodeBox.ready.then(async () => {
     console.log(await DecodeBox.executeOperation("from-base64", "SGVsbG8=")); // Hello
@@ -32,11 +32,10 @@ The integration build also emits `/sdk/v1/{engineVersion}/SHA256SUMS`. The API v
 the public contract. The engine version follows the project's release. Applications that rely
 on particular operation behavior can pin a release and verify its bytes.
 
-The extensionless alias on the existing Pages site uses `application/octet-stream`.
-Chromium can load it as a classic script under that site's current headers. Use `/api.js` in
-strict MIME environments and the module path for imports. GitHub Pages controls response types.
-The official classic build includes a UTF-8 signature so it also loads in documents that use
-a legacy encoding. When using the existing distribution, declare UTF-8 on the consuming page.
+Publication at `https://decodebox.owasp.org` is pending deployment. GitHub Pages controls
+the response type of `/api`. Use `/api.js` for hosts that require a JavaScript MIME type
+and the module path for imports. The classic bundle carries a UTF-8 signature for pages with
+a legacy character encoding.
 
 ## Integrity and offline use
 

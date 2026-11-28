@@ -25,6 +25,9 @@ if (result.error) throw new Error(result.error.message);
 console.log(result.output); // Hello
 ```
 
+Node.js 22.12+ and 24 can also import the locally built `./sdk/decodebox.mjs` from an
+ES module beside the `sdk` directory. The example above uses only the shared Web APIs.
+
 The web provider uses Web Crypto, secure random bytes, platform encoders, URL parsing and
 compression streams. Inspect `capabilities()` for the actual host. Updating browser or JDK
 time zone data can change historical abbreviations.
@@ -46,7 +49,14 @@ services must be permitted by the embedding host. Restrict host access to truste
 Loading by URL requires host I/O and a GraalJS configuration permitting `js.load-from-url`.
 A locally verified bundle avoids granting remote-loading permission. Processing makes no
 outbound requests. Promises settle at the owning context's microtask checkpoints. Operations
-that sleep or call synchronous Java code occupy that thread.
+that sleep or call synchronous Java code occupy that thread. The provider checks its deadline
+after a blocking call returns. Hosts that require a hard deadline must enforce it externally.
+
+The Java adapter keeps JCA keys and secret bytes in the provider instance that created them.
+Handles carry read-only metadata. Only an extractable key can be exported. For JWK conversion,
+the adapter accepts two-prime RSA private keys with complete CRT fields, and P-256, P-384 or
+P-521 EC keys. It checks declared uses, algorithm identifiers and public/private components.
+Choose the matching RSA hash in the JWK to PEM operation.
 
 ## ZAP
 

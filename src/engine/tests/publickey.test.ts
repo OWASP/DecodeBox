@@ -314,6 +314,16 @@ describe('key generation and conversion', () => {
     expect(back.replace(/\s/g, '')).toBe(EC_PUBLIC.replace(/\s/g, ''));
   }, 30000);
 
+  it.each([
+    ['RSA-OAEP-256', 'enc', 'wrapKey'],
+    ['PS256', 'sig', 'verify'],
+    ['RS256', 'sig', 'verify'],
+  ])('converts %s JWK metadata to the original public PEM', async (alg, use, usage) => {
+    const jwk = JSON.parse(await run(RSA_PUBLIC, 'pem-to-jwk'));
+    const input = JSON.stringify({ ...jwk, alg, use, key_ops: [usage] });
+    expect((await run(input, 'jwk-to-pem')).replace(/\s/g, '')).toBe(RSA_PUBLIC.replace(/\s/g, ''));
+  });
+
   it('converts an RSA public key to JWK', async () => {
     const jwk = JSON.parse(await run(RSA_PUBLIC, 'pem-to-jwk')) as {
       kty: string;

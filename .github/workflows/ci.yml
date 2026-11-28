@@ -78,6 +78,10 @@ jobs:
             if (DecodeBox.capabilities().runtime !== "graaljs-java") throw Error("Java provider missing");
             DecodeBox.executeOperation("sha-256", "abc").then(print);
           ' | grep -Fx ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+          node_modules/.bin/rolldown src/engine/tests/java-key-handles.check.js \
+            --format iife --platform neutral --file "$RUNNER_TEMP/key-handles.js"
+          "$RUNNER_TEMP/graaljs/bin/js" "$RUNNER_TEMP/key-handles.js" | tee "$RUNNER_TEMP/key-handles.log"
+          grep -Fxq 'Java key handles passed' "$RUNNER_TEMP/key-handles.log"
 
       - name: Report bundle size
         run: |
