@@ -33,7 +33,11 @@ export function RecipeLibrary() {
 
   const save = () => {
     if (toSave.length === 0) return;
-    saveCurrentRecipe(name, toSave);
+    if (!saveCurrentRecipe(name, toSave)) {
+      setMessage('Could not save recipe to browser storage.');
+      return;
+    }
+    setMessage('');
     setName('');
   };
 
@@ -160,7 +164,11 @@ export function RecipeLibrary() {
                   </button>
                   <IconButton
                     label={t.library.remove(recipe.name)}
-                    onClick={() => removeSavedRecipe(recipe.id)}
+                    onClick={() => {
+                      if (!removeSavedRecipe(recipe.id)) {
+                        setMessage('Could not delete recipe from browser storage.');
+                      }
+                    }}
                     className="h-7 w-7 shrink-0"
                   >
                     <Trash2 size={12} aria-hidden="true" />
