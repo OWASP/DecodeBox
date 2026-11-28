@@ -73,6 +73,7 @@ export const t = {
   layout: {
     panes: 'Workspace panes',
     skipToInput: 'Skip to input',
+    backToWorkspace: 'Back to workspace',
     maximiseOutput: 'Maximise the output group',
     restore: 'Restore the layout',
     resizeOperations: 'Resize the operations pane',

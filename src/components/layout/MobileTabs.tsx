@@ -1,22 +1,24 @@
-import { FileInput, FileOutput, ListOrdered, Wrench } from 'lucide-react';
+import { FileInput, FileOutput, ListOrdered, Search, Wrench } from 'lucide-react';
 import { useStore, type MobilePane } from '../../store/useStore';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
 
-const TABS: Array<{ id: MobilePane; label: string; Icon: typeof Wrench }> = [
+const TABS: Array<{ id: MobilePane | 'search'; label: string; Icon: typeof Wrench }> = [
   { id: 'input', label: t.input.title, Icon: FileInput },
   { id: 'recipe', label: t.recipe.title, Icon: ListOrdered },
   { id: 'output', label: t.output.title, Icon: FileOutput },
   { id: 'operations', label: t.operations.title, Icon: Wrench },
+  { id: 'search', label: t.activity.search, Icon: Search },
 ];
 
 export function MobileTabs() {
   const mobilePane = useStore((s) => s.mobilePane);
   const setMobilePane = useStore((s) => s.setMobilePane);
+  const setActivity = useStore((s) => s.setActivity);
   const steps = useStore((s) => s.steps);
   const chain = useStore((s) => s.chain);
 
-  const badge: Partial<Record<MobilePane, number>> = {
+  const badge: Partial<Record<MobilePane | 'search', number>> = {
     recipe: steps.length,
     output: chain.length > 1 ? chain.length - 1 : 0,
   };
@@ -33,7 +35,7 @@ export function MobileTabs() {
           <button
             key={id}
             type="button"
-            onClick={() => setMobilePane(id)}
+            onClick={() => (id === 'search' ? setActivity('search') : setMobilePane(id))}
             aria-current={active ? 'page' : undefined}
             className={cx(
               'flex flex-1 flex-col items-center gap-0.5 py-2 transition-colors duration-150 ease-smooth',
