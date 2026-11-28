@@ -129,9 +129,9 @@ interface State {
   openLayer: (steps: RecipeStep[]) => void;
 
   analyseDeeper: () => void;
-  saveCurrentRecipe: (name: string, steps?: RecipeStep[]) => void;
+  saveCurrentRecipe: (name: string, steps?: RecipeStep[]) => boolean;
   loadSavedRecipe: (id: string) => void;
-  removeSavedRecipe: (id: string) => void;
+  removeSavedRecipe: (id: string) => boolean;
   importRecipes: (raw: string, operations?: OperationDef[]) => ImportResult;
   exportRecipes: () => string;
 
@@ -713,7 +713,10 @@ export const useStore = create<State>((set, get) => ({
   toggleWhy: () => set((s) => ({ whyOpen: !s.whyOpen })),
 
   saveCurrentRecipe: (name, steps) => {
-    set({ savedRecipes: saveRecipe(name, steps ?? get().steps) });
+    const result = saveRecipe(name, steps ?? get().steps);
+    if (!result.ok) return false;
+    set({ savedRecipes: result.recipes });
+    return true;
   },
 
   loadSavedRecipe: (id) => {
@@ -725,7 +728,10 @@ export const useStore = create<State>((set, get) => ({
   },
 
   removeSavedRecipe: (id) => {
-    set({ savedRecipes: deleteRecipe(id) });
+    const result = deleteRecipe(id);
+    if (!result.ok) return false;
+    set({ savedRecipes: result.recipes });
+    return true;
   },
 
   importRecipes: (raw, operations) => {

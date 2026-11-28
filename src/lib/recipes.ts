@@ -247,18 +247,21 @@ function persist(recipes: SavedRecipe[]): { recipes: SavedRecipe[]; ok: boolean 
   return { recipes: trimmed, ok };
 }
 
-export function saveRecipe(name: string, steps: RecipeStep[]): SavedRecipe[] {
+export function saveRecipe(
+  name: string,
+  steps: RecipeStep[],
+): { recipes: SavedRecipe[]; ok: boolean } {
   const recipe: SavedRecipe = {
     id: randomId('r'),
     name: name.trim() || 'Untitled recipe',
     steps: steps.map((s) => ({ ...s, args: s.args.map((a) => ({ ...a })) })),
     savedAt: Date.now(),
   };
-  return persist([recipe, ...loadRecipes()]).recipes;
+  return persist([recipe, ...loadRecipes()]);
 }
 
-export function deleteRecipe(id: string): SavedRecipe[] {
-  return persist(loadRecipes().filter((r) => r.id !== id)).recipes;
+export function deleteRecipe(id: string): { recipes: SavedRecipe[]; ok: boolean } {
+  return persist(loadRecipes().filter((r) => r.id !== id));
 }
 
 export function instantiate(recipe: SavedRecipe): RecipeStep[] {
