@@ -41,7 +41,7 @@ function fixture(t) {
   fs.mkdirSync(config, { mode: 0o700 });
   const env = { PATH: bin, HOME: dir, GH_CONFIG_DIR: config, FAKE_GH_STATE: file, RUNNER_TEMP: dir,
     GITHUB_OUTPUT: path.join(dir, 'output'), GITHUB_REPOSITORY: 'OWASP/DecodeBox',
-    REPLACE_STANDALONE: 'false', VERIFY_ONLY: 'false', RELEASE_TAG: tag, RELEASE_ID: '901', RELEASE_VERSION: '0.1.2',
+    REPLACE_STANDALONE: 'false', RELEASE_TAG: tag, RELEASE_ID: '901', RELEASE_VERSION: '0.1.2',
     ORIGINAL_TITLE: title, ORIGINAL_NOTES: notes };
   function check(r, success) {
     assert.ifError(r.error);
@@ -121,7 +121,8 @@ test('normal release records an idempotent baseline, verifies the build digest, 
   const release = f.read().release;
   assert.equal(release.name, 'OWASP DecodeBox ' + tag);
   assert.equal(release.body.split('## Standalone Edition').length, 2);
-  assert.equal(release.body.split('@alice made their first contribution').length, 2);
+  assert(release.body.includes('by [@alice](https://github.com/alice)'));
+  assert.equal(release.body.split('[@alice](https://github.com/alice) made their first contribution').length, 2);
   assert.match(release.body, /<!-- decodebox-release-notes:v2 formatted /);
   const archive = release.body.match(/ ([A-Za-z0-9+/]+=*) [a-f0-9]{64} -->$/)[1];
   assert.deepEqual(JSON.parse(Buffer.from(archive, 'base64')), [title, notes]);
@@ -253,6 +254,20 @@ test('baseline rechecks the creation response before PATCH', t => {
   assert.equal(f.read().release.body, 'Maintainer edit before baseline.');
 });
 
+test('an interrupted PR lookup leaves the baseline available for a retry', t => {
+  const f = fixture(t);
+  f.cli('baseline');
+  f.standalone();
+  const baseline = f.read().release.body;
+  f.fault('PR lookup');
+  f.cli('format', false);
+  assert.equal(f.read().release.body, baseline);
+  assert.equal(f.patchCount(), 1);
+  f.fault();
+  f.cli('repair');
+  assert(f.read().release.body.includes('by [@alice](https://github.com/alice)'));
+});
+
 test('invalid repository and protected tags make no CLI calls', t => {
   const f = fixture(t);
   for (const repo of ['', 'OWASP/..', 'a/b/c', 'OWASP/DecodeBox?other'])
@@ -264,7 +279,7 @@ test('invalid repository and protected tags make no CLI calls', t => {
   assert.deepEqual(f.read().calls, []);
 });
 
-test('SDK manifest is immutable and repair can only verify it', t => {
+test('the release uploads only HTML and still verifies local and legacy SDK manifests', t => {
   const f = fixture(t);
   const step = action.find(s => s.id === 'manifest');
   const node = action.find(s => s.uses?.startsWith('actions/setup-node@'));
@@ -272,17 +287,16 @@ test('SDK manifest is immutable and repair can only verify it', t => {
   assert.match(action.find(s => s.id === 'build').run, /npm run check:sdk-dist/);
   const directory = path.join(f.dir, 'dist/sdk/v1/0.1.2');
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(directory, 'SHA256SUMS'), 'checksums\\n');
-  f.env.VERIFY_ONLY = 'true';
-  f.shell(step, false);
-  assert.equal(f.read().manifest, undefined);
-  f.env.VERIFY_ONLY = 'false';
-  f.shell(step);
-  f.env.VERIFY_ONLY = 'true';
-  f.shell(step);
+  const manifest = 'checksums\n';
+  f.shell(step, false); // Missing local manifest.
+  fs.writeFileSync(path.join(directory, 'SHA256SUMS'), manifest);
+  f.standalone();
+  f.shell(step); // Future releases have no checksum asset.
+  assert.deepEqual(f.read().calls.filter(([args]) => args[0] === 'release' && args[1] === 'upload'),
+    [[['release', 'upload', tag, path.join(f.dir, name)], null]]);
+  f.change(s => { s.manifest = manifest; });
+  f.shell(step); // Older releases can already have the matching asset.
   f.change(s => { s.manifest = 'different bytes'; });
-  f.shell(step, false);
-  f.env.VERIFY_ONLY = 'false';
   f.shell(step, false);
   assert.equal(f.read().manifest, 'different bytes');
 });

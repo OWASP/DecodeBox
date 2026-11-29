@@ -9,7 +9,7 @@ inputs:
     required: false
     default: 'false'
   verify-only:
-    description: Check the existing SDK manifest before notes repair without uploading assets.
+    description: Verify the tagged SDK build and any legacy checksum asset before notes repair.
     required: false
     default: 'false'
 outputs:
@@ -117,7 +117,7 @@ runs:
             any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)'
         echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-    - name: Attach the verified SDK manifest for SDK-capable tags
+    - name: Check the SDK manifest against any existing release asset
       id: manifest
       if: >-
         success() && steps.build.outcome == 'success' && hashFiles('released-source/scripts/build-sdk.mjs') != '' &&
@@ -128,18 +128,11 @@ runs:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         RELEASE_TAG: ${{ inputs.tag }}
-        VERIFY_ONLY: ${{ inputs.verify-only }}
       run: |
         manifest="dist/sdk/v1/${RELEASE_TAG#v}/SHA256SUMS"
         asset="DecodeBox-SDK-$RELEASE_TAG-SHA256SUMS"
         test -s "$manifest"
         names=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
-        if ! grep -Fxq "$asset" <<< "$names"; then
-          if [[ "$VERIFY_ONLY" == true ]]; then
-            echo "::error::Missing SDK manifest. Run the release_tag rebuild first."
-            exit 1
-          fi
-          cp "$manifest" "$RUNNER_TEMP/$asset"
-          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$asset"
+        if grep -Fxq "$asset" <<< "$names"; then
+          gh release download "$RELEASE_TAG" --pattern "$asset" --output - | cmp - "$manifest"
         fi
-        gh release download "$RELEASE_TAG" --pattern "$asset" --output - | cmp - "$manifest"

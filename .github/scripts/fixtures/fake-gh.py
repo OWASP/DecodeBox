@@ -38,10 +38,6 @@ name = f"OWASP-DecodeBox-Standalone-{tag}.html"
 manifest = f"DecodeBox-SDK-{tag}-SHA256SUMS"
 if args == ["release", "view", tag, "--json", "assets", "--jq", ".assets[].name"]:
     finish(manifest if "manifest" in state else "")
-if args == ["release", "upload", tag, str(file.parent / manifest)]:
-    assert "manifest" not in state
-    state["manifest"] = (file.parent / manifest).read_text()
-    finish()
 if args == ["release", "download", tag, "--pattern", manifest, "--output", "-"]:
     finish(state["manifest"].encode())
 if args[:2] == ["release", "upload"]:
@@ -80,9 +76,11 @@ if method == "POST" and route == "releases/generate-notes":
         finish(code=1)
     line = "* @alice made their first contribution in https://github.com/OWASP/DecodeBox/pull/31"
     finish({"body": "## New Contributors\n" + line + "\n" + line})
-if method == "GET" and route == "pulls/31":
-    finish(dict(number=31, merge_commit_sha="a" * 40, user=dict(login="alice"), base=dict(ref="main", repo=dict(full_name="OWASP/DecodeBox")),
-                merged_at="2026-11-20T00:00:00Z"))
+if method == "GET" and route == "commits/" + "a" * 40 + "/pulls?per_page=100&page=1":
+    if state.get("fault") == "PR lookup":
+        finish(code=1)
+    finish([dict(number=31, merge_commit_sha="a" * 40, user=dict(login="alice", html_url="https://github.com/alice"),
+                 base=dict(ref="main", repo=dict(full_name="OWASP/DecodeBox")), merged_at="2026-11-20T00:00:00Z")])
 if method == "GET" and route == f"compare/v0.1.1...{tag}?per_page=100&page=1":
     finish(dict(status="ahead", total_commits=1, commits=[dict(sha="a" * 40)]))
 if method == "PATCH" and route == f"releases/{release['id']}":
