@@ -5,6 +5,14 @@ All notable changes to OWASP DecodeBox are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.1](https://github.com/OWASP/DecodeBox/compare/v0.3.0...v0.3.1) (2026-11-29)
+
+### Fixed
+
+- **mobile:** keep navigation visible in Search and CTF ([`d18362b`](https://github.com/OWASP/DecodeBox/commit/d18362bc688ea75166ceb1a7f610ae2d3e3e0a80), [#47](https://github.com/OWASP/DecodeBox/pull/47))
+- **mobile:** keep navigation visible in Search/CTF ([`b22f3f3`](https://github.com/OWASP/DecodeBox/commit/b22f3f335b873a6ae4bd479118652424e7a17537))
+- **release:** improve contributor attribution and release assets ([`e59438b`](https://github.com/OWASP/DecodeBox/commit/e59438b9dadc5757bf8ee70999ab2d7b5c49a71d), [#45](https://github.com/OWASP/DecodeBox/pull/45))
+
 ## [0.3.0](https://github.com/OWASP/DecodeBox/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 ### Added
