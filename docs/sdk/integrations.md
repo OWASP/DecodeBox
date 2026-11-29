@@ -2,20 +2,26 @@
 
 ## Browser and TypeScript
 
-Load a classic script as shown in the [quick start](README.md#quick-start), or import the ES
-module in a module script. Serve the file with a JavaScript MIME type. Cross-origin imports
-also require CORS. For a restrictive CSP, serve a verified copy from an allowed origin.
-Browser cryptography requires the host's secure-context APIs.
+For a classic script, use the [hosted browser Quick Start](README.md#quick-start). After
+official deployment, browser ES modules can import the hosted module directly. Place this
+JavaScript in a `<script type="module">` block or an external module.
 
 ```js
-import DecodeBox from "./sdk/decodebox.mjs";
+import DecodeBox from "https://decodebox.owasp.org/sdk/decodebox.mjs";
 await DecodeBox.ready;
 const encoded = await DecodeBox.executeOperation("to-base64", "Hello");
 console.log(encoded); // SGVsbG8=
 ```
 
-For TypeScript, keep `decodebox.d.mts` next to `decodebox.mjs` and use a resolver that
-understands ESM declarations, such as `NodeNext` or `Bundler`.
+Serve JavaScript with a JavaScript MIME type such as `text/javascript`. Cross-origin module
+imports require a CORS response allowing the consuming origin. Classic script tags normally
+load cross-origin without CORS, but cross-origin subresource integrity checks require CORS.
+If the page has a Content Security Policy, permit the SDK origin in its script policy and
+put the initialization code in an allowed external script or authorize it with a nonce or hash.
+Use HTTPS or localhost for operations that require browser Web Crypto.
+
+For TypeScript, keep `decodebox.d.mts` next to a local copy of `decodebox.mjs` in a `sdk`
+directory beside the consuming module. Use a resolver such as `NodeNext` or `Bundler`.
 
 ```ts
 import sdk, { type Step } from "./sdk/decodebox.mjs";
@@ -60,9 +66,13 @@ Choose the matching RSA hash in the JWK to PEM operation.
 
 ## ZAP
 
-In the Script Console, select **Stand Alone** and **ECMAScript : Graal.js**. Set the
-`DECODEBOX_SDK` environment variable to the absolute path to a verified local classic bundle
-before starting ZAP. Run this script and check its output in the console.
+The native add-on defaults to the extensionless `/api` in Hosted SDK mode. See the
+[distribution path comparison](README.md#understanding-decodebox-sdk-distribution-paths)
+for its role and deployment status.
+
+To run a local SDK in the Script Console, select **Stand Alone** and **ECMAScript : Graal.js**.
+Set `DECODEBOX_SDK` to the absolute path of a verified classic bundle before starting ZAP.
+Run this script and check its output in the console.
 
 ```js
 const path = Java.type("java.lang.System").getenv("DECODEBOX_SDK");
@@ -79,4 +89,4 @@ The separate [native ZAP add-on](https://github.com/m4sh-wacker/DecodeBox-ZAP-Ad
 has its own trust policy. It checks SDK size, API major and SHA-256. A changed bundle needs
 a separately trusted digest or the add-on's supported approval process. A plain checksum list
 does not satisfy its signed-manifest mode. Host permissions and trusted pins are managed by the
-consumer. See [integrity and offline use](README.md#integrity-and-offline-use).
+consumer. See [release verification](README.md#verify-a-release).

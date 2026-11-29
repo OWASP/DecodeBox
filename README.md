@@ -30,23 +30,24 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 
 ## JavaScript SDK
 
-Embed operation discovery, recipes and multilayer analysis in a browser or Java-enabled GraalJS.
-The SDK uses the same local processing engine as the workbench. Run `npm ci` and
-`npm run build` with Node.js 24. Save this example as `dist/example.html`, open it in a
-browser and check the console for `Hello`.
+Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled GraalJS.
+**Official SDK deployment is pending.** Once published, add this snippet to an HTML page
+and open the console to see `Hello`. The hosted SDK runs in the browser without a local build.
 
 ```html
 <meta charset="utf-8">
-<script src="./api.js"></script>
+<script src="https://decodebox.owasp.org/api.js"></script>
 <script>
   DecodeBox.ready.then(async () => {
-    console.log(await DecodeBox.executeOperation("from-base64", "SGVsbG8=")); // Hello
+    const result = await DecodeBox.executeOperation("from-base64", "SGVsbG8=");
+    console.log(result); // Hello
   });
 </script>
 ```
 
-See the [SDK guide](docs/sdk/README.md) for versioned downloads, module imports and integrity
-verification. See [runtime integrations](docs/sdk/integrations.md) for TypeScript and ZAP.
+The [SDK guide](docs/sdk/README.md) explains the distribution paths and versioning.
+To use the SDK before deployment, follow
+[local and offline setup](docs/sdk/README.md#local-development--offline-usage).
 
 ## Development
 

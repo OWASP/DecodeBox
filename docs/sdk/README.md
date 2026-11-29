@@ -1,59 +1,115 @@
 # JavaScript SDK
 
-DecodeBox exposes the workbench engine to browsers and Java-enabled GraalJS. Processing takes
-place in the consuming runtime. The `/api` resource distributes the classic JavaScript SDK.
-There is no REST endpoint for submitting data.
+DecodeBox runs operations, recipes and multilayer analysis in the consuming application.
+The hosted browser SDK needs only a script tag.
 
 ## Quick start
 
-From the repository root with Node.js 24 installed, run `npm ci` and `npm run build`.
-Save the following as `dist/example.html`, alongside the generated `api.js`. Open it in
-a browser and look for `Hello` in the developer console. This example works offline once built.
+**Official deployment is pending.** The official `/api.js` and `/api` URLs currently return
+HTTP 404. To use the SDK before publication, follow
+[Local Development & Offline Usage](#local-development--offline-usage).
+
+Once published, paste this example into an HTML page and open the browser console. It loads
+the classic SDK, waits for initialization and decodes `SGVsbG8=` to `Hello`. Hosted usage
+requires no clone, Node.js installation, package manager or build.
+
+```html
+<meta charset="utf-8">
+<script src="https://decodebox.owasp.org/api.js"></script>
+<script>
+  DecodeBox.ready.then(async () => {
+    const result = await DecodeBox.executeOperation("from-base64", "SGVsbG8=");
+    console.log(result); // Hello
+  });
+</script>
+```
+
+Input stays in the browser. For module imports, TypeScript and host-specific requirements,
+see [runtime integrations](integrations.md). For operations, arguments and recipes, see
+the [API reference](api-reference.md).
+
+## Understanding DecodeBox SDK Distribution Paths
+
+`https://decodebox.owasp.org/api` is the extensionless entry point for the classic JavaScript
+SDK. Existing integrations use it, including the DecodeBox ZAP add-on’s default **Hosted SDK**
+configuration. Once deployed, a GET downloads the script. There is no REST service accepting JSON
+requests for server-side encoding or decoding. Call `DecodeBox` in your application.
+
+`https://decodebox.owasp.org/api.js` is the recommended entry point for new browser
+integrations. The extension identifies it as JavaScript and helps static hosts choose a
+JavaScript MIME type. Both aliases come from one generated classic bundle. The deployment
+checks compare their bytes and execute them in Chromium. Their production identity, versions
+and MIME types still need verification once the official files are published.
+
+| Feature | `/api` | `/api.js` |
+| --- | --- | --- |
+| Purpose | Extensionless SDK entry point | Explicit JavaScript entry point |
+| Distribution | Classic JavaScript SDK | Classic JavaScript SDK |
+| REST API | No | No |
+| Browser integration | Supported | Recommended |
+| Existing ZAP configuration | Preserved | Alternative where supported |
+| New browser integrations | Compatible | Recommended |
+| Public SDK API | Same, subject to deployment verification | Same, subject to deployment verification |
+
+### Distribution
+
+The SDK source lives in [src/sdk](../../src/sdk). The build writes the following static files
+under `dist/`. After publication their paths are relative to `https://decodebox.owasp.org`.
+
+| Format | Aliases that follow the current build | Immutable engine release |
+| --- | --- | --- |
+| Classic script, global `DecodeBox` | `/api`, `/api.js`, `/sdk/decodebox.js`, `/sdk/v1/decodebox.js` | `/sdk/v1/{engineVersion}/decodebox.js` |
+| ES module | `/sdk/decodebox.mjs`, `/sdk/v1/decodebox.esm.js` | `/sdk/v1/{engineVersion}/decodebox.mjs` |
+| TypeScript module declarations | `/sdk/decodebox.d.mts` | `/sdk/v1/{engineVersion}/decodebox.d.mts` |
+
+`v1` is the API major. Replace `{engineVersion}` with the project release version when pinning
+a build. The release directory also contains `SHA256SUMS`. The Pages workflow retains published
+version directories and rejects changes to their contents.
+
+## Local Development & Offline Usage
+
+For offline use or self-hosting, keep a verified copy of the classic bundle alongside your page.
+Once official SDK releases are available, you can obtain a versioned bundle directly.
+To build from source now, install Node.js 24 and run the following commands.
+
+```sh
+git clone https://github.com/OWASP/DecodeBox.git
+cd DecodeBox
+git switch feat/javascript-sdk # While the SDK is under review in PR #41
+npm ci
+npm run build
+```
+
+For a published SDK release, select its Git tag in place of the review branch. The build creates
+`dist/api.js` and the `dist/sdk/` tree shown above. Save this as `dist/example.html` and open
+it from disk, or copy both `example.html` and `api.js` to your own static site.
 
 ```html
 <meta charset="utf-8">
 <script src="./api.js"></script>
 <script>
   DecodeBox.ready.then(async () => {
-    console.log(await DecodeBox.executeOperation("from-base64", "SGVsbG8=")); // Hello
+    const result = await DecodeBox.executeOperation("from-base64", "SGVsbG8=");
+    console.log(result); // Hello
   });
 </script>
 ```
 
-## Distribution
+The browser can open these two files and print `Hello` with the network disconnected. To update,
+obtain or build the new release, verify its digest, then replace the local bundle and update
+any integrity pin your application uses.
 
-| Format | Following the current build | Fixed engine release |
-| --- | --- | --- |
-| Classic | `/api`, `/api.js`, `/sdk/decodebox.js`, `/sdk/v1/decodebox.js` | `/sdk/v1/{engineVersion}/decodebox.js` |
-| ES module | `/sdk/decodebox.mjs`, `/sdk/v1/decodebox.esm.js` | `/sdk/v1/{engineVersion}/decodebox.mjs` |
-| Module declarations | `/sdk/decodebox.d.mts` | `/sdk/v1/{engineVersion}/decodebox.d.mts` |
-
-The integration build also emits `/sdk/v1/{engineVersion}/SHA256SUMS`. The API version tracks
-the public contract. The engine version follows the project's release. Applications that rely
-on particular operation behavior can pin a release and verify its bytes.
-
-Publication at `https://decodebox.owasp.org` is pending deployment. GitHub Pages controls
-the response type of `/api`. Use `/api.js` for hosts that require a JavaScript MIME type
-and the module path for imports. The classic bundle carries a UTF-8 signature for pages with
-a legacy character encoding.
-
-## Integrity and offline use
+### Verify a release
 
 For an official release that includes the SDK, obtain `DecodeBox-SDK-vX.Y.Z-SHA256SUMS`
 from the corresponding [OWASP release](https://github.com/OWASP/DecodeBox/releases).
-Download the three versioned files into one directory and run the following there,
-substituting the actual release tag.
+Place the three versioned SDK files and the trusted manifest in one directory. With the actual
+release tag substituted in the filename, verify the files.
 
 ```sh
 sha256sum -c DecodeBox-SDK-vX.Y.Z-SHA256SUMS
 ```
 
-Use the hash of the exact file your integration loads. A digest fetched alongside a file can
-detect corruption. Establish provenance through a separately trusted release or a pin supplied
-by your administrator. The Pages manifest alone cannot authenticate the publisher.
-
-You can serve the verified files from your own static origin, next to the consuming app, or
-load the classic bundle from disk. A local copy includes the engine and its dependencies.
-Processing requires no external network access or package installation.
-
-See the [API reference](api-reference.md) and [runtime integrations](integrations.md).
+The digest must cover the exact file your integration loads. A manifest downloaded alongside
+a bundle detects corruption. Establish provenance through a separately trusted release or a
+digest pinned by your administrator.
