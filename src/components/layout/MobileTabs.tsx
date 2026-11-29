@@ -12,7 +12,7 @@ const TABS: Array<{ id: MobilePane | 'search'; label: string; Icon: typeof Wrenc
 ];
 
 export function MobileTabs() {
-  const mobilePane = useStore((s) => s.mobilePane);
+  const activeTab = useStore((s) => s.view === 'ctf' ? 'search' : s.mobilePane);
   const setMobilePane = useStore((s) => s.setMobilePane);
   const setActivity = useStore((s) => s.setActivity);
   const steps = useStore((s) => s.steps);
@@ -23,19 +23,29 @@ export function MobileTabs() {
     output: chain.length > 1 ? chain.length - 1 : 0,
   };
 
+  function selectTab(id: MobilePane | 'search') {
+    if (id === activeTab) return;
+    if (id === 'search') {
+      setActivity('search');
+    } else {
+      setMobilePane(id);
+      if (activeTab === 'search') setActivity('operations');
+    }
+  }
+
   return (
     <nav
       aria-label={t.layout.panes}
       className="flex shrink-0 border-t border-line bg-surface"
     >
       {TABS.map(({ id, label, Icon }) => {
-        const active = mobilePane === id;
+        const active = activeTab === id;
         const count = badge[id] ?? 0;
         return (
           <button
             key={id}
             type="button"
-            onClick={() => (id === 'search' ? setActivity('search') : setMobilePane(id))}
+            onClick={() => selectTab(id)}
             aria-current={active ? 'page' : undefined}
             className={cx(
               'flex flex-1 flex-col items-center gap-0.5 py-2 transition-colors duration-150 ease-smooth',
