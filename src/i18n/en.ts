@@ -73,6 +73,7 @@ export const t = {
   layout: {
     panes: 'Workspace panes',
     skipToInput: 'Skip to input',
+    backToWorkspace: 'Back to workspace',
     maximiseOutput: 'Maximise the output group',
     restore: 'Restore the layout',
     resizeOperations: 'Resize the operations pane',
@@ -345,6 +346,8 @@ export const t = {
     saved: 'Saved',
     empty: 'Nothing saved yet.',
     remove: (name: string) => `Delete ${name}`,
+    exportRecipes: 'Export all',
+    importRecipes: 'Import',
     storageNote: 'Recipes live in this browser’s storage. Clearing site data removes them.',
   },
 

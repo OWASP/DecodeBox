@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ArrowLeft,
   Binary,
   Check,
   Copy,
@@ -23,6 +24,7 @@ import { bySeverity, confidenceColor, cx } from '../ui/helpers';
 import { LayerFind } from './LayerFind';
 import { Button, ConfidenceBar } from '../ui/primitives';
 import { CopyChip, FindingCard, IndicatorList } from '../analysis/Evidence';
+import { useIsDesktop } from '../../hooks/useMediaQuery';
 
 
 const KIND_ICON: Record<HintKind, typeof Flag> = {
@@ -213,10 +215,24 @@ export function CtfView() {
   const input = useStore((s) => s.input);
   const analysis = useStore((s) => s.analysis);
   const chain = useStore((s) => s.chain);
+  const setActivity = useStore((s) => s.setActivity);
+  const isDesktop = useIsDesktop();
+
+  const back = !isDesktop && (
+    <button
+      type="button"
+      onClick={() => setActivity('operations')}
+      className="inline-flex items-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-micro text-muted transition-colors duration-150 hover:border-accent-line hover:text-text"
+    >
+      <ArrowLeft size={13} aria-hidden="true" />
+      {t.layout.backToWorkspace}
+    </button>
+  );
 
   if (input.trim().length === 0) {
     return (
       <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+        {back}
         <Search size={22} aria-hidden="true" className="text-faint" />
         <h2 className="text-sm font-medium">{t.ctf.emptyTitle}</h2>
         <p className="max-w-md text-xs2 leading-relaxed text-muted">{t.ctf.emptyDetail}</p>
@@ -230,6 +246,7 @@ export function CtfView() {
     <main className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-5">
         <header className="space-y-3">
+          {back}
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-sm font-semibold">{t.ctf.title}</h1>
             <p className="text-micro text-muted">{t.ctf.subtitle}</p>

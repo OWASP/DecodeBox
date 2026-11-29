@@ -28,7 +28,11 @@ import {
   instantiate,
   loadRecipes,
   saveRecipe,
+  importRecipes as importRecipesLib,
+  exportRecipes as exportRecipesLib,
+  normalizeRecipes,
   type SavedRecipe,
+  type ImportResult,
 } from '../lib/recipes';
 
 type Theme = 'light' | 'dark' | 'system';
@@ -47,6 +51,7 @@ interface State {
   recent: string[];
   expandedFolders: Record<string, boolean>;
   savedRecipes: SavedRecipe[];
+  savedRecipesReady: boolean;
 
   selectedStepUid: string | null;
   breakpoints: string[];
@@ -124,9 +129,11 @@ interface State {
   openLayer: (steps: RecipeStep[]) => void;
 
   analyseDeeper: () => void;
-  saveCurrentRecipe: (name: string, steps?: RecipeStep[]) => void;
+  saveCurrentRecipe: (name: string, steps?: RecipeStep[]) => boolean;
   loadSavedRecipe: (id: string) => void;
-  removeSavedRecipe: (id: string) => void;
+  removeSavedRecipe: (id: string) => boolean;
+  importRecipes: (raw: string, operations?: OperationDef[]) => ImportResult;
+  exportRecipes: () => string;
 
   setPaneWidth: (pane: 'operations' | 'recipe', width: number) => void;
   setPaneHeight: (pane: 'input' | 'recipe', height: number) => void;
@@ -255,6 +262,7 @@ export const useStore = create<State>((set, get) => ({
   recent: read<string[]>(RECENT_KEY, []),
   expandedFolders: read<Record<string, boolean>>(EXPANDED_FOLDERS_KEY, {}) ?? {},
   savedRecipes: loadRecipes(),
+  savedRecipesReady: false,
 
   selectedStepUid: null,
   breakpoints: [],
@@ -341,8 +349,11 @@ export const useStore = create<State>((set, get) => ({
     }),
 
   loadOperations: async () => {
-    if (get().operations.length > 0) return;
-    set({ operations: await listOperations() });
+    if (get().savedRecipesReady) return;
+    const operations = get().operations.length > 0 ? get().operations : await listOperations();
+    if (operations.length === 0) return;
+    const savedRecipes = normalizeRecipes(get().savedRecipes, operations);
+    set({ operations, savedRecipes, savedRecipesReady: true });
   },
 
   restoreFromUrl: async () => {
@@ -702,10 +713,14 @@ export const useStore = create<State>((set, get) => ({
   toggleWhy: () => set((s) => ({ whyOpen: !s.whyOpen })),
 
   saveCurrentRecipe: (name, steps) => {
-    set({ savedRecipes: saveRecipe(name, steps ?? get().steps) });
+    const result = saveRecipe(name, steps ?? get().steps);
+    if (!result.ok) return false;
+    set({ savedRecipes: result.recipes });
+    return true;
   },
 
   loadSavedRecipe: (id) => {
+    if (!get().savedRecipesReady || get().operations.length === 0) return;
     const recipe = get().savedRecipes.find((r) => r.id === id);
     if (!recipe) return;
     set({ steps: instantiate(recipe), breakpoints: [], pausedAt: null, dialog: null });
@@ -713,8 +728,19 @@ export const useStore = create<State>((set, get) => ({
   },
 
   removeSavedRecipe: (id) => {
-    set({ savedRecipes: deleteRecipe(id) });
+    const result = deleteRecipe(id);
+    if (!result.ok) return false;
+    set({ savedRecipes: result.recipes });
+    return true;
   },
+
+  importRecipes: (raw, operations) => {
+    const result = importRecipesLib(raw, operations ?? get().operations);
+    if (!result.error) set({ savedRecipes: loadRecipes() });
+    return result;
+  },
+
+  exportRecipes: () => exportRecipesLib(get().savedRecipes),
 
   setPaneHeight: (pane, height) => {
     const paneHeights = { ...get().paneHeights, [pane]: height };
