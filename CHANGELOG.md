@@ -5,6 +5,26 @@ All notable changes to OWASP DecodeBox are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.0](https://github.com/OWASP/DecodeBox/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+### Added
+
+- introduce standalone JavaScript SDK ([`2e9aa51`](https://github.com/OWASP/DecodeBox/commit/2e9aa51f74d2f2f7c5d7f34f0326fd0235ff52de), [#41](https://github.com/OWASP/DecodeBox/pull/41))
+- **sdk:** integrate Java and browser providers with the shared engine ([`5b41c1d`](https://github.com/OWASP/DecodeBox/commit/5b41c1d56bc122daa6a26ae0c2b3a04caa8b0b93))
+
+### Changed
+
+- **repo:** group application entry points and engine regression tests ([`3256e9f`](https://github.com/OWASP/DecodeBox/commit/3256e9fd0dd69a1ca29e191990cb8502fe64ca01))
+
+### Fixed
+
+- add mobile entry and exit for the Search/CTF view ([`b8e555d`](https://github.com/OWASP/DecodeBox/commit/b8e555db5d833eb5df78bbfc56aa8e029213cba9), [#44](https://github.com/OWASP/DecodeBox/pull/44))
+- add mobile Search/CTF navigation ([`3223d1d`](https://github.com/OWASP/DecodeBox/commit/3223d1d932f7e001822139b67381f47e92e90b35))
+- clear stale recipe message after a successful delete ([`431c440`](https://github.com/OWASP/DecodeBox/commit/431c440bb0cc69dec3c2ab19f5f7d48a8e575780), [#42](https://github.com/OWASP/DecodeBox/pull/42))
+- report saved recipe storage failures ([`077c968`](https://github.com/OWASP/DecodeBox/commit/077c968e1235e2984f22b484d236e1739db66d0e))
+- **sdk:** enforce GraalJS key ownership and validate JWK imports ([`059a519`](https://github.com/OWASP/DecodeBox/commit/059a519c39de47d7600125394403c291a5690a13))
+- **sdk:** preserve UTF-8 in classic scripts on legacy pages ([`a9c4253`](https://github.com/OWASP/DecodeBox/commit/a9c4253aeee328257d3d37ce5f0f1f54cfc89cf5))
+
 ## [0.2.0](https://github.com/OWASP/DecodeBox/compare/v0.1.2...v0.2.0) (2026-11-25)
 
 ### Added
