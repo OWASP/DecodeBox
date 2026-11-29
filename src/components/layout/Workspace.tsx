@@ -7,7 +7,6 @@ import { Pipeline } from '../panes/Pipeline';
 import { DetectionSidebar } from '../panes/DetectionSidebar';
 import { EditorTabs } from './EditorTabs';
 import { Splitter } from './Splitter';
-import { MobileTabs } from './MobileTabs';
 import { useIsDesktop } from '../../hooks/useMediaQuery';
 import { t } from '../../i18n/en';
 
@@ -27,14 +26,11 @@ export function Workspace() {
 
   if (!isDesktop) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col">
-          {mobilePane === 'operations' && <OperationsPane />}
-          {mobilePane === 'recipe' && <Pipeline />}
-          {mobilePane === 'input' && <InputPane />}
-          {mobilePane === 'output' && <OutputPane />}
-        </div>
-        <MobileTabs />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {mobilePane === 'operations' && <OperationsPane />}
+        {mobilePane === 'recipe' && <Pipeline />}
+        {mobilePane === 'input' && <InputPane />}
+        {mobilePane === 'output' && <OutputPane />}
       </div>
     );
   }

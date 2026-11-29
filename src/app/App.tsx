@@ -5,6 +5,7 @@ import { useAnalysis } from '../hooks/useAnalysis';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { Header } from '../components/layout/Header';
 import { Workspace } from '../components/layout/Workspace';
+import { MobileTabs } from '../components/layout/MobileTabs';
 import { ActivityBar } from '../components/layout/ActivityBar';
 import { useIsDesktop } from '../hooks/useMediaQuery';
 import { StatusBar } from '../components/layout/StatusBar';
@@ -29,7 +30,7 @@ export default function App() {
   useHotkeys();
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden max-md:pb-[env(safe-area-inset-bottom)]">
       <a
         href="#decodebox-input"
         className="sr-only rounded-control border border-accent-line bg-surface px-3 py-2 text-xs2 font-medium text-text focus:not-sr-only focus:absolute focus:inset-s-2 focus:top-2 focus:z-50"
@@ -44,6 +45,7 @@ export default function App() {
         {view === 'ctf' && <CtfView />}
       </div>
 
+      {!isDesktop && <MobileTabs />}
       <StatusBar />
       {dialog === 'help' && <HelpDialog />}
       {dialog === 'share' && <ShareDialog />}
