@@ -101,15 +101,14 @@ any integrity pin your application uses.
 
 ### Verify a release
 
-For an official release that includes the SDK, obtain `DecodeBox-SDK-vX.Y.Z-SHA256SUMS`
-from the corresponding [OWASP release](https://github.com/OWASP/DecodeBox/releases).
-Place the three versioned SDK files and the trusted manifest in one directory. With the actual
-release tag substituted in the filename, verify the files.
+The versioned SDK directory `/sdk/v1/X.Y.Z/` contains `SHA256SUMS` alongside the classic
+bundle, ES module and TypeScript declarations. Download all four files for the same version
+and run this command in their directory.
 
 ```sh
-sha256sum -c DecodeBox-SDK-vX.Y.Z-SHA256SUMS
+sha256sum -c SHA256SUMS
 ```
 
 The digest must cover the exact file your integration loads. A manifest downloaded alongside
-a bundle detects corruption. Establish provenance through a separately trusted release or a
-digest pinned by your administrator.
+a bundle detects corruption. For an independent integrity check, compare the digest with one
+pinned by your administrator or build the SDK from a trusted release tag and compare manifests.

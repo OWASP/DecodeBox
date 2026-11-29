@@ -2,9 +2,59 @@ const { execFileSync, spawn } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { once } = require('node:events');
 
+// Use the tagged commit range, including PRs whose commit type is hidden in the changelog.
+async function releasePulls(repository, previousTag, tag, api, warn) {
+  const pulls = new Map();
+  for (let page = 1; ; page++) {
+    const range = await api('GET', `compare/${previousTag}...${tag}?per_page=100&page=${page}`);
+    const remaining = range.total_commits - (page - 1) * 100;
+    if (range.status !== 'ahead' || !Number.isSafeInteger(range.total_commits) ||
+        remaining < 1 || range.commits?.length !== Math.min(remaining, 100)) {
+      throw new Error('Incomplete release comparison.');
+    }
+    for (const { sha } of range.commits) {
+      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid release commit.');
+      for (let batch = 1; ; batch++) {
+        const associated = await api('GET', `commits/${sha}/pulls?per_page=100&page=${batch}`);
+        if (!Array.isArray(associated)) throw new Error('Invalid GitHub pull request response.');
+        for (const pr of associated) {
+          if (pr.merge_commit_sha !== sha || !Number.isFinite(Date.parse(pr.merged_at)) ||
+              pr.base?.ref !== 'main' || pr.base.repo?.full_name !== repository ||
+              !Number.isSafeInteger(pr.number) || pr.number < 1) continue;
+          const { login, html_url: profile } = pr.user ?? {};
+          if (typeof login !== 'string' || !/^[a-z\d][a-z\d_-]*(?:\[bot\])?$/i.test(login) ||
+              typeof profile !== 'string' || !/^https:\/\/github\.com\/(?:apps\/)?[a-z\d][a-z\d_-]*$/i.test(profile)) {
+            warn(`No verified GitHub profile for PR #${pr.number}. Omitting its byline.`);
+            continue;
+          }
+          pulls.set(pr.number, { login, byline: `[@${login}](${profile})` });
+        }
+        if (associated.length < 100) break;
+      }
+    }
+    if (remaining <= 100) return pulls;
+  }
+}
+
+function creditChanges(changes, repository, pulls) {
+  const cited = new Set();
+  const url = `https://github.com/${repository}/pull/`;
+  const annotated = changes.replace(/\[#(\d+)\]\((https:\/\/github\.com\/[^)\s]+)\)/g, (link, id, target) => {
+    const number = Number(id);
+    if (target !== url + number || !pulls.has(number) || cited.has(number)) return link;
+    cited.add(number);
+    return `${link} by ${pulls.get(number).byline}`;
+  });
+  const other = [];
+  for (const [number, author] of pulls) {
+    if (!cited.has(number)) other.push(`- [#${number}](${url}${number}) by ${author.byline}`);
+  }
+  return other.length ? [annotated, '### Other merged pull requests', other.join('\n')].join('\n\n') : annotated;
+}
+
 // GitHub supplies first-time status in generated Markdown, not in a structured field.
 // Accept its contributor records only, then confirm the PR author and merge via the pulls API.
-async function newContributors(repository, previousTag, tag, api, warn) {
+async function newContributors(repository, previousTag, tag, pulls, api, warn) {
   let lines;
   try {
     const { body } = await api('POST', 'releases/generate-notes', {
@@ -12,7 +62,7 @@ async function newContributors(repository, previousTag, tag, api, warn) {
     });
     lines = body.split(/\r?\n/);
   } catch {
-    warn('GitHub contributor metadata is unavailable. Omitting credits.');
+    warn('First-time contributor metadata is unavailable. Omitting the New Contributors section.');
     return [];
   }
   const heading = lines.indexOf('## New Contributors');
@@ -45,46 +95,17 @@ async function newContributors(repository, previousTag, tag, api, warn) {
     authors.set(number, author);
   }
 
-  const candidates = new Map();
+  const credits = [];
   for (const [login, number] of records) {
     if (ambiguous.has(login)) continue;
-    let pr;
-    try {
-      pr = await api('GET', `pulls/${number}`);
-    } catch {
-      warn(`Contributor metadata for PR #${number} is unavailable. Skipping it.`);
-      continue;
-    }
-    if (!Number.isFinite(Date.parse(pr?.merged_at)) || !/^[a-f0-9]{40}$/.test(pr?.merge_commit_sha) ||
-        pr.base?.ref !== 'main' || pr.base.repo?.full_name !== repository ||
-        typeof pr.user?.login !== 'string' || pr.user.login.toLowerCase() !== login || String(pr.number) !== number) {
+    const author = pulls.get(Number(number));
+    if (author?.login.toLowerCase() !== login) {
       warn(`Could not confirm the contributor on PR #${number}. Skipping it.`);
       continue;
     }
-    candidates.set(number, pr);
+    credits.push(`- ${author.byline} made their first contribution in [#${number}](https://github.com/${repository}/pull/${number}).`);
   }
-  if (!candidates.size) return [];
-
-  // A real merged PR for this repository may still belong to a different release.
-  const shas = new Set();
-  const wanted = new Set([...candidates.values()].map(pr => pr.merge_commit_sha));
-  try {
-    for (let page = 1; ; page++) {
-      const range = await api('GET', `compare/${previousTag}...${tag}?per_page=100&page=${page}`);
-      const remaining = range.total_commits - (page - 1) * 100;
-      if (range.status !== 'ahead' || !Number.isSafeInteger(range.total_commits) ||
-          remaining < 1 || range.commits?.length !== Math.min(remaining, 100)) {
-        throw new Error('Incomplete release comparison.');
-      }
-      for (const commit of range.commits) if (wanted.has(commit.sha)) shas.add(commit.sha);
-      if (shas.size === wanted.size || remaining <= 100) break;
-    }
-  } catch {
-    warn('Could not verify the release commit range. Omitting credits.');
-    return [];
-  }
-  return [...candidates.values()].filter(pr => shas.has(pr.merge_commit_sha)).map(pr =>
-    `- @${pr.user.login} made their first contribution in [#${pr.number}](https://github.com/${repository}/pull/${pr.number}).`);
+  return credits;
 }
 
 async function formatNotes(original, tag, repository, api, warn) {
@@ -108,13 +129,14 @@ async function formatNotes(original, tag, repository, api, warn) {
   const current = parts(tag);
   const difference = current.findIndex((v, i) => v !== previous[i]);
   if (difference < 0 || current[difference] < previous[difference]) throw new Error('Invalid release version order.');
-  const credits = await newContributors(repository, previousTag, tag, api, warn);
+  const pulls = await releasePulls(repository, previousTag, tag, api, warn);
+  const credits = await newContributors(repository, previousTag, tag, pulls, api, warn);
   const title = `OWASP DecodeBox ${tag}`;
   return [
     `# ${title}`,
     `Changes since [${previousTag}](${comparison}) · ${date}`,
     "## What's Changed",
-    changes,
+    creditChanges(changes, repository, pulls),
     ...(credits.length ? ['## New Contributors', credits.join('\n')] : []),
     '## Standalone Edition',
     `Download \`OWASP-DecodeBox-Standalone-${tag}.html\` from the release assets and open it in your browser.`,

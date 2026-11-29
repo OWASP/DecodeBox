@@ -60,15 +60,22 @@ async function testPublication(options) {
         if (generated instanceof Error) throw generated;
         return { body: generated };
       }
-      if (method === 'GET' && path.startsWith('pulls/')) {
-        const number = Number(path.slice(6));
-        if (number === 38) throw new Error('unavailable');
-        const login = { 31: 'regular', 32: 'new-user', 34: 'another-user' }[number];
-        assert(login, 'unexpected PR lookup');
-        return { number, merge_commit_sha: String(number).padStart(40, '0'), merged_at: '2026-11-20', base: { ref: 'main', repo: { full_name: repository } }, user: { login } };
-      }
+      const included = tag === 'v0.2.0' ? [31, 32, 33, 34, 35, 36] : [31];
       if (method === 'GET' && path === `compare/v0.1.1...${tag}?per_page=100&page=1`)
-        return { status: 'ahead', total_commits: 2, commits: [32, 34].map(n => ({ sha: String(n).padStart(40, '0') })) };
+        return { status: 'ahead', total_commits: included.length, commits: included.map(n => ({ sha: mergeShas[n] })) };
+      const association = /^commits\/([a-f0-9]{40})\/pulls\?per_page=100&page=1$/.exec(path);
+      if (method === 'GET' && association) {
+        const number = included.find(n => mergeShas[n] === association[1]);
+        assert(number, 'unexpected commit lookup');
+        const login = { 31: 'regular', 32: 'new-user', 33: 'regular', 34: 'another-user',
+          35: 'dependabot[bot]', 36: 'docs-author' }[number];
+        const pr = { ...pull(number), user: { login, html_url: 'https://github.com/' +
+          (number === 35 ? 'apps/dependabot' : login) } };
+        return [pr, pr, { ...pr, number: 37, merge_commit_sha: '9'.repeat(40) },
+          { ...pr, number: 38, merged_at: null }, { ...pr, number: 40, base: { ref: 'other' } },
+          { ...pr, number: 41, base: { ref: 'main', repo: { full_name: 'another/project' } } },
+          { ...pr, number: 42, user: null }, { ...pr, number: 43, user: { login, html_url: 'https://example.org/' } }];
+      }
       assert.equal(path, 'releases/901');
       if (method === 'GET') return { ...release };
       assert.equal(method, 'PATCH');
@@ -89,18 +96,24 @@ async function testPublication(options) {
   assert.equal(main.split(url + '/pull/31)').length - 1, 1, 'one PR link for two distinct fixes');
   assert.equal((main.match(/\[#33\]/g) || []).length, 1, 'squash title already references its PR');
   assert(main.includes('[#33](' + url + '/pull/33)'));
-  assert(credits.includes('@new-user made their first contribution in [#32](' + url + '/pull/32)'));
+  assert(main.includes('[#31](' + url + '/pull/31) by [@regular](https://github.com/regular)'));
+  assert(main.includes('[#33](' + url + '/pull/33) by [@regular](https://github.com/regular)'));
+  assert(main.includes('by [@dependabot[bot]](https://github.com/apps/dependabot)'));
+  assert(main.includes('### Other merged pull requests\n\n- [#36](' + url + '/pull/36) by [@docs-author](https://github.com/docs-author)'));
+  assert(!/\/pull\/(?:37|38|40|41|42|43)\)/.test(main));
+  assert(credits.includes('[@new-user](https://github.com/new-user) made their first contribution in [#32](' + url + '/pull/32)'));
   assert(credits.includes('@another-user') && !credits.includes('@regular') && !credits.includes('@incorrect'));
   assert.equal((credits.match(/made their first contribution/g) || []).length, 2);
-  assert.equal(full.calls.filter(([, path]) => path === 'pulls/32').length, 1);
-  assert(full.warnings.length > 0 && !full.calls.some(([, path]) => path === 'pulls/37'));
+  assert.equal(full.calls.filter(([, path]) => path === `commits/${mergeShas[32]}/pulls?per_page=100&page=1`).length, 1);
+  assert(full.warnings.some(message => message.includes('PR #31')));
+  assert(full.warnings.some(message => message.includes('No verified GitHub profile for PR #42')));
   for (const text of [expected, '## New Contributors', '## Standalone Edition']) assert.equal(full.body.split(text).length, 2);
   assert(full.body.includes('OWASP-DecodeBox-Standalone-v0.2.0.html') && full.body.includes('open it in your browser'));
   assert(full.body.includes('offline') && full.body.includes('locally') && full.body.includes('no installation or server'));
   for (const metadata of [
     nativeChanges,
     '## New Contributors\n' + first('incorrect', 31),
-    '## New Contributors\n' + first('regular', 31), // Real author, merge outside the tag range.
+    '## New Contributors\n' + first('regular', 37), // Associated PR, merge outside the tag range.
     ['## New Contributors', first('new-user', 32), first('new-user', 34)].join('\n'),
     ['## New Contributors', first('new-user', 32), first('another-user', 32)].join('\n'),
     ['## New Contributors', first('new-user', 32), '## New Contributors'].join('\n'),
@@ -109,6 +122,7 @@ async function testPublication(options) {
     const result = await exercise(fixes, metadata);
     assert(result.body.includes('### Fixed') && !result.body.includes('### Added') && !result.body.includes('## New Contributors'));
     assert(result.body.includes('OWASP-DecodeBox-Standalone-v0.1.2.html'));
+    assert(result.body.includes('by [@regular](https://github.com/regular)'));
     if (typeof metadata !== 'string') assert(result.warnings.length);
   }
   for (const tag of ['v0.1.0', 'v0.1.1']) await assert.rejects(exercise(fixes, native, { tag }), /protected/);
