@@ -7,7 +7,6 @@ const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const YAML = require('yaml'); // From the pinned Release Please toolchain.
 
-const script = path.join(__dirname, 'publish-release-notes.cjs');
 const workflow = YAML.parse(fs.readFileSync('.github/workflows/release-please.yml', 'utf8')).jobs;
 const action = YAML.parse(fs.readFileSync('.github/actions/standalone-release/action.yml', 'utf8')).runs.steps;
 const upload = action.find(step => step.id === 'standalone');
@@ -17,9 +16,17 @@ const title = 'v0.1.2';
 const notes = '## [0.1.2](https://github.com/OWASP/DecodeBox/compare/v0.1.1...v0.1.2) (2026-11-22)\n\n### Fixed\n\n- Restore a preference.';
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decodebox-release-'));
+  // PATH will contain this one directory. Ignore caller-controlled TMPDIR (it can contain ':').
+  const dir = fs.mkdtempSync('/tmp/decodebox-release-');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const gh = path.join(dir, 'gh');
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin);
+  const gh = path.join(bin, 'gh');
+  fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+  // The workflow runs on Ubuntu. Expose only the utilities its tested steps need.
+  for (const tool of ['python3', 'jq', 'cp', 'cut', 'sha256sum', 'grep', 'cmp']) {
+    fs.symlinkSync('/usr/bin/' + tool, path.join(bin, tool));
+  }
   fs.copyFileSync(path.join(__dirname, 'fixtures/fake-gh.py'), gh);
   fs.chmodSync(gh, 0o755);
   fs.mkdirSync(path.join(dir, 'dist'));
@@ -30,18 +37,26 @@ function fixture(t) {
   const write = state => fs.writeFileSync(file, JSON.stringify(state));
   write({ calls: [], release: { tag_name: tag, id: 901, name: title, body: notes, draft: false,
     published_at: '2026-11-22T00:00:00Z', assets: [] } });
-  const env = { PATH: dir + ':' + process.env.PATH, HOME: dir, FAKE_GH_STATE: file, RUNNER_TEMP: dir,
+  const config = path.join(dir, 'gh-config');
+  fs.mkdirSync(config, { mode: 0o700 });
+  const env = { PATH: bin, HOME: dir, GH_CONFIG_DIR: config, FAKE_GH_STATE: file, RUNNER_TEMP: dir,
     GITHUB_OUTPUT: path.join(dir, 'output'), GITHUB_REPOSITORY: 'OWASP/DecodeBox',
-    GH_TOKEN: 'offline-fixture', RELEASE_TAG: tag, RELEASE_ID: '901', RELEASE_VERSION: '0.1.2',
+    REPLACE_STANDALONE: 'false', VERIFY_ONLY: 'false', RELEASE_TAG: tag, RELEASE_ID: '901', RELEASE_VERSION: '0.1.2',
     ORIGINAL_TITLE: title, ORIGINAL_NOTES: notes };
-  function run(exe, args, success, overrides = {}) {
-    const r = spawnSync(exe, args, { cwd: dir, env: { ...env, ...overrides }, encoding: 'utf8' });
+  function check(r, success) {
     assert.ifError(r.error);
     assert.equal(r.status, success ? 0 : 1, r.stderr || r.stdout);
     return r.stderr;
   }
-  const cli = (mode, success = true, overrides = {}) => run(process.execPath, [script, mode], success, overrides);
-  const shell = (step, success = true) => run('bash', ['-eu', '-o', 'pipefail', '-c', step.run], success);
+  const cli = (mode, success = true, overrides = {}) => check(
+    spawnSync(process.execPath, ['publish-release-notes.cjs', mode], {
+      cwd: __dirname, env: { ...env, ...overrides }, shell: false, encoding: 'utf8',
+    }), success);
+  // Execute the checked-in workflow step on stdin. Its environment is data, never shell source.
+  const shell = (step, success = true) => check(
+    spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+      input: step.run, cwd: dir, env, shell: false, encoding: 'utf8',
+    }), success);
   function standalone(success = true) {
     shell(action[0]);
     shell(upload, success);
@@ -57,12 +72,44 @@ function fixture(t) {
   return { cli, shell, standalone, read, change, fault, patchCount, env, dir };
 }
 
+test('publisher and workflow children use only the offline CLI and fixture configuration', t => {
+  // Use dummy caller values. The fake CLI checks its actual environment on every call.
+  const caller = fs.mkdtempSync(path.join(os.tmpdir(), 'decodebox-caller-'));
+  t.after(() => fs.rmSync(caller, { recursive: true, force: true }));
+  fs.symlinkSync('/bin/false', path.join(caller, 'gh'));
+  const sentinels = {
+    PATH: caller, HOME: caller, GH_CONFIG_DIR: caller, XDG_CONFIG_HOME: caller,
+    TMPDIR: caller + ':ignored',
+    GH_TOKEN: 'caller-only', GITHUB_TOKEN: 'caller-only', GH_ENTERPRISE_TOKEN: 'caller-only',
+    GITHUB_ENTERPRISE_TOKEN: 'caller-only', GH_HOST: 'caller.invalid',
+    GIT_CONFIG_GLOBAL: caller, GH_TEST_CALLER_ONLY: 'caller-only',
+  };
+  for (const [key, value] of Object.entries(sentinels)) {
+    const original = process.env[key];
+    t.after(() => {
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    });
+    process.env[key] = value;
+  }
+  const f = fixture(t);
+  f.cli('baseline');
+  f.shell(action[0]);
+  assert.equal(f.patchCount(), 1);
+  // Ask Bash to resolve gh without executing it. Losing the shim must fail closed
+  // even on a runner with its own authenticated GitHub CLI installed.
+  fs.renameSync(path.join(f.dir, 'bin', 'gh'), path.join(f.dir, 'disabled-gh'));
+  f.shell({ run: 'if command -v gh; then exit 1; fi' });
+  assert.match(f.cli('baseline', false), /spawnSync gh ENOENT/);
+  assert.equal(f.read().calls.at(-1)[0][1], 'repos/OWASP/DecodeBox/releases/tags/' + tag);
+});
+
 test('normal release records an idempotent baseline, verifies the build digest, then formats once', t => {
   const f = fixture(t);
   f.cli('baseline');
-  assert(f.read().release.body.startsWith(notes + '\n\n<!-- decodebox-release-notes:v1 baseline '));
+  assert(f.read().release.body.startsWith(notes + '\n\n<!-- decodebox-release-notes:v2 baseline '));
   const hashes = [notes, title].map(text => createHash('sha256').update(text).digest('hex'));
-  assert(f.read().release.body.includes('v1 baseline ' + hashes.join(' ') + ' '));
+  assert(f.read().release.body.includes('v2 baseline ' + hashes.join(' ') + ' '));
   assert.equal(f.read().release.name, title);
   f.cli('baseline');
   assert.equal(f.patchCount(), 1);
@@ -75,7 +122,9 @@ test('normal release records an idempotent baseline, verifies the build digest, 
   assert.equal(release.name, 'OWASP DecodeBox ' + tag);
   assert.equal(release.body.split('## Standalone Edition').length, 2);
   assert.equal(release.body.split('@alice made their first contribution').length, 2);
-  assert.match(release.body, /<!-- decodebox-release-notes:v1 formatted /);
+  assert.match(release.body, /<!-- decodebox-release-notes:v2 formatted /);
+  const archive = release.body.match(/ ([A-Za-z0-9+/]+=*) [a-f0-9]{64} -->$/)[1];
+  assert.deepEqual(JSON.parse(Buffer.from(archive, 'base64')), [title, notes]);
   f.cli('repair');
   assert.deepEqual(f.read().release, release);
   assert.equal(f.patchCount(), 2);
@@ -112,6 +161,7 @@ for (const fault of ['upload', 'digest']) {
     assert.equal(f.read().release.body, initial);
     assert.equal(f.patchCount(), 1);
     f.fault();
+    f.env.REPLACE_STANDALONE = 'true'; // Explicit maintenance rebuild can replace mismatched bytes.
     f.standalone();
     f.cli('repair');
     assert.equal(f.patchCount(), 2);
@@ -195,20 +245,66 @@ test('repair validates the release identity and the uploaded bytes before touchi
   assert.equal(f.patchCount(), 1);
 });
 
+test('baseline rechecks the creation response before PATCH', t => {
+  const f = fixture(t);
+  f.fault('baseline edit');
+  f.cli('baseline', false);
+  assert.equal(f.patchCount(), 0);
+  assert.equal(f.read().release.body, 'Maintainer edit before baseline.');
+});
+
+test('invalid repository and protected tags make no CLI calls', t => {
+  const f = fixture(t);
+  for (const repo of ['', 'OWASP/..', 'a/b/c', 'OWASP/DecodeBox?other'])
+    f.cli('baseline', false, { GITHUB_REPOSITORY: repo });
+  for (const value of ['v0.1.0', 'v0.1.1', 'main']) {
+    f.env.RELEASE_TAG = value;
+    f.shell(action[0], false);
+  }
+  assert.deepEqual(f.read().calls, []);
+});
+
+test('SDK manifest is immutable and repair can only verify it', t => {
+  const f = fixture(t);
+  const step = action.find(s => s.id === 'manifest');
+  const node = action.find(s => s.uses?.startsWith('actions/setup-node@'));
+  assert.equal(node.with['node-version'], "$" + "{{ hashFiles('released-source/scripts/build-sdk.mjs') != '' && '24.18.0' || '22.23.5' }}");
+  assert.match(action.find(s => s.id === 'build').run, /npm run check:sdk-dist/);
+  const directory = path.join(f.dir, 'dist/sdk/v1/0.1.2');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, 'SHA256SUMS'), 'checksums\\n');
+  f.env.VERIFY_ONLY = 'true';
+  f.shell(step, false);
+  assert.equal(f.read().manifest, undefined);
+  f.env.VERIFY_ONLY = 'false';
+  f.shell(step);
+  f.env.VERIFY_ONLY = 'true';
+  f.shell(step);
+  f.change(s => { s.manifest = 'different bytes'; });
+  f.shell(step, false);
+  f.env.VERIFY_ONLY = 'false';
+  f.shell(step, false);
+  assert.equal(f.read().manifest, 'different bytes');
+});
+
 test('workflow routes are exclusive and formatting requires the baseline and verified upload', t => {
   const f = fixture(t);
   const normal = workflow['release-please'], manual = workflow.maintenance;
   assert.equal(normal.if, "github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''");
   assert.equal(manual.if, "github.ref == 'refs/heads/main' && (inputs.release_tag != '' || inputs.repair_release_notes_tag != '')");
-  assert.deepEqual(manual.permissions, { contents: 'write' });
-  const [conflict, checkout, rebuild, repair] = manual.steps;
-  assert.equal(manual.steps.length, 4);
+  assert.deepEqual(manual.permissions, { contents: 'write', 'pull-requests': 'read' });
+  const [conflict, checkout, rebuild, verify, repair] = manual.steps;
+  assert.equal(manual.steps.length, 5);
   assert.equal(conflict.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag != ''");
   f.shell(conflict, false);
   assert(checkout.uses.startsWith('actions/checkout@'));
   assert.equal(rebuild.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag == ''");
   assert.equal(rebuild.uses, './.github/actions/standalone-release');
   assert.equal(repair.if, "inputs.repair_release_notes_tag != '' && inputs.release_tag == ''");
+  assert.equal(rebuild.with['replace-standalone'], 'true');
+  assert.equal(verify.if, repair.if);
+  assert.equal(verify.uses, rebuild.uses);
+  assert.equal(verify.with['verify-only'], 'true');
   assert.equal(repair.run, 'node .github/scripts/publish-release-notes.cjs repair');
   const tail = normal.steps.slice(normal.steps.findIndex(step => step.id === 'release'));
   assert.deepEqual(tail.map(s => s.id || s.run), ['release', 'baseline', 'standalone',
@@ -216,7 +312,7 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(tail[1].if, "steps.release.outputs.release_created == 'true'");
   assert.equal(tail[2].if, "success() && steps.baseline.outcome == 'success'");
   assert.equal(tail[3].if, "success() && steps.release.outputs.release_created == 'true' && steps.baseline.outcome == 'success' && steps.standalone.outcome == 'success'");
-  assert.equal(upload.if, "success() && steps.build.outcome == 'success'");
+  assert.equal(upload.if, "success() && inputs.verify-only != 'true' && steps.build.outcome == 'success'");
   assert.equal(tail[3].env.VERIFIED_DIGEST, '$' + '{{ steps.standalone.outputs.digest }}');
   f.standalone();
   assert.equal(f.patchCount(), 0);

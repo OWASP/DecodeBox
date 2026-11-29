@@ -116,6 +116,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # Notes repair reads merged PR authors to verify contributor credits.
+      pull-requests: read
     steps:
       - name: Reject conflicting repair requests
         if: inputs.release_tag != '' && inputs.repair_release_notes_tag != ''
@@ -133,6 +135,14 @@ jobs:
         uses: ./.github/actions/standalone-release
         with:
           tag: ${{ inputs.release_tag }}
+          replace-standalone: 'true'
+
+      - name: Verify published assets for notes repair
+        if: inputs.repair_release_notes_tag != '' && inputs.release_tag == ''
+        uses: ./.github/actions/standalone-release
+        with:
+          tag: ${{ inputs.repair_release_notes_tag }}
+          verify-only: 'true'
 
       - name: Recover release notes
         if: inputs.repair_release_notes_tag != '' && inputs.release_tag == ''

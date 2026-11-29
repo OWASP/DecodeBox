@@ -1,5 +1,6 @@
 const { GitHub, Manifest, registerChangelogNotes } = require('release-please');
 const { DefaultChangelogNotes } = require('release-please/build/src/changelog-notes/default');
+const { githubApi } = require('./publish-release-notes.cjs');
 const conventionalPreset = require('conventional-changelog-conventionalcommits');
 
 // GitHub associates both the merge and its source commits with the same PR.
@@ -20,7 +21,7 @@ function uniqueNotes(commits) {
 
 // Use the upstream renderer for scopes, issues, escaping and breaking notes.
 // Change its template punctuation, never the contributor's Markdown.
-async function buildNotes(commits, options) {
+async function buildNotes(commits, options, lookupPull) {
   const { writerOpts } = await conventionalPreset();
   const renderer = new DefaultChangelogNotes({
     mainTemplate: writerOpts.mainTemplate
@@ -30,7 +31,28 @@ async function buildNotes(commits, options) {
     commitPartial: writerOpts.commitPartial.replace(/^\*/, '-')
       .replace('[{{shortHash}}]', '[`{{shortHash}}`]'),
   });
-  const changes = uniqueNotes(commits);
+  // An associated PR can belong to a different base. Confirm the association
+  // before it affects deduplication or adds a citation to the changelog.
+  const verified = [];
+  const pulls = new Map();
+  const repository = `${options.owner}/${options.repository}`;
+  for (const commit of commits) {
+    const pr = commit.pullRequest;
+    let matches = false;
+    if (pr?.baseBranchName === 'main' && Number.isSafeInteger(pr.number) && pr.number > 0 &&
+        /^[a-f0-9]{40}$/.test(pr.mergeCommitOid)) {
+      if (!pulls.has(pr.number)) {
+        try { pulls.set(pr.number, await lookupPull(pr.number)); }
+        catch { console.warn(`Could not verify PR #${pr.number}; keeping the commit citation.`); pulls.set(pr.number, null); }
+      }
+      const actual = pulls.get(pr.number);
+      matches = actual?.number === pr.number && Number.isFinite(Date.parse(actual.merged_at)) &&
+        actual.base?.ref === 'main' && actual.base.repo?.full_name === repository &&
+        actual.merge_commit_sha === pr.mergeCommitOid;
+    }
+    verified.push(matches || !pr ? commit : { ...commit, pullRequest: undefined });
+  }
+  const changes = uniqueNotes(verified);
   const notes = await renderer.buildNotes(changes, options);
   const repo = `${options.host || 'https://github.com'}/${options.owner}/${options.repository}`;
   const mergedPRs = new Map(changes
@@ -58,7 +80,10 @@ async function buildNotes(commits, options) {
 async function updateReleasePR() {
   const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
   const github = await GitHub.create({ owner, repo, token: process.env.GH_TOKEN });
-  registerChangelogNotes('default', () => ({ buildNotes }));
+  const api = githubApi(process.env.GITHUB_REPOSITORY);
+  registerChangelogNotes('default', () => ({
+    buildNotes: (commits, options) => buildNotes(commits, options, n => api('GET', 'pulls/' + n)),
+  }));
   const manifest = await Manifest.fromManifest(github, github.repository.defaultBranch,
     'release-please-config.json', '.release-please-manifest.json', { skipLabeling: true });
   await manifest.createPullRequests();

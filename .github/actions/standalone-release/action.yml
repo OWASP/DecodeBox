@@ -4,6 +4,14 @@ inputs:
   tag:
     description: Published stable release tag to build.
     required: true
+  replace-standalone:
+    description: Allow an explicit maintenance rebuild to replace differing HTML.
+    required: false
+    default: 'false'
+  verify-only:
+    description: Check the existing SDK manifest before notes repair without uploading assets.
+    required: false
+    default: 'false'
 outputs:
   digest:
     description: Verified SHA-256 of the uploaded HTML.
@@ -51,6 +59,7 @@ runs:
 
     - name: Build the standalone edition
       id: build
+      if: inputs.verify-only != 'true' || hashFiles('released-source/scripts/build-sdk.mjs') != ''
       shell: bash
       working-directory: released-source
       run: |
@@ -70,13 +79,14 @@ runs:
 
     - name: Verify and publish the standalone HTML
       id: standalone
-      if: success() && steps.build.outcome == 'success'
+      if: success() && inputs.verify-only != 'true' && steps.build.outcome == 'success'
       shell: bash
       working-directory: released-source
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         RELEASE_TAG: ${{ inputs.tag }}
+        REPLACE_STANDALONE: ${{ inputs.replace-standalone }}
       run: |
         if [[ ! -f dist/decodebox.html || ! -s dist/decodebox.html ]]; then
           echo "::error::The standalone build produced no HTML file."
@@ -91,7 +101,16 @@ runs:
         ASSET_PATH="$RUNNER_TEMP/$name"
         cp dist/decodebox.html "$ASSET_PATH"
         digest="sha256:$(sha256sum "$ASSET_PATH" | cut -d' ' -f1)"
-        gh release upload "$RELEASE_TAG" "$ASSET_PATH" --clobber
+        existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" |
+          jq -er --arg name "$name" '[.assets[] | select(.name == $name)] |
+            if length == 0 then "missing" elif length == 1 then (.[0].digest // "incomplete")
+            else error("duplicate standalone asset") end')
+        if [[ "$existing" == missing ]]; then
+          gh release upload "$RELEASE_TAG" "$ASSET_PATH"
+        elif [[ "$existing" != "$digest" ]]; then
+          [[ "$REPLACE_STANDALONE" == true ]] || { echo "::error::Existing HTML differs; review before rebuilding."; exit 1; }
+          gh release upload "$RELEASE_TAG" "$ASSET_PATH" --clobber
+        fi
         gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" | \
           jq -e --arg tag "$RELEASE_TAG" --arg name "$name" --arg digest "$digest" '
             .tag_name == $tag and
@@ -100,19 +119,26 @@ runs:
 
     - name: Attach the verified SDK manifest for SDK-capable tags
       id: manifest
-      if: success() && steps.standalone.outcome == 'success' && hashFiles('released-source/scripts/build-sdk.mjs') != ''
+      if: >-
+        success() && steps.build.outcome == 'success' && hashFiles('released-source/scripts/build-sdk.mjs') != '' &&
+        (steps.standalone.outcome == 'success' || inputs.verify-only == 'true')
       working-directory: released-source
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         RELEASE_TAG: ${{ inputs.tag }}
+        VERIFY_ONLY: ${{ inputs.verify-only }}
       run: |
         manifest="dist/sdk/v1/${RELEASE_TAG#v}/SHA256SUMS"
         asset="DecodeBox-SDK-$RELEASE_TAG-SHA256SUMS"
         test -s "$manifest"
         names=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
         if ! grep -Fxq "$asset" <<< "$names"; then
+          if [[ "$VERIFY_ONLY" == true ]]; then
+            echo "::error::Missing SDK manifest. Run the release_tag rebuild first."
+            exit 1
+          fi
           cp "$manifest" "$RUNNER_TEMP/$asset"
           gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$asset"
         fi

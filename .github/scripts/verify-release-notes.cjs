@@ -3,8 +3,16 @@ const fs = require('node:fs');
 const { parseConventionalCommits } = require('release-please/build/src/commit');
 const { Changelog } = require('release-please/build/src/updaters/changelog');
 const { PullRequestBody } = require('release-please/build/src/util/pull-request-body');
-const { buildNotes } = require('./release-notes.cjs');
+const { buildNotes: renderNotes } = require('./release-notes.cjs');
 const { publishReleaseNotes } = require('./publish-release-notes.cjs');
+
+// Model the repository's merged PR records at the GitHub API boundary.
+const mergeShas = { 25: 'f86d350b9a56f8e982140c2fc1a51eb606e34b39', 27: 'a'.repeat(40),
+  31: 'a'.repeat(40), 32: 'c'.repeat(40), 33: 'd'.repeat(40), 34: 'e'.repeat(40),
+  35: 'f'.repeat(40), 36: '1'.repeat(40) };
+const pull = number => ({ number, merged_at: '2026-11-20T00:00:00Z',
+  merge_commit_sha: mergeShas[number], base: { ref: 'main', repo: { full_name: 'OWASP/DecodeBox' } } });
+const buildNotes = (commits, options) => renderNotes(commits, options, pull);
 
 // Exercise the actual publication entry point. Only GitHub's HTTP boundary is mocked.
 async function testPublication(options) {
@@ -12,7 +20,7 @@ async function testPublication(options) {
   const url = 'https://github.com/' + repository;
   function change(message, number, digit) {
     const sha = digit.repeat(40);
-    return { sha, message, pullRequest: { number, mergeCommitOid: sha, baseBranchName: 'main', body: '' } };
+    return { sha, message, pullRequest: { number, mergeCommitOid: mergeShas[number], baseBranchName: 'main', body: '' } };
   }
   const optionsFor = version => ({
     ...options, version, previousTag: 'v0.1.1', currentTag: 'v' + version,
@@ -57,8 +65,10 @@ async function testPublication(options) {
         if (number === 38) throw new Error('unavailable');
         const login = { 31: 'regular', 32: 'new-user', 34: 'another-user' }[number];
         assert(login, 'unexpected PR lookup');
-        return { number, merged_at: '2026-11-20', base: { ref: 'main', repo: { full_name: repository } }, user: { login } };
+        return { number, merge_commit_sha: String(number).padStart(40, '0'), merged_at: '2026-11-20', base: { ref: 'main', repo: { full_name: repository } }, user: { login } };
       }
+      if (method === 'GET' && path === `compare/v0.1.1...${tag}?per_page=100&page=1`)
+        return { status: 'ahead', total_commits: 2, commits: [32, 34].map(n => ({ sha: String(n).padStart(40, '0') })) };
       assert.equal(path, 'releases/901');
       if (method === 'GET') return { ...release };
       assert.equal(method, 'PATCH');
@@ -87,7 +97,15 @@ async function testPublication(options) {
   for (const text of [expected, '## New Contributors', '## Standalone Edition']) assert.equal(full.body.split(text).length, 2);
   assert(full.body.includes('OWASP-DecodeBox-Standalone-v0.2.0.html') && full.body.includes('open it in your browser'));
   assert(full.body.includes('offline') && full.body.includes('locally') && full.body.includes('no installation or server'));
-  for (const metadata of [nativeChanges, '## New Contributors\n' + first('incorrect', 31), new Error('rate limited'), null]) {
+  for (const metadata of [
+    nativeChanges,
+    '## New Contributors\n' + first('incorrect', 31),
+    '## New Contributors\n' + first('regular', 31), // Real author, merge outside the tag range.
+    ['## New Contributors', first('new-user', 32), first('new-user', 34)].join('\n'),
+    ['## New Contributors', first('new-user', 32), first('another-user', 32)].join('\n'),
+    ['## New Contributors', first('new-user', 32), '## New Contributors'].join('\n'),
+    new Error('rate limited'), null,
+  ]) {
     const result = await exercise(fixes, metadata);
     assert(result.body.includes('### Fixed') && !result.body.includes('### Added') && !result.body.includes('## New Contributors'));
     assert(result.body.includes('OWASP-DecodeBox-Standalone-v0.1.2.html'));
@@ -116,6 +134,11 @@ async function test() {
   };
   const first = await buildNotes(commits, options);
   assert.equal(first.split('improve sidebar quick-access defaults').length - 1, 1);
+  for (const patch of [{ merged_at: null }, { base: { ref: 'main', repo: { full_name: 'other/repo' } } },
+    { base: { ref: 'next', repo: { full_name: 'OWASP/DecodeBox' } } }, { merge_commit_sha: source }]) {
+    const rejected = await renderNotes(commits, options, n => ({ ...pull(n), ...patch }));
+    assert(!rejected.includes('/pull/25)') && rejected.includes(source));
+  }
   assert(first.includes('[`25e50ae`](https://github.com/OWASP/DecodeBox/commit/' + source + ')'));
   assert(!first.includes(merge));
   assert.equal(first.split('/pull/25)').length - 1, 1);
