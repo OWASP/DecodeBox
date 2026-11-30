@@ -38,7 +38,8 @@ import {
 type Theme = 'light' | 'dark' | 'system';
 export type Activity = 'operations' | 'detection' | 'search';
 
-export type MobilePane = 'operations' | 'recipe' | 'input' | 'output';
+const MOBILE_PANES = ['input', 'recipe', 'output', 'operations'] as const;
+export type MobilePane = (typeof MOBILE_PANES)[number];
 export type View = 'workspace' | 'ctf';
 export type Dialog = 'help' | 'share' | 'library' | 'download' | null;
 
@@ -148,6 +149,7 @@ interface State {
 
 const THEME_KEY = 'decodebox-theme';
 const PANES_KEY = 'decodebox-panes';
+const MOBILE_PANE_KEY = 'decodebox-mobile-pane';
 const HEIGHTS_KEY = 'decodebox-pane-heights';
 const FAVOURITES_KEY = 'decodebox-favourites';
 const RECENT_KEY = 'decodebox-recent';
@@ -170,6 +172,11 @@ function write(key: string, value: unknown) {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
   }
+}
+
+function readMobilePane(): MobilePane {
+  const stored = read<unknown>(MOBILE_PANE_KEY, 'input');
+  return MOBILE_PANES.find((pane) => pane === stored) ?? 'input';
 }
 
 function recentAfterBake(previous: string[], result: BakeResult): string[] {
@@ -290,7 +297,7 @@ export const useStore = create<State>((set, get) => ({
 
   paneWidths: read(PANES_KEY, { operations: 264, recipe: 380 }),
   paneHeights: read(HEIGHTS_KEY, { input: 200, recipe: 116 }),
-  mobilePane: 'input',
+  mobilePane: readMobilePane(),
   outputMaximised: false,
   activity: read('decodebox-activity', 'operations' as Activity),
   view: viewFor(read('decodebox-activity', 'operations' as Activity)),
@@ -754,7 +761,10 @@ export const useStore = create<State>((set, get) => ({
     write(PANES_KEY, paneWidths);
   },
 
-  setMobilePane: (pane) => set({ mobilePane: pane }),
+  setMobilePane: (pane) => {
+    set({ mobilePane: pane });
+    write(MOBILE_PANE_KEY, pane);
+  },
   setOutputMaximised: (maximised) => set({ outputMaximised: maximised }),
 
   setActivity: (activity) => {
