@@ -57,7 +57,7 @@ anyone with the link can read it. Report vulnerabilities privately through the
 
 For decoding errors, include a small, non-sensitive sample, your recipe, and the expected result.
 Contributions to operations should include test vectors. Follow the
-[OWASP contributing guidelines](https://github.com/OWASP/.github/blob/master/CONTRIBUTING.md)
+[OWASP contributing guidelines](https://raw.githubusercontent.com/OWASP/.github/master/CONTRIBUTING.md)
 and [Code of Conduct](https://policy.owasp.org/operational/code-of-conduct).
 
 ## Project Leader
