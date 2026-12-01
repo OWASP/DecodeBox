@@ -1,4 +1,5 @@
 import { runtime } from '../runtime';
+import { checkSize } from '../runtime/limits';
 import { OperationError } from '../types';
 import { asBytes, bytesToLatin1 } from '../core/bytes';
 import { DELIMITER_OPTIONS, delimiterFor, splitOnAnyDelimiter } from '../core/delimiters';
@@ -277,6 +278,7 @@ function fromUuencode(text: string): Uint8Array {
     if (line.length === 0 || /^(begin|end)\b/.test(line) || line === '`') continue;
     const length = (line.charCodeAt(0) - 32) & 0x3f;
     if (length === 0) continue;
+    checkSize(out.length + length);
 
     const decoded: number[] = [];
     // Missing trailing characters read as zero: encoders that write a space for zero
