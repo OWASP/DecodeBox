@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "generate": "node scripts/generate.mjs",
-    "dev": "npm --prefix .. run build:sdk && npm run generate -- --local && rspress dev",
+    "dev": "npm --prefix .. run build:sdk && npm run generate && rspress dev",
     "build": "npm --prefix .. run build:sdk && npm run build:site",
     "build:site": "npm run generate && rspress build && npm run check",
     "check": "node scripts/check.mjs",

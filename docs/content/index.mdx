@@ -21,9 +21,11 @@ Identify, decode and transform data in your own applications with the OWASP Deco
 
 </div>
 
-<div className="portal-sample">
+<figure className="portal-sample">
 
-```js title="Decode Base64 in the browser"
+<figcaption>Decode Base64 in the browser</figcaption>
+
+```js
 await DecodeBox.ready;
 const output = await DecodeBox.executeOperation(
   "from-base64",
@@ -32,7 +34,7 @@ const output = await DecodeBox.executeOperation(
 console.log(output); // Hello
 ```
 
-</div>
+</figure>
 
 <div className="portal-destinations">
 

@@ -51,7 +51,10 @@ for (const operation of operations) {
         throw new Error('Incomplete argument metadata: ' + id);
       }
       const constraints = [
-        arg.options?.map((option) => arg.optionLabels?.[option] ?? option).join(', '),
+        arg.options?.map((option) => {
+          const label = arg.optionLabels?.[option];
+          return label && label !== option ? label + ' (' + option + ')' : option;
+        }).join(', '),
         arg.toggleValues && 'Formats: ' + arg.toggleValues.join(', '),
         arg.toggleValue && 'Default format: ' + arg.toggleValue,
         arg.min !== undefined && 'Minimum: ' + arg.min,
@@ -88,6 +91,9 @@ const typedoc = await Application.bootstrapWithPlugins({
 });
 const project = await typedoc.convert();
 if (!project?.children?.length) throw new Error('TypeDoc did not discover any SDK exports.');
+const documented = new Set(project.children.map((declaration) => declaration.name));
+const missing = Object.keys(sdk).filter((name) => name !== 'default' && !documented.has(name));
+if (missing.length) throw new Error('Undocumented SDK exports: ' + missing.join(', '));
 await typedoc.generateOutputs(project);
 if (typedoc.logger.hasErrors()) throw new Error('TypeDoc generation failed.');
 const reference = [];
@@ -104,7 +110,4 @@ await writeFile(new URL('reference.json', generated), JSON.stringify(reference))
 
 const brand = new URL('../../public/', import.meta.url);
 await copyFile(new URL('favicon.svg', brand), new URL('favicon.svg', publicDir));
-if (process.argv.includes('--local')) {
-  await copyFile(new URL('api.js', dist), new URL('sdk-local.js', publicDir));
-}
 console.log('Documented ' + project.children.length + ' SDK declarations and ' + operations.length + ' operations.');

@@ -3,12 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@rspress/core';
 
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const base = '/docs/';
 const generated = (file: string) => JSON.parse(readFileSync(fromHere('./generated/' + file), 'utf8'));
 
 export default defineConfig({
   root: fromHere('./content'),
   outDir: fromHere(process.env.NODE_ENV === 'development' ? './.rspress-dev' : '../dist/docs'),
-  base: '/docs/',
+  base,
   route: { cleanUrls: false },
   siteOrigin: 'https://decodebox.owasp.org',
   title: 'DecodeBox Developer Portal',
@@ -19,7 +20,23 @@ export default defineConfig({
   globalStyles: fromHere('./theme/style.css'),
   llms: false,
   search: { searchHooks: fromHere('./theme/search.ts') },
-  builderConfig: { output: { cleanDistPath: true } },
+  builderConfig: {
+    output: { cleanDistPath: true },
+    server: {
+      setup({ action, server }) {
+        if (action !== 'dev') return;
+        const sdk = readFileSync(fromHere('../dist/api.js'));
+        server.middlewares.use((request, response, next) => {
+          if (request.url?.split('?')[0] !== base + 'sdk-local.js') {
+            next();
+            return;
+          }
+          response.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          response.end(sdk);
+        });
+      },
+    },
+  },
   themeConfig: {
     nav: [
       { text: 'Guides', link: '/guide/' },
