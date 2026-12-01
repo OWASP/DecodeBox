@@ -5,6 +5,14 @@ All notable changes to OWASP DecodeBox are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.2](https://github.com/OWASP/DecodeBox/compare/v0.3.1...v0.3.2) (2026-12-01)
+
+### Fixed
+
+- **encodings:** refuse Base45 and Base85 groups that overflow ([`8942e27`](https://github.com/OWASP/DecodeBox/commit/8942e27f14ef576d348c1c8f1be282226ca1b090), [#50](https://github.com/OWASP/DecodeBox/pull/50))
+- **security:** update vulnerable development dependencies ([`890ce64`](https://github.com/OWASP/DecodeBox/commit/890ce64f6ff63ac975eeb5d04aa618e9eb71850f), [#52](https://github.com/OWASP/DecodeBox/pull/52))
+- **security:** Update vulnerable development dependencies ([`c3aa5cb`](https://github.com/OWASP/DecodeBox/commit/c3aa5cb8f62977c08fbfdb460a01879c7d07cbfe))
+
 ## [0.3.1](https://github.com/OWASP/DecodeBox/compare/v0.3.0...v0.3.1) (2026-11-29)
 
 ### Fixed
