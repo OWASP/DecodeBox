@@ -64,6 +64,7 @@ function fromBase85(text: string, alphabet: string): Uint8Array {
     if (group.length === 5) {
       let value = 0;
       for (const digit of group) value = value * 85 + digit;
+      if (value > 0xffffffff) throw new OperationError('Base85 group is out of range.');
       out.push((value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff);
       group = [];
     }
@@ -74,6 +75,7 @@ function fromBase85(text: string, alphabet: string): Uint8Array {
     for (let i = 0; i < padding; i++) group.push(84);
     let value = 0;
     for (const digit of group) value = value * 85 + digit;
+    if (value > 0xffffffff) throw new OperationError('Base85 group is out of range.');
     const bytes = [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
     out.push(...bytes.slice(0, 4 - padding));
   }
@@ -120,7 +122,9 @@ function fromBase45(text: string): Uint8Array {
       if (value > 0xffff) throw new OperationError('Base45 group is out of range.');
       out.push(value >> 8, value & 0xff);
     } else if (i + 1 < digits.length) {
-      out.push(digits[i]! + digits[i + 1]! * 45);
+      const value = digits[i]! + digits[i + 1]! * 45;
+      if (value > 0xff) throw new OperationError('Base45 group is out of range.');
+      out.push(value);
     } else {
       throw new OperationError('Base45 input has a trailing incomplete group.');
     }
