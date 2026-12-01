@@ -26,32 +26,18 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 - **Capture the flag (CTF).** Search decoded layers for flag patterns, review ranked hints for
   the next transformation, and copy the findings into a Markdown report.
 
-## JavaScript SDK
+## Documentation
 
-Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled GraalJS.
-**Official SDK deployment is pending.** Once published, add this snippet to an HTML page
-and open the console to see `Hello`. The hosted SDK runs in the browser without a local build.
-
-```html
-<meta charset="utf-8">
-<script src="https://decodebox.owasp.org/api.js"></script>
-<script>
-  DecodeBox.ready.then(async () => {
-    const result = await DecodeBox.executeOperation("from-base64", "SGVsbG8=");
-    console.log(result); // Hello
-  });
-</script>
-```
-
-The [SDK guide](docs/sdk/README.md) explains the distribution paths and versioning.
-To use the SDK before deployment, follow
-[local and offline setup](docs/sdk/README.md#local-development--offline-usage).
+[DecodeBox Developer Portal](https://decodebox.owasp.org/docs)
 
 ## Development
 
-Use Node.js 24, run `npm ci`, then `npm run dev`. The [development guide](docs/development.md)
-covers regression tests and builds for the site, standalone application and SDK. See the
-[documentation index](docs/README.md) for the project layout and API reference.
+Use Node.js 24. Install dependencies and start the development server:
+
+```bash
+npm ci
+npm run dev
+```
 
 ## Standalone Edition
 

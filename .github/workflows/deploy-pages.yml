@@ -57,12 +57,22 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            docs/package-lock.json
 
       - name: Install clean packages
         run: npm clean-install
 
       - name: Build
         run: npm run build
+
+      - name: Build the Developer Portal
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build:site
+          npm run typecheck
 
       - name: Check new SDK artifacts and retain published versions
         env:
@@ -105,6 +115,7 @@ jobs:
         run: |
           test -s dist/index.html || { echo "::error::dist/index.html is missing"; exit 1; }
           test -s dist/decodebox.html || { echo "::error::dist/decodebox.html is missing - the download button would 404"; exit 1; }
+          test -s dist/docs/index.html || { echo "::error::dist/docs/index.html is missing"; exit 1; }
           # The application must never call out to a third party at runtime. This is a
           # coarse check, but it catches an accidental CDN reference before it ships.
           if grep -rIloE 'https?://(cdn|unpkg|jsdelivr)' dist --include='*.js' --include='*.html' | head -1 | grep -q .; then
@@ -173,14 +184,19 @@ jobs:
           # that finishes does the CDN start serving the new files. It usually
           # takes a minute; it has taken twenty. Eight attempts over 160 seconds
           # was calling that a failure, which is a check that cries wolf.
+          docs_url="${url%/}/docs/"
+          docs_body=$(mktemp)
+          trap 'rm -f "$docs_body"' EXIT
           for attempt in $(seq 1 24); do
             body=$(curl -fsSL --max-time 30 "$url" || true)
             case "$body" in
               *"$entry"*)
-                echo "$url is serving this build."
-                npm run check:sdk-dist -- dist "$url"
-                node scripts/check-sdk-browser.mjs "${url%/}/"
-                exit 0
+                if curl -fsSL --max-time 30 "$docs_url" -o "$docs_body" && cmp -s dist/docs/index.html "$docs_body"; then
+                  echo "$url and $docs_url are serving this build."
+                  npm run check:sdk-dist -- dist "$url"
+                  node scripts/check-sdk-browser.mjs "${url%/}/"
+                  exit 0
+                fi
                 ;;
               *src/app/main.tsx*)
                 # This one never resolves itself: it means Pages is pointed at
@@ -189,8 +205,8 @@ jobs:
                 exit 1
                 ;;
             esac
-            echo "Attempt $attempt/24: $url is not serving $entry yet."
+            echo "Attempt $attempt/24: the application and Developer Portal are not both serving this build yet."
             sleep 20
           done
-          echo "::error::$url did not serve $entry within eight minutes. gh-pages has the build - check whether GitHub's own 'pages build and deployment' run is still queued, and re-run this job once it has finished."
+          echo "::error::$url and $docs_url did not serve the expected build within eight minutes. gh-pages has the build - check whether GitHub's own 'pages build and deployment' run is still queued, and re-run this job once it has finished."
           exit 1

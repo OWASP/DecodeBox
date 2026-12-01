@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from '@rspress/core';
+
+const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const generated = (file: string) => JSON.parse(readFileSync(fromHere('./generated/' + file), 'utf8'));
+
+export default defineConfig({
+  root: fromHere('./content'),
+  outDir: fromHere('../dist/docs'),
+  base: '/docs/',
+  siteOrigin: 'https://decodebox.owasp.org',
+  title: 'DecodeBox Developer Portal',
+  description: 'Guides and SDK reference for OWASP DecodeBox.',
+  logo: { light: '/favicon.svg', dark: '/favicon.svg', width: 28, height: 28 },
+  logoText: 'DecodeBox',
+  icon: '/favicon.svg',
+  globalStyles: fromHere('./theme/style.css'),
+  llms: false,
+  builderConfig: { output: { cleanDistPath: true } },
+  themeConfig: {
+    nav: [
+      { text: 'Guides', link: '/guide/' },
+      { text: 'SDK Reference', link: '/sdk-reference/' },
+      { text: 'Operations', link: '/operations/' },
+      { text: 'Open DecodeBox', link: 'https://decodebox.owasp.org/' },
+    ],
+    sidebar: {
+      '/guide/': [
+        { text: 'Getting Started', link: '/guide/' },
+        { text: 'Quick Start', link: '/guide/quick-start' },
+        { text: 'Browser Integration', link: '/guide/browser' },
+        { text: 'Node.js Integration', link: '/guide/node' },
+        { text: 'Examples', link: '/guide/examples' },
+        { text: 'Changelog', link: '/guide/changelog' },
+      ],
+      '/sdk-reference/': [
+        { text: 'SDK Reference', link: '/sdk-reference/' },
+        ...generated('reference.json'),
+      ],
+      '/operations/': [
+        { text: 'Operation Reference', link: '/operations/' },
+      ],
+    },
+    socialLinks: [{ icon: 'github', mode: 'link', content: 'https://github.com/OWASP/DecodeBox' }],
+  },
+});

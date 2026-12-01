@@ -1,10 +1,37 @@
-# DecodeBox documentation
+# DecodeBox Developer Portal
 
-Use the [workbench](https://decodebox.owasp.org/) to inspect data interactively, or embed the
-same operations and analysis engine in an application.
+The portal uses Rspress and is published under
+[decodebox.owasp.org/docs](https://decodebox.owasp.org/docs).
 
-- [Architecture](architecture.md) describes the workbench, worker, engine and runtime providers.
-- [Development](development.md) covers local development, tests, builds and publishing.
-- [JavaScript SDK](sdk/README.md) covers the hosted Quick Start, distribution paths and offline use.
-- [API reference](sdk/api-reference.md) documents inputs, options, results and failure handling.
-- [Integrations](sdk/integrations.md) covers browsers, TypeScript, GraalJS and ZAP.
+## Local development
+
+Use Node.js 24. From the repository root, install the application dependencies,
+then start the documentation development server:
+
+```bash
+npm ci
+cd docs
+npm ci
+npm run dev
+```
+
+Open the URL printed by Rspress at the `/docs/` path. Restart the server after
+changing the SDK to regenerate the references and refresh the local SDK bundle.
+
+## Production build
+
+From the repository root:
+
+```bash
+npm run build
+npm --prefix docs run build:site
+npm run preview
+```
+
+The root build creates the application, standalone edition and official SDK.
+The portal build generates SDK and operation Markdown from that SDK and places
+the website under `dist/docs/`. Open `/docs/` on the Vite preview server to
+preview the complete artifact with the SDK served from the same origin.
+
+Edit the authored pages in `content/`. The build recreates the reference pages
+and navigation, so changes to those belong in the SDK or generator.

@@ -1,0 +1,101 @@
+/* Hallmark: DecodeBox's product palette and local typefaces. */
+/* The opening example shows the SDK call developers can use first. */
+@font-face {
+  font-family: Barlow;
+  src: url('../../public/fonts/barlow-400.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 400;
+}
+@font-face {
+  font-family: Barlow;
+  src: url('../../public/fonts/barlow-600.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 600;
+}
+@font-face {
+  font-family: Poppins;
+  src: url('../../public/fonts/poppins-600.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 600;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../public/fonts/jetbrains-mono-latin.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  --rp-font-family-base: Barlow, system-ui, sans-serif;
+  --rp-font-family-mono: 'JetBrains Mono', monospace;
+  --portal-display: Poppins, system-ui, sans-serif;
+  --rp-c-brand: #5a189a;
+  --rp-c-brand-light: #6d22aa;
+  --rp-c-brand-lighter: #8250a8;
+  --rp-c-brand-dark: #521485;
+  --rp-c-brand-darker: #461072;
+  --portal-line: #e0e0e0;
+  --portal-surface: #f3f3f3;
+  --portal-ink: #1f1f1f;
+  --portal-muted: #5c5c5c;
+  --portal-on-accent: #fff;
+}
+.dark {
+  --rp-c-brand: #c77dff;
+  --rp-c-brand-light: #d39dff;
+  --rp-c-brand-lighter: #e3bfff;
+  --rp-c-brand-dark: #b769f2;
+  --rp-c-brand-darker: #9d4edd;
+  --portal-line: #34373a;
+  --portal-surface: #191a1b;
+  --portal-ink: #e8e8e8;
+  --portal-muted: #b7b7b7;
+  --portal-on-accent: #18111d;
+}
+html, body { overflow-x: clip; }
+:focus-visible { outline: 2px solid var(--rp-c-brand); outline-offset: 3px; }
+.portal-home {
+  color: var(--portal-ink);
+  margin: 0 auto;
+  max-width: 75rem;
+  padding: clamp(3rem, 8vw, 7.5rem) clamp(1.25rem, 5vw, 4rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 4rem);
+}
+.portal-intro h1 {
+  font-family: var(--portal-display);
+  font-size: clamp(2.35rem, 5vw, 4.5rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -.05em;
+  overflow-wrap: break-word;
+}
+.portal-intro p { font-size: 1.2rem; color: var(--portal-muted); margin: 1.25rem 0 1.75rem; max-width: 34ch; }
+.portal-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.portal-actions a {
+  border: 1px solid var(--portal-line);
+  border-radius: .5rem;
+  padding: .6rem 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.portal-actions a:first-child { background: var(--rp-c-brand); color: var(--portal-on-accent); border-color: var(--rp-c-brand); }
+.portal-actions a:hover, .portal-destinations a:hover { text-decoration: underline; }
+.portal-sample { min-width: 0; }
+.portal-destinations {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--portal-line);
+}
+.portal-destinations h3 { margin: 0; grid-row: 1; font-size: 1.15rem; font-weight: 600; }
+.portal-destinations p { color: var(--portal-muted); margin: .25rem 0 0; grid-row: 2; }
+@media (max-width: 740px) {
+  .portal-home { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 430px) {
+  .portal-destinations { display: block; }
+  .portal-destinations p { margin-bottom: 1rem; }
+}

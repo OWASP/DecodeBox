@@ -39,6 +39,9 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            docs/package-lock.json
 
       - name: Install clean packages
         run: npm clean-install
@@ -54,6 +57,14 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Build and verify the Developer Portal
+        if: matrix.node-version == '24'
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build:site
+          npm run typecheck
 
       - name: Verify SDK distribution
         run: npm run check:sdk-dist

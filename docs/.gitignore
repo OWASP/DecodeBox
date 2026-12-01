@@ -1,0 +1,5 @@
+.rspress/
+generated/
+content/operations/
+content/sdk-reference/
+content/public/
