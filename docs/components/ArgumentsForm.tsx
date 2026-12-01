@@ -32,14 +32,14 @@ export function ArgumentField({ argument, onChange }: Props) {
       {(type === 'string' || type === 'toggleString') && <input {...common}
         type="text" value={String(value)} onChange={(event) => updateValue(event.currentTarget.value)} />}
       {type === 'toggleString' && argument.toggleValues && (
-        <label>
-          {name} format
-          <select value={argument.toggleValue ?? ''} onChange={(event) => onChange({
+        <div>
+          <label htmlFor={id + '-format'}>{name} format</label>
+          <select id={id + '-format'} value={argument.toggleValue ?? ''} onChange={(event) => onChange({
             ...argument, toggleValue: event.currentTarget.value,
           })}>
             {argument.toggleValues.map((format) => <option key={format}>{format}</option>)}
           </select>
-        </label>
+        </div>
       )}
       <small id={hintId}>{hint}</small>
     </div>

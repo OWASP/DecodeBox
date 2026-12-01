@@ -56,14 +56,14 @@ export function CodecLab() {
             </label>
           ))}
         </fieldset>
-        <label htmlFor={id + '-format'}>
-          Format
+        <div>
+          <label htmlFor={id + '-format'}>Format</label>
           <select id={id + '-format'} value={operation?.id ?? ''}
             onChange={(event) => { setSelectedId(event.currentTarget.value); setInverseArgs(undefined); }}>
             <option value="">Choose a format</option>
             {choices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-        </label>
+        </div>
       </div>
       {operation && <>
         <p>{operation.description}</p>

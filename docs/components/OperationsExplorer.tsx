@@ -34,8 +34,8 @@ export function OperationsExplorer() {
           <input id={id + '-search'} type="search" value={query}
             onChange={(event) => setQuery(event.currentTarget.value)} />
         </label>
-        <label htmlFor={id + '-operation'}>
-          Operation
+        <div>
+          <label htmlFor={id + '-operation'}>Operation</label>
           <select id={id + '-operation'} value={operation?.id ?? ''}
             onChange={(event) => setSelected(event.currentTarget.value)}>
             <option value="">Choose an operation</option>
@@ -45,7 +45,7 @@ export function OperationsExplorer() {
               </optgroup>
             ))}
           </select>
-        </label>
+        </div>
       </div>
       <p role="status">{matches.length} {matches.length === 1 ? 'operation' : 'operations'}</p>
       {operation && <>
