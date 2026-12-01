@@ -74,6 +74,12 @@ describe('text and encoding operations give the published answers', () => {
     expect(await roundTrip('Cat and dog, 123!', 'to-uuencode', 'from-uuencode')).toBe('Cat and dog, 123!');
   });
 
+  it('UUdecode keeps the last bytes of a line whose trailing spaces were stripped', async () => {
+    expect(await text('begin 644 f\n%2&5L;&\\ \n`\nend', 'from-uuencode')).toBe('Hello');
+    expect(await text('begin 644 f\n%2&5L;&\\\n`\nend', 'from-uuencode')).toBe('Hello');
+    expect(toHex(await bytesOut('begin 644 f\n#0P\n`\nend', 'from-uuencode'))).toBe('430000');
+  });
+
   it('Charcode turns characters into numbers and back', async () => {
     const codes = await text('Hi', ['to-charcode', { Base: '16' }]);
     expect(codes).toMatch(/48/);

@@ -279,7 +279,9 @@ function fromUuencode(text: string): Uint8Array {
     if (length === 0) continue;
 
     const decoded: number[] = [];
-    for (let i = 1; i + 3 < line.length + 1; i += 4) {
+    // Missing trailing characters read as zero: encoders that write a space for zero
+    // lose them whenever trailing whitespace is stripped.
+    for (let i = 1; decoded.length < length; i += 4) {
       const values = [0, 1, 2, 3].map((k) => ((line.charCodeAt(i + k) || 96) - 32) & 0x3f);
       const triple = (values[0]! << 18) | (values[1]! << 12) | (values[2]! << 6) | values[3]!;
       decoded.push((triple >> 16) & 0xff, (triple >> 8) & 0xff, triple & 0xff);
