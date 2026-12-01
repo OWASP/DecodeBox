@@ -17,3 +17,9 @@ https://groups.google.com/a/owasp.com/
 # GitHub upload links (the README demo video) answer 404 to anonymous requests;
 # GitHub signs them when it renders the page.
 ^https://github\.com/user-attachments/
+
+# The portal build generates these references and validates their rendered links.
+^file://.*/docs/content/(operations|sdk-reference)/index\.md$
+
+# The Pages deployment verifies this URL after publishing the portal artifact.
+^https://decodebox\.owasp\.org/docs/?$
