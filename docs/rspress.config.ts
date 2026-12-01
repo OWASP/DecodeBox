@@ -9,6 +9,7 @@ export default defineConfig({
   root: fromHere('./content'),
   outDir: fromHere('../dist/docs'),
   base: '/docs/',
+  route: { cleanUrls: false },
   siteOrigin: 'https://decodebox.owasp.org',
   title: 'DecodeBox Developer Portal',
   description: 'Guides and SDK reference for OWASP DecodeBox.',
