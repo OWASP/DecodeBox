@@ -324,7 +324,13 @@ function decodePunycodeLabel(label: string): string {
       if (index >= encoded.length) throw new OperationError('Punycode input ends mid-sequence.');
       const char = encoded.charCodeAt(index++);
       const digit =
-        char - 48 < 10 ? char - 22 : char - 65 < 26 ? char - 65 : char - 97 < 26 ? char - 97 : PUNY_BASE;
+        char >= 48 && char <= 57
+          ? char - 22
+          : char >= 65 && char <= 90
+            ? char - 65
+            : char >= 97 && char <= 122
+              ? char - 97
+              : PUNY_BASE;
       if (digit >= PUNY_BASE) throw new OperationError('Punycode contains a non-basic digit.');
 
       i += digit * w;

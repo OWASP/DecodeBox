@@ -496,6 +496,13 @@ describe('edge cases the property tests turned up', () => {
     expect(await text('BB8\n', 'from-base45')).toBe('AB');
   });
 
+  it('Punycode refuses punctuation where a digit should be', async () => {
+    expect(await text('xn--mnchen-3YA', 'from-punycode')).toBe('münchen');
+    expect(await refusal('xn--mnchen-3y!', 'from-punycode')).toMatch(/non-basic digit/);
+    expect(await refusal('xn--a:b', 'from-punycode')).toMatch(/non-basic digit/);
+    expect(await refusal('xn--[]', 'from-punycode')).toMatch(/non-basic digit/);
+  });
+
   it('Base58 turns each leading 1 into one zero byte, and nothing into nothing', async () => {
     expect(await bytesOut('', 'from-base58')).toBe('');
     expect(toHex(await bytesOut('1', 'from-base58'))).toBe('00');
