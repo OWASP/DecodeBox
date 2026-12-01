@@ -5,6 +5,12 @@ All notable changes to OWASP DecodeBox are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.3](https://github.com/OWASP/DecodeBox/compare/v0.3.2...v0.3.3) (2026-12-01)
+
+### Fixed
+
+- **encodings:** refuse punctuation in Punycode digits ([`6da262b`](https://github.com/OWASP/DecodeBox/commit/6da262b77f8c81a105559eab3e811164b753fd65), [#51](https://github.com/OWASP/DecodeBox/pull/51))
+
 ## [0.3.2](https://github.com/OWASP/DecodeBox/compare/v0.3.1...v0.3.2) (2026-12-01)
 
 ### Fixed
