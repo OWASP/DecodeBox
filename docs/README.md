@@ -35,3 +35,16 @@ preview the complete artifact with the SDK served from the same origin.
 
 Edit the authored pages in `content/`. The build recreates the reference pages
 and navigation, so changes to those belong in the SDK or generator.
+
+## Browser verification
+
+With the complete build served on port 4173 and Google Chrome installed, run
+this smoke check from the repository root:
+
+```bash
+node docs/scripts/check-browser.mjs http://127.0.0.1:4173
+```
+
+Pass the documentation dev server's URL and add `--local-dev` to test the
+locally built SDK. The check covers navigation, search, SDK execution, and
+clipboard actions.

@@ -75,6 +75,9 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           node scripts/check-sdk-browser.mjs http://127.0.0.1:8765/
+          if [[ "${{ matrix.node-version }}" == "24" ]]; then
+            node docs/scripts/check-browser.mjs http://127.0.0.1:8765
+          fi
 
       - name: Exercise the Java runtime provider
         run: |
