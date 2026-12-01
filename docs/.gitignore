@@ -1,4 +1,5 @@
 .rspress/
+.rspress-dev/
 generated/
 content/operations/
 content/sdk-reference/

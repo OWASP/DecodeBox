@@ -7,7 +7,7 @@ const generated = (file: string) => JSON.parse(readFileSync(fromHere('./generate
 
 export default defineConfig({
   root: fromHere('./content'),
-  outDir: fromHere('../dist/docs'),
+  outDir: fromHere(process.env.NODE_ENV === 'development' ? './.rspress-dev' : '../dist/docs'),
   base: '/docs/',
   route: { cleanUrls: false },
   siteOrigin: 'https://decodebox.owasp.org',
@@ -18,6 +18,7 @@ export default defineConfig({
   icon: '/favicon.svg',
   globalStyles: fromHere('./theme/style.css'),
   llms: false,
+  search: { searchHooks: fromHere('./theme/search.ts') },
   builderConfig: { output: { cleanDistPath: true } },
   themeConfig: {
     nav: [
