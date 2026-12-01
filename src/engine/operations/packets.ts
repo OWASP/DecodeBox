@@ -102,7 +102,16 @@ function checksumLine(given: number, header: Uint8Array, zeroAt: number): string
 
 
 function expandIpv6(address: string): number[] {
-  const trimmed = address.trim().replace(/^\[|\]$/g, '').split('%')[0] as string;
+  let trimmed = address.trim().replace(/^\[|\]$/g, '').split('%')[0] as string;
+  // RFC 4291 2.2: the last 32 bits may be written as an IPv4 address (::ffff:192.0.2.1).
+  const mixed = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(trimmed);
+  if (mixed) {
+    const [a, b, c, d] = mixed.slice(2).map(Number) as [number, number, number, number];
+    if ([a, b, c, d].some((octet) => octet > 255)) {
+      throw new OperationError(`'${mixed.slice(2).join('.')}' is not an IPv4 address.`);
+    }
+    trimmed = `${mixed[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
   const halves = trimmed.split('::');
   if (halves.length > 2) throw new OperationError('An address can hold only one :: gap.');
 

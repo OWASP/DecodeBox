@@ -175,6 +175,12 @@ describe('addresses', () => {
     expect(
       await run('::ffff:c0a8:1', ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
     ).toBe('IPv4-mapped address of 192.168.0.1');
+    expect(
+      await run('::ffff:192.168.0.1', ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+    ).toBe('IPv4-mapped address of 192.168.0.1');
+    expect(await run('::ffff:10.0.0.1', 'parse-ipv6-address')).toContain(
+      'Full: 0000:0000:0000:0000:0000:ffff:0a00:0001',
+    );
   });
 
   it('rewrites MAC addresses in every notation asked for', async () => {

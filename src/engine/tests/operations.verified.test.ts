@@ -179,6 +179,12 @@ describe('arithmetic and set operations compute the right numbers', () => {
     expect(await text('2001:db8::1', 'expand-ipv6')).toBe('2001:0db8:0000:0000:0000:0000:0000:0001');
     expect(await text('2001:0db8:0000:0000:0000:0000:0000:0001', 'compress-ipv6')).toBe('2001:db8::1');
   });
+
+  it('IPv6 addresses that end in an IPv4 address expand and compress', async () => {
+    expect(await text('::ffff:192.168.1.1', 'expand-ipv6')).toBe('0000:0000:0000:0000:0000:ffff:c0a8:0101');
+    expect(await text('64:ff9b:0:0:0:0:192.0.2.33', 'compress-ipv6')).toBe('64:ff9b::c000:221');
+    expect(await refusal('::ffff:192.168.1.256', 'expand-ipv6')).toMatch(/outside 0-255/);
+  });
 });
 
 describe('bitwise operations change exactly the bits they should', () => {
