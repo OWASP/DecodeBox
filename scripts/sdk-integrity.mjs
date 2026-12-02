@@ -65,17 +65,18 @@ export async function readdirIfExists(dirPath) {
   }
 }
 
-async function walkRegularEntries(dir, entries, prefix = '', files = new Map()) {
+async function walkRegularEntries(dir, entries, prefix = '', files = new Map(), skip) {
   for (const entry of entries) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (skip?.(rel)) continue;
     assertSafeSegment(entry.name, 'entry name');
     if (entry.isSymbolicLink()) {
       throw new Error(`Refusing symbolic link in directory: ${join(dir, entry.name)}`);
     }
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
       const childEntries = await readdir(full, { withFileTypes: true });
-      await walkRegularEntries(full, childEntries, rel, files);
+      await walkRegularEntries(full, childEntries, rel, files, skip);
     } else if (entry.isFile()) {
       files.set(rel, await readRegularFile(full));
     } else {
@@ -85,10 +86,10 @@ async function walkRegularEntries(dir, entries, prefix = '', files = new Map()) 
   return files;
 }
 
-export async function collectRegularFiles(dir) {
+export async function collectRegularFiles(dir, { skip } = {}) {
   await assertDirectoryPath(dir);
   const entries = await readdir(dir, { withFileTypes: true });
-  return walkRegularEntries(dir, entries);
+  return walkRegularEntries(dir, entries, '', new Map(), skip);
 }
 
 export async function collectRegularFilesIfExists(dir) {

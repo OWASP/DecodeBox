@@ -60,7 +60,8 @@ under `dist/`. After publication their paths are relative to `https://decodebox.
 `v1` is the API major. Latest aliases update on every deployment from `main`, while official
 immutable archives under `/sdk/v1/{version}/` (with `SHA256SUMS`) are published from exact
 Git tags only for stable milestone releases whose `PATCH` component is zero (for example,
-`0.2.0`, `0.3.0`, `0.4.0`). The migration retires the `0.3.1`, `0.3.2` and `0.3.3` archive URLs.
+`0.2.0`, `0.3.0`, `0.4.0`). A separate manual migration retires the `0.3.1`, `0.3.2` and
+`0.3.3` archive URLs.
 Integrations pinned to those paths can use a latest alias for current fixes or pin a milestone.
 
 ## Local Development & Offline Usage

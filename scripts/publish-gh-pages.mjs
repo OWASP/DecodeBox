@@ -5,12 +5,48 @@ import { join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { aliases, archivePathFor, OBSOLETE_ARCHIVE_DIRS, stagingDir as defaultStage } from './sdk-paths.mjs';
-import { assertDirectoryPath, assertSafeSegment, collectRegularFiles, verifySha256Manifest, writeVerifiedFiles } from './sdk-integrity.mjs';
+import { assertDirectoryPath, collectRegularFiles, verifySha256Manifest, writeVerifiedFiles } from './sdk-integrity.mjs';
 
 const pagesRef = 'refs/heads/gh-pages';
 
-async function stageLatest({ git, cwd, distDir, stagingDir, domain }) {
-  const dist = await collectRegularFiles(distDir);
+// ls-tree quotes unusual names in Git's mktree format. Keep each untouched entry
+// (mode, type, object ID and name) intact without checking out its contents.
+function treeEntries(git, tree) {
+  return new Map(git('ls-tree', tree).split('\n').filter(Boolean)
+    .map(line => [line.slice(line.indexOf('\t') + 1), line]));
+}
+
+function treeEntry(name, oid) {
+  return '040000 tree ' + oid + '\t' + name;
+}
+
+function preserveArchiveTrees(git, makeTree, latest) {
+  if (!git('ls-tree', '-d', 'FETCH_HEAD', '--', 'sdk')) return latest;
+  const sdk = treeEntries(git, latest + ':sdk');
+  for (const [series, entry] of treeEntries(git, 'FETCH_HEAD:sdk')) {
+    if (!/^v\d+$/.test(series) || !entry.startsWith('040000 tree ')) continue;
+    if (sdk.has(series)) {
+      // Only the newly staged alias entries replace children of an existing series.
+      const published = treeEntries(git, 'FETCH_HEAD:sdk/' + series);
+      for (const [name, alias] of treeEntries(git, latest + ':sdk/' + series)) published.set(name, alias);
+      sdk.set(series, treeEntry(series, makeTree(published)));
+    } else {
+      sdk.set(series, entry);
+    }
+  }
+  const root = treeEntries(git, latest);
+  root.set('sdk', treeEntry('sdk', makeTree(sdk)));
+  return makeTree(root);
+}
+
+const sdkAliases = Object.values(aliases).flat().filter(path => path.startsWith('/sdk/'));
+
+async function stageLatest({ git, cwd, distDir, stagingDir, domain, makeTree, checkStaticFiles }) {
+  // Only visit current alias paths and their parent directories in a reused dist/sdk.
+  const dist = await collectRegularFiles(distDir, {
+    skip: path => path.startsWith('sdk/') &&
+      !sdkAliases.some(alias => alias === '/' + path || alias.startsWith('/' + path + '/')),
+  });
   for (const name of ['index.html', 'decodebox.html']) {
     if (!dist.get(name)?.length) throw new Error('Missing or empty ' + name);
   }
@@ -22,12 +58,6 @@ async function stageLatest({ git, cwd, distDir, stagingDir, domain }) {
       }
     }
   }
-  for (const path of dist.keys()) {
-    if (/^sdk\/v\d+\/[^/]+\//.test(path)) {
-      throw new Error('Latest build contains a versioned archive: ' + path);
-    }
-  }
-
   dist.delete('CNAME');
   if (domain) dist.set('CNAME', Buffer.from(domain + '\n'));
   else if (git('ls-tree', 'FETCH_HEAD', '--', 'CNAME')) {
@@ -37,36 +67,17 @@ async function stageLatest({ git, cwd, distDir, stagingDir, domain }) {
   await writeVerifiedFiles(cwd, dist);
   git('add', '--force', '--all');
 
-  // Restore the original tree objects in the index. They retain every blob and file mode.
-  const retained = [];
-  const removed = [];
-  function directories(tree) {
-    return git('ls-tree', '-dz', '--name-only', tree).split('\0').filter(Boolean);
-  }
-  if (directories('FETCH_HEAD').includes('sdk')) {
-    for (const series of directories('FETCH_HEAD:sdk').filter(name => /^v\d+$/.test(name))) {
-      for (const version of directories('FETCH_HEAD:sdk/' + series)) {
-        assertSafeSegment(version, 'archive directory');
-        const path = 'sdk/' + series + '/' + version;
-        if (OBSOLETE_ARCHIVE_DIRS.includes(path)) {
-          removed.push(path);
-          continue;
-        }
-        git('restore', '--source=FETCH_HEAD', '--staged', '--worktree', '--', path);
-        await verifySha256Manifest(join(cwd, path));
-        retained.push(path);
-      }
-    }
-  }
-  return { retained, removed };
+  checkStaticFiles();
+  return preserveArchiveTrees(git, makeTree, git('write-tree').trim());
 }
 
-async function stageArchive({ git, cwd, archiveRoot, release }) {
+async function stageArchive({ git, cwd, archiveRoot, release, checkStaticFiles }) {
   const path = archivePathFor(release).slice(1);
   await assertDirectoryPath(archiveRoot, path);
   const { files } = await verifySha256Manifest(join(archiveRoot, path));
   await writeVerifiedFiles(join(cwd, path), files, { exclusive: true });
   git('add', '--force', '--', path);
+  checkStaticFiles();
   const candidate = git('write-tree').trim();
   const archiveTree = git('rev-parse', candidate + ':' + path).trim();
   const existing = git('ls-tree', 'FETCH_HEAD', '--', path);
@@ -76,7 +87,7 @@ async function stageArchive({ git, cwd, archiveRoot, release }) {
   // Start with the entire published index, then graft just the missing archive.
   git('read-tree', 'FETCH_HEAD');
   if (!existing) git('read-tree', '--prefix=' + path + '/', archiveTree);
-  return {};
+  return git('write-tree').trim();
 }
 
 export async function publishToGhPages({
@@ -84,7 +95,7 @@ export async function publishToGhPages({
   domain = '', remote, repo, commitMessage = 'Deploy gh-pages', verifyDir,
   retryDelayMs = 2000, onBeforePush, log = console.log,
 }) {
-  if (!['latest', 'archive'].includes(mode)) throw new Error('Invalid publication mode: ' + mode);
+  if (!['latest', 'archive', 'retire-obsolete'].includes(mode)) throw new Error('Invalid publication mode: ' + mode);
   if (mode === 'archive') archivePathFor(release);
   const url = remote ?? ('https://x-access-token@github.com/' + repo + '.git');
   const scratch = await mkdtemp(join(tmpdir(), 'decodebox-pages-'));
@@ -103,21 +114,35 @@ export async function publishToGhPages({
       const git = (...args) => execFileSync('git', ['--literal-pathspecs', ...args], opts);
       git('init', '--quiet');
       git('config', 'core.autocrlf', 'false');
+      git('config', 'core.quotePath', 'true');
       git('config', 'user.name', 'github-actions[bot]');
       git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
-      git('fetch', '--quiet', '--no-tags', '--depth=1', url, pagesRef);
+      git('remote', 'add', 'pages', url);
+      git('config', 'remote.pages.promisor', 'true');
+      git('config', 'remote.pages.partialclonefilter', 'blob:none');
+      git('fetch', '--quiet', '--no-tags', '--depth=1', '--filter=blob:none', 'pages', pagesRef);
       const expectedOid = git('rev-parse', 'FETCH_HEAD').trim();
-      const result = mode === 'latest'
-        ? await stageLatest({ git, cwd, distDir, stagingDir, domain })
-        : await stageArchive({ git, cwd, archiveRoot, release });
-
-      // Apply the original static-resource gate to the complete candidate, including archives.
-      const cdn = spawnSync('git', ['grep', '--cached', '-IlE', 'https?://(cdn|unpkg|jsdelivr)',
-        '--', '*.js', '*.html'], opts);
-      if (cdn.status !== 1) {
-        throw new Error('Static CDN check failed: ' + (cdn.stdout || cdn.stderr || cdn.error));
+      function checkStaticFiles() {
+        // Scan only the new site or the new archive, before composing the final tree.
+        const cdn = spawnSync('git', ['grep', '--cached', '-IlE', 'https?://(cdn|unpkg|jsdelivr)',
+          '--', '*.js', '*.html'], opts);
+        if (cdn.status !== 1) throw new Error('Static CDN check failed: ' + (cdn.stdout || cdn.stderr || cdn.error));
       }
-      const tree = git('write-tree').trim();
+      let tree;
+      if (mode === 'latest') {
+        // All IDs come from Git trees. Reuse opaque objects without fetching their blobs.
+        const makeTree = entries => execFileSync('git', ['mktree', '--missing'], {
+          ...opts, input: [...entries.values()].join('\n') + '\n',
+        }).trim();
+        tree = await stageLatest({ git, cwd, distDir, stagingDir, domain, makeTree, checkStaticFiles });
+      } else if (mode === 'archive') {
+        tree = await stageArchive({ git, cwd, archiveRoot, release, checkStaticFiles });
+      } else {
+        // The scratch index starts at the published tree. No caller-supplied paths.
+        git('read-tree', 'FETCH_HEAD');
+        git('rm', '-r', '-f', '--cached', '--ignore-unmatch', '--', ...OBSOLETE_ARCHIVE_DIRS);
+        tree = git('write-tree').trim();
+      }
       const unchanged = tree === git('rev-parse', 'FETCH_HEAD^{tree}').trim();
       let sha = expectedOid;
       if (!unchanged) {
@@ -141,7 +166,7 @@ export async function publishToGhPages({
         git('checkout-index', '--all', '--prefix=' + resolve(verifyDir) + sep);
       }
       log((unchanged ? 'Already published ' : 'Published ') + sha + ' (' + mode + ')');
-      return { status: unchanged ? 'unchanged' : 'published', sha, ...result };
+      return { status: unchanged ? 'unchanged' : 'published', sha };
     }
   } finally {
     await rm(scratch, { recursive: true, force: true });

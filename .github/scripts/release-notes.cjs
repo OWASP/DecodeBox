@@ -68,13 +68,26 @@ async function buildNotes(commits, options, lookupPull) {
     linked.add(Number(id));
     return `](${repo}/pull/${id})`;
   });
-  return withPRLinks.replace(/\[`[0-9a-f]{7}`\]\(([^\s)]+)\/commit\/([0-9a-f]{40})\)/g,
+  const entry = withPRLinks.replace(/\[`[0-9a-f]{7}`\]\(([^\s)]+)\/commit\/([0-9a-f]{40})\)/g,
     (citation, host, sha) => {
       const number = mergedPRs.get(sha);
       if (host !== repo || !Number.isSafeInteger(number) || number <= 0 || linked.has(number)) return citation;
       linked.add(number);
       return `${citation}, [#${number}](${repo}/pull/${number})`;
     });
+  const { archivePathFor, isArchiveReleaseVersion } = await import('../../scripts/sdk-paths.mjs');
+  // Release Please treats a header-only entry as empty. Keep that decision intact.
+  if (!isArchiveReleaseVersion(options.version) || !entry.trim().includes('\n')) return entry;
+  const path = archivePathFor(options.version) + '/';
+  const url = 'https://decodebox.owasp.org' + path;
+  return [
+    entry.trimEnd(), '', '### SDK Distribution', '',
+    `- Official archive path: \`${path}\``,
+    `- [Classic SDK](${url}decodebox.js)`,
+    `- [ES module](${url}decodebox.mjs)`,
+    `- [TypeScript declarations](${url}decodebox.d.mts)`,
+    `- [SHA-256 manifest](${url}SHA256SUMS)`,
+  ].join('\n');
 }
 
 async function updateReleasePR() {

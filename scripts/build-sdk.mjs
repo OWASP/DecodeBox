@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -145,7 +146,14 @@ export async function buildSdk({
       for (const aliasPath of paths) {
         const target = join(distDir, aliasPath.slice(1));
         await mkdir(dirname(target), { recursive: true });
-        await writeFile(target, bytes);
+        // Replace the directory entry atomically. An old alias could be a link.
+        const temporary = target + '.' + randomUUID() + '.tmp';
+        await writeFile(temporary, bytes, { flag: 'wx' });
+        try {
+          await rename(temporary, target);
+        } finally {
+          await rm(temporary, { force: true });
+        }
       }
     }
     return { mode: 'latest', stagingDir, distDir, buildId };

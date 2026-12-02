@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { build as buildSite } from 'vite';
 import {
-  OBSOLETE_ARCHIVE_DIRS,
   aliases,
   archivePathFor,
   isArchiveReleaseVersion,
@@ -99,10 +99,17 @@ function branchHeadOid(bareRepo) {
   }).trim();
 }
 
-async function createInitialBarePagesRepo() {
+function archiveTrees(bareRepo) {
+  return execFileSync('git', ['--git-dir', bareRepo, 'ls-tree', '-d', 'refs/heads/gh-pages:sdk/v1'], {
+    encoding: 'utf8',
+  });
+}
+
+async function createInitialBarePagesRepo(prepareSeed) {
   const base = await makeTempDir('decodebox-pages-remote-');
   const bare = join(base, 'remote.git');
   execFileSync('git', ['init', '--bare', bare]);
+  execFileSync('git', ['--git-dir', bare, 'config', 'uploadpack.allowFilter', 'true']);
 
   const seed = join(base, 'seed');
   await mkdir(seed, { recursive: true });
@@ -125,6 +132,7 @@ async function createInitialBarePagesRepo() {
     }
   }
 
+  if (prepareSeed) await prepareSeed(seed);
   execFileSync('git', ['init', '--quiet', '--initial-branch=gh-pages'], { cwd: seed });
   execFileSync('git', ['config', 'user.name', 'seed'], { cwd: seed });
   execFileSync('git', ['config', 'user.email', 'seed@example.com'], { cwd: seed });
@@ -190,8 +198,9 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
     }
   });
 
-  it('Scenarios A & B: deploys latest site+SDK, cleans 0.3.1..0.3.3 once, preserves 0.2.0 & 0.3.0 across multiple fixes', async () => {
+  it('deploys successive latest fixes while preserving every archived Git tree', async () => {
     const { bare, a020, a030 } = await createInitialBarePagesRepo();
+    const before = archiveTrees(bare);
     const work = await makeTempDir('decodebox-scenarios-ab-');
 
     // Bugfix 1
@@ -212,13 +221,7 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
     const same = await publishToGhPages({ mode: 'latest', distDir: dist1, stagingDir: stage1, remote: bare });
     expect(same.status).toBe('unchanged');
     expect(same.sha).toBe(res1.sha);
-    expect(res1.removed.sort()).toEqual([...OBSOLETE_ARCHIVE_DIRS].sort());
-    expect(res1.retained.sort()).toEqual(['sdk/v1/0.2.0', 'sdk/v1/0.3.0']);
-
-    const filesAfterFix1 = listBranchFiles(bare);
-    expect(filesAfterFix1).not.toContain('sdk/v1/0.3.1/decodebox.js');
-    expect(filesAfterFix1).not.toContain('sdk/v1/0.3.2/decodebox.js');
-    expect(filesAfterFix1).not.toContain('sdk/v1/0.3.3/decodebox.js');
+    expect(archiveTrees(bare)).toBe(before);
     expect(readBranchFile(bare, 'api')).toBe(fix1['decodebox.js']);
     expect(readBranchFile(bare, 'api.js')).toBe(fix1['decodebox.js']);
     expect(readBranchFile(bare, 'sdk/decodebox.mjs')).toBe(fix1['decodebox.mjs']);
@@ -227,7 +230,7 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
     expect(readBranchFile(bare, 'CNAME')).toBe('decodebox.owasp.org\n');
     await checkSdkDist({ mode: 'latest', distDir: dist1, stagingDir: stage1 });
 
-    // Bugfix 2: updates latest aliases again, keeps 0.2.0 & 0.3.0 intact, never restores 0.3.1..0.3.3
+    // Bugfix 2 updates the aliases again without changing an archive tree ID.
     const dist2 = join(work, 'dist2');
     const stage2 = join(work, 'stage2');
     const fix2 = await writeLatestBuild(dist2, stage2, 'fix2-sha', 'site-fix2');
@@ -239,14 +242,71 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
       commitMessage: 'Deploy fix2',
       retryDelayMs: 0,
     });
-    expect(res2.removed).toEqual([]);
-    expect(res2.retained.sort()).toEqual(['sdk/v1/0.2.0', 'sdk/v1/0.3.0']);
+    expect(res2.status).toBe('published');
+    expect(archiveTrees(bare)).toBe(before);
     expect(readBranchFile(bare, 'api')).toBe(fix2['decodebox.js']);
     expect(readBranchFile(bare, 'api.js')).toBe(fix2['decodebox.js']);
     expect(readBranchFile(bare, 'index.html')).toContain('site-fix2');
-    expect(listBranchFiles(bare)).not.toContain('sdk/v1/0.3.3/decodebox.js');
     expect(readBranchFile(bare, 'sdk/v1/0.2.0/decodebox.js')).toBe(a020['decodebox.js']);
     expect(readBranchFile(bare, 'sdk/v1/0.3.0/decodebox.js')).toBe(a030['decodebox.js']);
+  });
+
+  it.each([['0.2.0', '0.3.0'], ['0.3.0', '0.2.0']])(
+    'publishes and verifies latest with %s missing and %s corrupted', async (missing, broken) => {
+      const { bare } = await createInitialBarePagesRepo(async seed => {
+        await rm(join(seed, 'sdk/v1', missing), { recursive: true });
+        await writeFile(join(seed, 'sdk/v1', broken, 'decodebox.js'), '// https://cdn.invalid/stale');
+        await writeFile(join(seed, 'sdk/v1', broken, 'SHA256SUMS'), 'wrong historical checksum\n');
+      });
+      const before = archiveTrees(bare);
+      const work = await makeTempDir();
+      const distDir = join(work, 'dist');
+      const stagingDir = join(work, 'stage');
+      const verifyDir = join(work, 'published');
+      const files = await writeLatestBuild(distDir, stagingDir, 'new-sdk', 'new-site');
+      // Stale output left by a previous local archive build must also stay out of Latest.
+      await mkdir(join(distDir, 'sdk/v1', missing));
+      await writeFile(join(distDir, 'sdk/v1', missing, 'SHA256SUMS'), 'invalid\n');
+      await checkSdkDist({ distDir, stagingDir });
+      await publishToGhPages({ mode: 'latest', remote: bare, distDir, stagingDir, verifyDir });
+      expect(archiveTrees(bare)).toBe(before);
+      for (const version of [missing, broken]) {
+        await expect(readFile(join(verifyDir, 'sdk/v1', version, 'SHA256SUMS'))).rejects.toMatchObject({ code: 'ENOENT' });
+      }
+
+      const served = new Map(Object.entries(aliases).flatMap(([name, paths]) => paths.map(path => [path, files[name]])));
+      const requests = [];
+      const server = createServer((request, response) => {
+        requests.push(request.url);
+        response.writeHead(served.has(request.url) ? 200 : 503, { 'Content-Type': 'text/javascript' });
+        response.end(served.get(request.url));
+      });
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      try {
+        await checkSdkDist({ distDir: verifyDir, stagingDir, origin: 'http://127.0.0.1:' + server.address().port });
+        expect(requests.sort()).toEqual([...served.keys()].sort());
+      } finally {
+        await new Promise(resolve => server.close(resolve));
+      }
+    });
+
+  it('retires exactly the three obsolete archives only on explicit request and is safe to repeat', async () => {
+    const { bare } = await createInitialBarePagesRepo(async seed => {
+      await writeArchiveTree(seed, 'sdk/v1/0.3.10', 'similar-name');
+    });
+    const entries = () => execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', 'refs/heads/gh-pages'], {
+      encoding: 'utf8',
+    }).trimEnd().split('\n');
+    const before = entries();
+    const expected = before.filter(line => !/\tsdk\/v1\/0\.3\.[123]\//.test(line));
+    const trees = archiveTrees(bare).split('\n').filter(line => !/\t0\.3\.[123]$/.test(line)).join('\n');
+    expect(before.length).toBeGreaterThan(expected.length);
+    const options = { mode: 'retire-obsolete', remote: bare };
+    const first = await publishToGhPages(options);
+    expect(first.status).toBe('published');
+    expect(entries()).toEqual(expected);
+    expect(archiveTrees(bare)).toBe(trees);
+    expect(await publishToGhPages(options)).toEqual({ status: 'unchanged', sha: first.sha });
   });
 
   it('Scenarios C, D, E & G: blocks patch archive publication, publishes v0.4.0 archive without touching latest aliases, preserves immutability', async () => {
@@ -360,7 +420,7 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
     const { bare, a020, a030 } = await createInitialBarePagesRepo();
     const work = await makeTempDir('decodebox-cas-race-');
 
-    // First settle baseline without obsolete dirs
+    // Start from a successful Latest deployment.
     const distInit = join(work, 'dist-init');
     const stageInit = join(work, 'stage-init');
     await writeLatestBuild(distInit, stageInit, 'init', 'site-init');
@@ -433,6 +493,9 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
             commitMessage: 'Concurrent latest',
             retryDelayMs: 0,
           });
+          // The primary product is already available while the archive is still pending.
+          expect(readBranchFile(bare, 'api')).toBe(afterFiles['decodebox.js']);
+          expect(listBranchFiles(bare)).not.toContain('sdk/v1/0.5.0/decodebox.js');
         }
       },
     });
@@ -445,14 +508,51 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
     expect(readBranchFile(bare, 'index.html')).toContain('site-concurrent');
   });
 
+  it('publishes the latest website and SDK after an archive integrity failure', async () => {
+    const { bare } = await createInitialBarePagesRepo();
+    const before = branchHeadOid(bare);
+    const root = await makeTempDir();
+    await writeArchiveTree(root, 'sdk/v1/0.4.0', 'release');
+    await writeFile(join(root, 'sdk/v1/0.4.0/decodebox.js'), 'bad bytes');
+    await expect(publishToGhPages({ mode: 'archive', archiveRoot: root, release: 'v0.4.0', remote: bare }))
+      .rejects.toThrow(/checksum/i);
+    expect(branchHeadOid(bare)).toBe(before);
+    const distDir = join(root, 'dist');
+    const stagingDir = join(root, 'stage');
+    const files = await writeLatestBuild(distDir, stagingDir, 'current', 'current-site');
+    await publishToGhPages({ mode: 'latest', remote: bare, distDir, stagingDir });
+    expect(readBranchFile(bare, 'api.js')).toBe(files['decodebox.js']);
+    expect(readBranchFile(bare, 'index.html')).toContain('current-site');
+    expect(listBranchFiles(bare)).not.toContain('sdk/v1/0.4.0/decodebox.js');
+  });
+
+  it('cleans stale website assets without deleting local SDK archives', async () => {
+    const root = await makeTempDir();
+    const dist = join(root, 'dist');
+    await writeArchiveTree(dist, 'sdk/v1/0.2.0', 'old');
+    const archive = join(dist, 'sdk/v1/0.2.0');
+    const before = await collectRegularFiles(archive);
+    await mkdir(join(dist, 'assets'));
+    await writeFile(join(dist, 'assets/stale.js'), 'stale');
+    await writeFile(join(root, 'index.html'), '<html><head></head><body>current</body></html>');
+    await buildSite({ root, configFile: resolve('vite.config.ts'), publicDir: false, logLevel: 'silent' });
+    expect(await readFile(join(dist, 'index.html'), 'utf8')).toContain('current');
+    await expect(readFile(join(dist, 'assets/stale.js'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await collectRegularFiles(archive)).toEqual(before);
+  });
+
   it('builds latest aliases from staging and rejects patch archives', async () => {
     const work = await makeTempDir('decodebox-real-build-sdk-');
     const stagingDir = join(work, 'staging');
     const distDir = join(work, 'dist');
     const outDir = join(work, 'release-out');
 
+    const old = await writeArchiveTree(distDir, 'sdk/v1/0.2.0', 'old');
+    const archived = join(distDir, 'sdk/v1/0.2.0/decodebox.js');
+    await link(archived, join(distDir, 'api.js'));
     const latestRes = await buildSdk({ mode: 'latest', stagingDir, distDir });
     expect(latestRes.mode).toBe('latest');
+    expect(await readFile(archived, 'utf8')).toBe(old['decodebox.js']);
     await checkSdkDist({ mode: 'latest', distDir, stagingDir });
     await expect(readFile(join(distDir, 'sdk/v1/0.3.3/decodebox.js'))).rejects.toThrow();
 

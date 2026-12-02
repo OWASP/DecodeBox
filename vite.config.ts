@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -181,11 +181,38 @@ function standalonePlugin(): Plugin {
   };
 }
 
+// A tagged SDK build may share dist/sdk with the latest aliases. Clear only the
+// website output before Vite copies public/ and emits the new application.
+function cleanSiteOutput(): Plugin {
+  let dir: string | undefined;
+  return {
+    name: 'decodebox-clean-site',
+    apply: 'build',
+    config(config) {
+      const root = resolve(config.root ?? '.');
+      const out = resolve(root, config.build?.outDir ?? 'dist');
+      if (out === resolve(root, 'dist') && config.build?.emptyOutDir !== false) {
+        dir = out;
+        return { build: { emptyOutDir: false } };
+      }
+    },
+    buildStart() {
+      if (!dir || !this.environment.config.build.write) return;
+      const stat = lstatSync(dir, { throwIfNoEntry: false });
+      if (!stat) return;
+      if (!stat.isDirectory()) throw new Error('Expected a directory at ' + dir);
+      for (const name of readdirSync(dir)) {
+        if (name !== 'sdk' && name !== '.git') rmSync(resolve(dir, name), { recursive: true });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const standalone = mode === 'standalone';
 
   return {
-    plugins: [react(), ...(standalone ? [standalonePlugin()] : []), cspPlugin()],
+    plugins: [react(), standalone ? standalonePlugin() : cleanSiteOutput(), cspPlugin()],
 
     // Shown in the download dialog, so somebody holding a copy can tell which
     // one it is. A standalone build never updates itself, which makes "when is
@@ -205,8 +232,7 @@ export default defineConfig(({ mode }) => {
       // The standalone file is written beside the site rather than into a
       // directory of its own, so the deployed page has something to link to.
       outDir: 'dist',
-      // The normal build empties dist. The standalone one runs afterwards and
-      // must not wipe what just landed there.
+      // The website cleaner preserves sdk/. The standalone build adds a single file.
       emptyOutDir: !standalone,
       // One file means one file: no 404 page, no CNAME, no loose fonts.
       copyPublicDir: !standalone,

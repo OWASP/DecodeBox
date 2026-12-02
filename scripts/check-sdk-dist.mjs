@@ -1,17 +1,14 @@
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  OBSOLETE_ARCHIVE_DIRS,
   aliases,
   archivePathFor,
   stagingDir as defaultStagingDir,
 } from './sdk-paths.mjs';
 import {
   assertDirectoryPath,
-  assertSafeSegment,
   collectRegularFiles,
   readRegularFile,
-  readdirIfExists,
   verifySha256Manifest,
 } from './sdk-integrity.mjs';
 
@@ -75,48 +72,8 @@ async function smokeTestSdk(classicPath, esmPath) {
   }
 }
 
-async function verifyRetainedArchives(distDir, origin, log) {
-  const seriesEntries = await readdirIfExists(join(distDir, 'sdk'));
-  if (!seriesEntries) return;
-
-  const obsoleteSet = new Set(OBSOLETE_ARCHIVE_DIRS);
-  for (const series of seriesEntries) {
-    if (series.isSymbolicLink()) {
-      throw new Error(`Refusing symbolic link in sdk root: ${series.name}`);
-    }
-    if (!series.isDirectory() || !/^v\d+$/.test(series.name)) continue;
-
-    const seriesDir = join(distDir, 'sdk', series.name);
-    const versions = await readdirIfExists(seriesDir);
-    if (!versions) continue;
-
-    for (const ver of versions) {
-      if (ver.isSymbolicLink()) {
-        throw new Error(`Refusing symbolic link in sdk/${series.name}: ${ver.name}`);
-      }
-      assertSafeSegment(ver.name, 'archive directory');
-      const relDir = `sdk/${series.name}/${ver.name}`;
-      if (obsoleteSet.has(relDir)) {
-        throw new Error(`Obsolete SDK archive directory still present: ${relDir}`);
-      }
-      if (!ver.isDirectory()) continue;
-
-      const fullDir = join(distDir, relDir);
-      const { digests, files } = await verifySha256Manifest(fullDir);
-      if (origin) {
-        await verifyRemoteArtifact(origin, `/${relDir}/SHA256SUMS`, files.get('SHA256SUMS'));
-        for (const file of digests.keys()) {
-          await verifyRemoteArtifact(origin, `/${relDir}/${file}`, files.get(file));
-        }
-      }
-      log(`Official archive /${relDir} verified (${digests.size} artifacts)`);
-    }
-  }
-}
-
 /**
- * Validates either the latest SDK distribution (`distDir` aliases against `stagingDir`, plus
- * any retained official archives in `distDir`) or a specific `--release` archive directory.
+ * Validate latest aliases against the current staging manifest, or one tagged release archive.
  */
 export async function checkSdkDist({
   mode = 'latest',
@@ -161,14 +118,6 @@ export async function checkSdkDist({
     log(`${paths.join(', ')} verified against ${stagingDir}/${file} (${expected.length} bytes each)`);
   }
 
-  await verifyRetainedArchives(distDir, origin, log);
-  if (origin) {
-    for (const dir of OBSOLETE_ARCHIVE_DIRS) {
-      const url = new URL(dir + '/decodebox.js', origin.replace(/\/?$/, '/'));
-      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
-      if (response.status !== 404) throw new Error('Expected HTTP 404 for ' + url + ', got ' + response.status);
-    }
-  }
   await smokeTestSdk(join(distDir, 'api.js'), join(distDir, 'sdk/decodebox.mjs'));
 }
 

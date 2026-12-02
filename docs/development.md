@@ -39,10 +39,17 @@ Keep platform-dependent services in the runtime providers. Changes to public SDK
 also need contract tests in [src/sdk/sdk.test.ts](../src/sdk/sdk.test.ts) and an API reference
 update. Submit changes on a temporary branch targeting `main`.
 
-Release Please manages the project version. The SDK's API major is independent of that version.
-The Pages workflow builds from `main`, updates the website and latest SDK aliases (`/api`,
-`/api.js`, `/sdk/*`), carries forward existing official milestone archives and the configured
-custom domain, and publishes atomically to `gh-pages`. Official versioned archives under
-`/sdk/v1/{version}/` are published from exact Git tags only for stable milestone releases
-(`PATCH === 0`) and never overwrite existing archives. Production bundles and test output stay
-outside the source tree.
+Once CI and CodeQL pass for a `main` commit, Pages builds the website and latest SDK, publishes
+them atomically to `gh-pages`, and verifies the served aliases and application scripts against the
+build. It carries existing archive trees forward by Git object ID. Historical checksums and
+archive jobs play no part in this deployment.
+
+Release Please proposes a minor version for `feat:` and a patch for `fix:`. Its release PR
+updates the package version and changelog. For stable releases with patch zero, the changelog
+also lists the SDK downloads. Merging the release PR creates the release and tag. A separate
+job then builds that milestone's SDK from the verified tag, publishes it at `/sdk/v1/{version}/`,
+and verifies the served bytes. A retry of the failed archive job accepts identical bytes and
+rejects changes to an existing archive.
+
+To retire the three legacy patch archives, manually run **Retire obsolete SDK archives** from
+`main`. Its fixed scope is `0.3.1`, `0.3.2`, and `0.3.3`. Repeating it preserves the same tree.

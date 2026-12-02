@@ -342,7 +342,9 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(archive.steps[0].with.ref, 'refs/tags/$' + '{{ needs.release-please.outputs.milestone }}');
   fs.mkdirSync(path.join(f.dir, 'scripts'));
   fs.copyFileSync(path.resolve(__dirname, '../../scripts/sdk-paths.mjs'), path.join(f.dir, 'scripts/sdk-paths.mjs'));
-  for (const [version, output] of [['v0.3.4', ''], ['v0.4.0-rc.1', ''], ['v0.4.0', 'tag=v0.4.0\n']]) {
+  for (const [version, output] of [['v0.3.4', ''], ['v0.4.0-rc.1', ''], ['v0.4.0', 'tag=v0.4.0\n'],
+    ['v0.4.1', ''], ['v0.5.0', 'tag=v0.5.0\n']]) {
+    fs.writeFileSync(f.env.GITHUB_OUTPUT, '');
     f.env.RELEASE_TAG = version;
     f.shell(tail[4]);
     assert.equal(fs.readFileSync(f.env.GITHUB_OUTPUT, 'utf8'), output);
@@ -438,7 +440,8 @@ test('archive verification requires a successful API response containing one pub
     'git() { case "$1" in rev-parse) echo "$GITHUB_SHA";; merge-base) return 0;; *) return 2;; esac; }',
   ].join('\n');
   for (const [body, apiExit, expected] of [[release, 0, true], ['', 0, false], ['', 1, false],
-    [release, 1, false], [{ ...release, draft: true }, 0, false], [{ ...release, tag_name: 'v0.3.4' }, 0, false]]) {
+    [release, 1, false], [{ ...release, draft: true }, 0, false], [{ ...release, prerelease: true }, 0, false],
+    [{ ...release, published_at: null }, 0, false], [{ ...release, tag_name: 'v0.3.4' }, 0, false]]) {
     const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
       input: fake + '\n' + step.run, encoding: 'utf8',
       env: { GITHUB_REPOSITORY: 'fixture/repo', GITHUB_SHA: sha, RELEASE_SHA: sha, RELEASE_TAG: 'v0.4.0',
@@ -474,6 +477,12 @@ test('Pages and milestone publication both require successful push CI and CodeQL
   const gate = './.github/actions/require-main-ci';
   const pages = YAML.parse(fs.readFileSync('.github/workflows/deploy-pages.yml', 'utf8'));
   const deploy = pages.jobs.deploy;
+  assert.deepEqual(Object.keys(pages.on).sort(), ['workflow_dispatch', 'workflow_run']);
+  assert.equal(deploy.needs, undefined);
+  const retirement = YAML.parse(fs.readFileSync('.github/workflows/retire-obsolete-sdk.yml', 'utf8'));
+  assert.equal(retirement.on, 'workflow_dispatch');
+  assert.equal(retirement.jobs.retire.if, "github.ref == 'refs/heads/main'");
+  assert.match(retirement.jobs.retire.steps.at(-1).run, /--mode retire-obsolete\b/);
   assert.deepEqual(pages.on.workflow_run, { workflows: ['CI'], types: ['completed'], branches: ['main'] });
   for (const predicate of ["github.event.workflow_run.event == 'push'", "github.event.workflow_run.conclusion == 'success'",
     'github.event.workflow_run.head_repository.full_name == github.repository', 'github.event.workflow_run.head_sha == github.sha']) {
