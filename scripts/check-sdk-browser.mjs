@@ -25,7 +25,8 @@ try {
     for (const path of targets) {
       const url = new URL(path.slice(1), base).href;
       const page = await browser.newPage();
-      page.on('pageerror', (error) => console.error(url, error.message));
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
       page.on('console', (message) => {
         if (message.type() === 'error') console.error(url, message.text());
       });
@@ -46,10 +47,11 @@ try {
           { file, url },
         );
         assert.equal(output, 'Hello');
-        console.log('Chromium loaded', url);
       } finally {
         await page.close();
       }
+      assert.deepEqual(errors, [], 'Uncaught JavaScript error loading ' + url + ': ' + errors.join('\n'));
+      console.log('Chromium loaded', url);
     }
   }
 } finally {

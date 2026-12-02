@@ -12,6 +12,7 @@ import {
   stagingDir as defaultStagingDir,
 } from './sdk-paths.mjs';
 import {
+  assertDirectoryPath,
   collectRegularFilesIfExists,
   filesEqual,
   readRegularFile,
@@ -136,6 +137,8 @@ export async function buildSdk({
   const buildId = resolveBuildId();
 
   if (mode === 'latest') {
+    await assertDirectoryPath(stagingDir);
+    await assertDirectoryPath(distDir, 'sdk/v1');
     const stagingFiles = await bundleSdkInto(stagingDir, buildId);
     for (const [file, paths] of Object.entries(aliases)) {
       const bytes = stagingFiles.get(file);
@@ -169,6 +172,7 @@ export async function buildSdk({
     throw new Error('Official SDK archives require a clean tag checkout.');
   }
   const archiveDir = join(outDir, archivePath.slice(1));
+  await assertDirectoryPath(outDir, archivePath.slice(1));
   await mkdir(dirname(archiveDir), { recursive: true });
   const tempDir = await mkdtemp(join(dirname(archiveDir), '.sdk-build-'));
   try {

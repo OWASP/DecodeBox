@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -11,7 +12,7 @@ import {
   isArchiveReleaseVersion,
 } from './sdk-paths.mjs';
 import { buildSdk } from './build-sdk.mjs';
-import { checkSdkDist } from './check-sdk-dist.mjs';
+import { checkSdkDist, verifyPagesBuild } from './check-sdk-dist.mjs';
 import {
   collectRegularFiles,
   readRegularFile,
@@ -156,6 +157,39 @@ describe('PATCH=0 milestone archive policy', () => {
 });
 
 describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
+  it('requires the deployed entry and lazy chunks to match the local build even when the index matches', async () => {
+    const dist = await makeTempDir('decodebox-pages-assets-');
+    const entry = 'assets/index-abCD_12.js';
+    const chunk = 'assets/engine-XY98.js';
+    const assets = new Map([
+      ['index.html', `<script type="module" src="./${entry}"></script>`],
+      ['decodebox.html', '<title>Standalone</title>'],
+      [entry, 'import("./engine-XY98.js");'], [chunk, 'export const ready = true;'],
+    ]);
+    await mkdir(join(dist, 'assets'));
+    for (const [file, body] of assets) await writeFile(join(dist, file), body);
+    const server = createServer((request, response) => {
+      const file = request.url.slice('/project/'.length) || 'index.html';
+      response.writeHead(assets.has(file) ? 200 : 404, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : 'text/html' });
+      response.end(assets.get(file));
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const base = `http://127.0.0.1:${server.address().port}/project/`;
+      await verifyPagesBuild(dist, base);
+      for (const file of [entry, chunk]) {
+        const built = assets.get(file);
+        assets.set(file, 'stale bytes');
+        await expect(verifyPagesBuild(dist, base)).rejects.toThrow(file);
+        assets.delete(file);
+        await expect(verifyPagesBuild(dist, base)).rejects.toThrow('404');
+        assets.set(file, built);
+      }
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+
   it('Scenarios A & B: deploys latest site+SDK, cleans 0.3.1..0.3.3 once, preserves 0.2.0 & 0.3.0 across multiple fixes', async () => {
     const { bare, a020, a030 } = await createInitialBarePagesRepo();
     const work = await makeTempDir('decodebox-scenarios-ab-');
@@ -519,6 +553,21 @@ describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
     if (createdFileLink) {
       await expect(readRegularFile(fileLink)).rejects.toThrow(/symbolic link|ELOOP/i);
     }
+  });
+
+  it('requires real directories from the publication root to a release manifest', async () => {
+    const root = await makeTempDir('decodebox-archive-path-');
+    const dist = join(root, 'dist');
+    await mkdir(dist);
+    await writeArchiveTree(root, 'store/v1/0.4.0', 'milestone');
+    await symlink(join(root, 'store'), join(dist, 'sdk'), 'junction');
+    await expect(checkSdkDist({ mode: 'release', release: 'v0.4.0', distDir: dist }))
+      .rejects.toThrow(/refusing link/i);
+    const { bare } = await createInitialBarePagesRepo();
+    const before = branchHeadOid(bare);
+    await expect(publishToGhPages({ mode: 'archive', release: 'v0.4.0', archiveRoot: dist, remote: bare }))
+      .rejects.toThrow(/refusing link/i);
+    expect(branchHeadOid(bare)).toBe(before);
   });
 
   it('handles concurrent file replacement without torn reads or stale-handle mismatches', async () => {

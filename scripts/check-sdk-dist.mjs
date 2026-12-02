@@ -7,7 +7,9 @@ import {
   stagingDir as defaultStagingDir,
 } from './sdk-paths.mjs';
 import {
+  assertDirectoryPath,
   assertSafeSegment,
+  collectRegularFiles,
   readRegularFile,
   readdirIfExists,
   verifySha256Manifest,
@@ -42,6 +44,20 @@ async function readCheckedArtifact(filePath, origin, remotePath) {
     await verifyRemoteArtifact(origin, remotePath, bytes);
   }
   return bytes;
+}
+
+// Vite emits a hashed entry and may split the engine into additional JS chunks.
+export async function verifyPagesBuild(distDir, origin) {
+  const index = await readCheckedArtifact(join(distDir, 'index.html'), origin, '/');
+  const match = /<script\b[^>]*\bsrc=["'](?:\.\/|\/)?assets\/(index-[\w-]+\.js)["']/i.exec(index.toString('utf8'));
+  const assets = await collectRegularFiles(join(distDir, 'assets'));
+  if (!match || !assets.has(match[1])) throw new Error('Missing built application entry script');
+  for (const [name, bytes] of assets) {
+    if (!/\.m?js$/.test(name)) continue;
+    if (!bytes.length) throw new Error('Empty application script: ' + name);
+    if (origin) await verifyRemoteArtifact(origin, 'assets/' + name, bytes);
+  }
+  await readCheckedArtifact(join(distDir, 'decodebox.html'), origin, '/decodebox.html');
 }
 
 async function smokeTestSdk(classicPath, esmPath) {
@@ -113,6 +129,7 @@ export async function checkSdkDist({
   if (mode === 'release') {
     const archivePath = archivePathFor(release);
     const archiveRel = archivePath.slice(1);
+    await assertDirectoryPath(distDir, archiveRel);
     const archiveDir = join(distDir, archiveRel);
     const { digests, files } = await verifySha256Manifest(archiveDir);
     if (origin) {
@@ -127,6 +144,7 @@ export async function checkSdkDist({
   }
 
   const { files: stagingFiles } = await verifySha256Manifest(stagingDir);
+  await assertDirectoryPath(distDir, 'sdk/v1');
 
   for (const [file, paths] of Object.entries(aliases)) {
     const expected = stagingFiles.get(file);
@@ -157,6 +175,7 @@ export async function checkSdkDist({
 function parseCliArgs(argv) {
   let mode = 'latest';
   let release;
+  let site = false;
   let stagingDir = defaultStagingDir;
   const positional = [];
 
@@ -166,6 +185,8 @@ function parseCliArgs(argv) {
       mode = 'release';
       release = argv[++i];
       if (!release) throw new Error('--release requires a version or tag.');
+    } else if (arg === '--site') {
+      site = true;
     } else if (arg === '--staging') {
       stagingDir = argv[++i];
       if (!stagingDir) throw new Error('--staging requires a path.');
@@ -175,6 +196,7 @@ function parseCliArgs(argv) {
   }
   return {
     mode,
+    site,
     release,
     stagingDir,
     distDir: positional[0] ?? 'dist',
@@ -184,5 +206,6 @@ function parseCliArgs(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const options = parseCliArgs(process.argv.slice(2));
+  if (options.site) await verifyPagesBuild(options.distDir, options.origin);
   await checkSdkDist(options);
 }

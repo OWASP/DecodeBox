@@ -1,5 +1,5 @@
 name: Require successful main CI
-description: Wait for the push CI run for the exact commit being published.
+description: Require successful CI and CodeQL push runs for the exact main commit being published.
 inputs:
   sha:
     description: Full main commit SHA.
@@ -13,15 +13,19 @@ runs:
         SOURCE_SHA: ${{ inputs.sha }}
       run: |
         [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-        for attempt in {1..60}; do
-          state=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f event=push -f branch=main -f head_sha="$SOURCE_SHA" -F per_page=1 \
-            --jq '.workflow_runs[0] | if . == null then "queued" elif .status == "completed" then .conclusion else .status end')
-          case "$state" in
-            success) exit 0 ;;
-            queued|requested|waiting|pending|in_progress) sleep 15 ;;
-            *) echo "::error::main CI for $SOURCE_SHA concluded with $state"; exit 1 ;;
-          esac
+        for workflow in ci.yml codeql.yml; do
+          for attempt in {1..60}; do
+            state=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f event=push -f branch=main -f head_sha="$SOURCE_SHA" -F per_page=1 \
+              --jq '.workflow_runs[0] | if . == null then "queued" elif .status == "completed" then .conclusion else .status end')
+            case "$state" in
+              success) break ;;
+              queued|requested|waiting|pending|in_progress) sleep 15 ;;
+              *) echo "::error::$workflow for $SOURCE_SHA concluded with $state"; exit 1 ;;
+            esac
+          done
+          if [[ "$state" != success ]]; then
+            echo "::error::Timed out waiting for $workflow for $SOURCE_SHA"
+            exit 1
+          fi
         done
-        echo "::error::Timed out waiting for main CI for $SOURCE_SHA"
-        exit 1

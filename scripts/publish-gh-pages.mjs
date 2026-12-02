@@ -5,7 +5,7 @@ import { join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { aliases, archivePathFor, OBSOLETE_ARCHIVE_DIRS, stagingDir as defaultStage } from './sdk-paths.mjs';
-import { assertSafeSegment, collectRegularFiles, verifySha256Manifest, writeVerifiedFiles } from './sdk-integrity.mjs';
+import { assertDirectoryPath, assertSafeSegment, collectRegularFiles, verifySha256Manifest, writeVerifiedFiles } from './sdk-integrity.mjs';
 
 const pagesRef = 'refs/heads/gh-pages';
 
@@ -63,6 +63,7 @@ async function stageLatest({ git, cwd, distDir, stagingDir, domain }) {
 
 async function stageArchive({ git, cwd, archiveRoot, release }) {
   const path = archivePathFor(release).slice(1);
+  await assertDirectoryPath(archiveRoot, path);
   const { files } = await verifySha256Manifest(join(archiveRoot, path));
   await writeVerifiedFiles(join(cwd, path), files, { exclusive: true });
   git('add', '--force', '--', path);

@@ -15,7 +15,7 @@ const name = 'OWASP-DecodeBox-Standalone-' + tag + '.html';
 const title = 'v0.1.2';
 const notes = '## [0.1.2](https://github.com/OWASP/DecodeBox/compare/v0.1.1...v0.1.2) (2026-11-22)\n\n### Fixed\n\n- Restore a preference.';
 
-function fixture(t) {
+function fixture(t, releaseTag = tag) {
   // PATH will contain this one directory. Ignore caller-controlled TMPDIR (it can contain ':').
   const dir = fs.mkdtempSync('/tmp/decodebox-release-');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -31,18 +31,20 @@ function fixture(t) {
   fs.chmodSync(gh, 0o755);
   fs.mkdirSync(path.join(dir, 'dist'));
   fs.writeFileSync(path.join(dir, 'dist/decodebox.html'), '<html>offline</html>');
-  fs.writeFileSync(path.join(dir, 'package.json'), '{"version":"0.1.2"}');
+  const version = releaseTag.slice(1);
+  const originalNotes = notes.replaceAll('0.1.2', version);
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version }));
   const file = path.join(dir, 'state.json');
   const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   const write = state => fs.writeFileSync(file, JSON.stringify(state));
-  write({ calls: [], release: { tag_name: tag, id: 901, name: title, body: notes, draft: false,
+  write({ calls: [], release: { tag_name: releaseTag, id: 901, name: releaseTag, body: originalNotes, draft: false,
     published_at: '2026-11-22T00:00:00Z', assets: [] } });
   const config = path.join(dir, 'gh-config');
   fs.mkdirSync(config, { mode: 0o700 });
   const env = { PATH: bin, HOME: dir, GH_CONFIG_DIR: config, FAKE_GH_STATE: file, RUNNER_TEMP: dir,
     GITHUB_OUTPUT: path.join(dir, 'output'), GITHUB_REPOSITORY: 'OWASP/DecodeBox',
-    REPLACE_STANDALONE: 'false', RELEASE_TAG: tag, RELEASE_ID: '901', RELEASE_VERSION: '0.1.2',
-    ORIGINAL_TITLE: title, ORIGINAL_NOTES: notes };
+    REPLACE_STANDALONE: 'false', RELEASE_TAG: releaseTag, RELEASE_ID: '901', RELEASE_VERSION: version,
+    ORIGINAL_TITLE: releaseTag, ORIGINAL_NOTES: originalNotes };
   function check(r, success) {
     assert.ifError(r.error);
     assert.equal(r.status, success ? 0 : 1, r.stderr || r.stdout);
@@ -53,10 +55,10 @@ function fixture(t) {
       cwd: __dirname, env: { ...env, ...overrides }, shell: false, encoding: 'utf8',
     }), success);
   // Execute the checked-in workflow step on stdin. Its environment is data, never shell source.
-  const shell = (step, success = true) => check(
-    spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+  const runShell = step => spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
       input: step.run, cwd: dir, env, shell: false, encoding: 'utf8',
-    }), success);
+    });
+  const shell = (step, success = true) => check(runShell(step), success);
   function standalone(success = true) {
     shell(action[0]);
     shell(upload, success);
@@ -69,7 +71,7 @@ function fixture(t) {
   const change = fn => { const state = read(); fn(state); write(state); };
   const fault = value => change(state => { state.fault = value; });
   const patchCount = () => read().calls.filter(([args]) => args[2] === 'PATCH').length;
-  return { cli, shell, standalone, read, change, fault, patchCount, env, dir };
+  return { cli, shell, runShell, standalone, read, change, fault, patchCount, env, dir };
 }
 
 test('publisher and workflow children use only the offline CLI and fixture configuration', t => {
@@ -329,7 +331,7 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(repair.run, 'node .github/scripts/publish-release-notes.cjs repair');
   const tail = normal.steps.slice(normal.steps.findIndex(step => step.id === 'release'));
   assert.deepEqual(tail.map(s => s.id || s.run), ['release', 'baseline', 'standalone',
-    'node .github/scripts/publish-release-notes.cjs format', 'milestone', 'node .github/scripts/release-notes.cjs']);
+    'node .github/scripts/publish-release-notes.cjs format', 'milestone']);
   assert.equal(tail[1].if, "steps.release.outputs.release_created == 'true'");
   assert.equal(tail[2].if, "success() && steps.baseline.outcome == 'success'");
   assert.equal(tail[3].if, "success() && steps.release.outputs.release_created == 'true' && steps.baseline.outcome == 'success' && steps.standalone.outcome == 'success'");
@@ -355,7 +357,78 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(f.read().release.name, title);
 });
 
-test('manual Pages and milestone publication both require successful push CI for the source SHA', () => {
+test('release housekeeping and archive publication consume the verified release independently', async t => {
+  const producer = workflow['release-please'];
+  const housekeeping = workflow['release-pr'];
+  const archive = workflow['sdk-archive'];
+  const select = producer.steps.find(step => step.id === 'milestone');
+  assert.equal(producer.outputs.milestone, '$' + '{{ steps.milestone.outputs.tag }}');
+  assert.equal(housekeeping.needs, 'release-please');
+  assert.equal(housekeeping.if, undefined);
+  assert.deepEqual(housekeeping.permissions, producer.permissions);
+  const [checkout, tools, update] = housekeeping.steps;
+  assert.equal(checkout.with['persist-credentials'], false);
+  assert.equal(tools.uses, './.github/actions/release-please-tools');
+  assert.equal(update.env.NODE_PATH, '$' + '{{ runner.temp }}/release-please/node_modules');
+  assert.equal(update.run, 'node .github/scripts/release-notes.cjs');
+
+  for (const scenario of ['milestone', 'build failure', 'verification failure', 'pending PR']) {
+    await t.test(scenario, t => {
+      const f = fixture(t, 'v0.4.0');
+      const succeeded = {};
+      let output = '';
+      if (scenario !== 'pending PR') {
+        f.cli('baseline');
+        f.shell(action[0]);
+        // Run the real standalone build step with an offline build and fixed commit time.
+        fs.unlinkSync(path.join(f.dir, 'dist/decodebox.html'));
+        const bin = path.join(f.dir, 'bin');
+        fs.symlinkSync('/usr/bin/cat', path.join(bin, 'cat'));
+        fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\necho 1700000000\n', { mode: 0o755 });
+        fs.writeFileSync(path.join(bin, 'npm'), [
+          '#!/bin/sh', 'case "$*" in', 'clean-install) exit 0 ;;',
+          '  "run build") [ "$FAIL_BUILD" = no ] && echo standalone > dist/decodebox.html ;;',
+          '  *) exit 2 ;;', 'esac', '',
+        ].join('\n'), { mode: 0o755 });
+        f.env.FAIL_BUILD = scenario === 'build failure' ? 'yes' : 'no';
+        if (scenario === 'verification failure') f.fault('digest');
+        const built = f.runShell(action.find(s => s.id === 'build'));
+        assert.equal(built.status, scenario === 'build failure' ? 1 : 0, built.stderr);
+        const verified = built.status === 0 && f.runShell(upload);
+        if (verified) assert.equal(verified.status, scenario === 'verification failure' ? 1 : 0, verified.stderr);
+        succeeded['release-please'] = verified && verified.status === 0;
+        if (succeeded['release-please']) {
+          f.env.VERIFIED_DIGEST = fs.readFileSync(f.env.GITHUB_OUTPUT, 'utf8').trim().slice('digest='.length);
+          f.cli('format');
+          fs.writeFileSync(f.env.GITHUB_OUTPUT, '');
+          fs.mkdirSync(path.join(f.dir, 'scripts'));
+          fs.copyFileSync(path.resolve('scripts/sdk-paths.mjs'), path.join(f.dir, 'scripts/sdk-paths.mjs'));
+          f.shell(select);
+          output = fs.readFileSync(f.env.GITHUB_OUTPUT, 'utf8');
+          assert.equal(output, 'tag=v0.4.0\n');
+        }
+      } else {
+        // Release Please succeeded without release_created. All release-only steps skip.
+        succeeded['release-please'] = true;
+      }
+
+      // Actions applies success() to each job's declared needs. Inject a failing PR writer
+      // into the actual housekeeping command, without giving the fixture a network credential.
+      const dependenciesPassed = job => [job.needs].flat().every(id => succeeded[id] === true);
+      if (dependenciesPassed(housekeeping)) {
+        const scripts = path.join(f.dir, '.github/scripts');
+        fs.mkdirSync(scripts, { recursive: true });
+        fs.writeFileSync(path.join(scripts, 'release-notes.cjs'), 'process.exitCode = 1;');
+        const result = f.runShell(update);
+        assert.equal(result.status, 1, result.stderr);
+        succeeded['release-pr'] = result.status === 0;
+      }
+      assert.equal(dependenciesPassed(archive) && output !== '', scenario === 'milestone');
+    });
+  }
+});
+
+test('Pages and milestone publication both require successful push CI and CodeQL for the source SHA', () => {
   const gate = './.github/actions/require-main-ci';
   const pages = YAML.parse(fs.readFileSync('.github/workflows/deploy-pages.yml', 'utf8'));
   const deploy = pages.jobs.deploy;
@@ -364,7 +437,9 @@ test('manual Pages and milestone publication both require successful push CI for
     'github.event.workflow_run.head_repository.full_name == github.repository', 'github.event.workflow_run.head_sha == github.sha']) {
     assert(deploy.if.includes(predicate));
   }
-  assert.equal(deploy.steps.find(s => s.uses === gate).if, "github.event_name == 'workflow_dispatch'");
+  const pagesGate = deploy.steps.find(s => s.uses === gate);
+  assert.equal(pagesGate.if, undefined);
+  assert.equal(pagesGate.with.sha, '$' + '{{ github.sha }}');
   assert.equal(workflow['sdk-archive'].steps.find(s => s.uses === gate).with.sha,
     '$' + '{{ needs.release-please.outputs.release_sha }}');
   const step = YAML.parse(fs.readFileSync(gate + '/action.yml', 'utf8')).runs.steps[0];
@@ -373,14 +448,15 @@ test('manual Pages and milestone publication both require successful push CI for
   const fake = [
     'gh() {',
     '  [[ "$*" == *"event=push -f branch=main -f head_sha=$SOURCE_SHA"* ]] || return 2',
-    '  echo "$CI_STATUS"',
+    '  case "$*" in *workflows/ci.yml/runs*) echo "$CI_STATUS";; *workflows/codeql.yml/runs*) echo "$CODEQL_STATUS";; *) return 2;; esac',
     '  return "$API_EXIT"',
     '}',
   ].join('\n');
-  for (const [status, apiExit, expected] of [['success', 0, 0], ['failure', 0, 1], ['cancelled', 0, 1], ['success', 3, 3]]) {
+  for (const [ci, codeql, apiExit, expected] of [['success', 'success', 0, 0], ['failure', 'success', 0, 1],
+    ['cancelled', 'success', 0, 1], ['success', 'failure', 0, 1], ['success', 'cancelled', 0, 1], ['success', 'success', 3, 3]]) {
     const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
       input: fake + '\n' + step.run, encoding: 'utf8',
-      env: { SOURCE_SHA: sha, GITHUB_REPOSITORY: 'fixture/repo', CI_STATUS: status, API_EXIT: String(apiExit) },
+      env: { SOURCE_SHA: sha, GITHUB_REPOSITORY: 'fixture/repo', CI_STATUS: ci, CODEQL_STATUS: codeql, API_EXIT: String(apiExit) },
     });
     assert.equal(result.status, expected, result.stderr || result.stdout);
   }

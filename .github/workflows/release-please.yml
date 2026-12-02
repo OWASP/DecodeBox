@@ -43,12 +43,9 @@ jobs:
 
     steps:
       - name: Check out release tooling
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Prepare the pinned Release Please library
-        uses: ./.github/actions/release-please-tools
 
       # The pinned action skips labeling new PRs, but requires its pending label
       # to update an open PR or publish a merged one. Reconcile its own root PR.
@@ -119,6 +116,23 @@ jobs:
           if (isArchiveReleaseVersion(tag)) console.log('tag=' + tag);
           JS
 
+  # Both consumers wait for release verification. A PR update can fail independently.
+  release-pr:
+    name: Maintain the Release Please PR
+    needs: release-please
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the pinned Release Please library
+        uses: ./.github/actions/release-please-tools
+
       - name: Create or update the Release Please PR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,7 +153,7 @@ jobs:
       RELEASE_TAG: ${{ needs.release-please.outputs.milestone }}
     steps:
       - name: Check out the exact milestone tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ needs.release-please.outputs.milestone }}
           fetch-depth: 0
@@ -207,7 +221,7 @@ jobs:
           exit 1
 
       - name: Check out release tooling
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 

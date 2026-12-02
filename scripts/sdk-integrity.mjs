@@ -12,6 +12,23 @@ export function assertSafeSegment(name, label) {
   }
 }
 
+// lstat each existing directory below the configured root before opening or creating
+// artifacts. O_NOFOLLOW on the final file alone does not check its parent directories.
+export async function assertDirectoryPath(root, relativeDir = '') {
+  let dir = root;
+  for (const segment of ['', ...(relativeDir ? relativeDir.split('/') : [])]) {
+    if (segment) {
+      assertSafeSegment(segment, 'directory');
+      dir = join(dir, segment);
+    }
+    try {
+      if (!(await lstat(dir)).isDirectory()) throw new Error('Expected directory, refusing link or file: ' + dir);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+}
+
 /**
  * Opens a file once with no-follow semantics (where supported), verifies via the opened
  * FileHandle's stat() that it is a regular file, and reads bytes from the same handle.
@@ -40,6 +57,7 @@ export async function readRegularFile(filePath) {
 
 export async function readdirIfExists(dirPath) {
   try {
+    await assertDirectoryPath(dirPath);
     return await readdir(dirPath, { withFileTypes: true });
   } catch (error) {
     if (error && error.code === 'ENOENT') return null;
@@ -68,6 +86,7 @@ async function walkRegularEntries(dir, entries, prefix = '', files = new Map()) 
 }
 
 export async function collectRegularFiles(dir) {
+  await assertDirectoryPath(dir);
   const entries = await readdir(dir, { withFileTypes: true });
   return walkRegularEntries(dir, entries);
 }
