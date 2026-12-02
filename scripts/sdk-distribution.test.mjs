@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,6 +13,13 @@ import {
 } from './sdk-paths.mjs';
 import { buildSdk } from './build-sdk.mjs';
 import { checkSdkDist } from './check-sdk-dist.mjs';
+import {
+  collectRegularFiles,
+  copyRegularDirectory,
+  readRegularFile,
+  verifySha256Manifest,
+  writeVerifiedFiles,
+} from './sdk-integrity.mjs';
 import { publishToGhPages } from './publish-gh-pages.mjs';
 
 const tempDirs = [];
@@ -446,4 +453,144 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
       buildSdk({ mode: 'release', release: 'v0.4.0', outDir, expectedPackageVersion: '0.4.0' }),
     ).rejects.toThrow(/refusing to overwrite/i);
   }, 60000);
+});
+
+describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
+  it('rejects non-regular files (directories) in readRegularFile', async () => {
+    const dir = await makeTempDir('decodebox-nonregular-');
+    await expect(readRegularFile(dir)).rejects.toThrow(/expected regular file/i);
+  });
+
+  it('rejects symbolic links and junctions during file and directory collection', async () => {
+    const dir = await makeTempDir('decodebox-symlink-');
+    const outsideDir = join(dir, 'outside');
+    const treeDir = join(dir, 'tree');
+    await mkdir(outsideDir, { recursive: true });
+    await mkdir(treeDir, { recursive: true });
+    const secretFile = join(outsideDir, 'secret.txt');
+    await writeFile(secretFile, 'secret');
+
+    const dirLink = join(treeDir, 'linked-dir');
+    await symlink(outsideDir, dirLink, 'junction');
+    await expect(collectRegularFiles(treeDir)).rejects.toThrow(/symbolic link/i);
+    await expect(readRegularFile(dirLink)).rejects.toThrow(/expected regular file/i);
+
+    // Also verify file-level symlinks when permitted by the host OS/privileges
+    const fileLink = join(dir, 'file-link.txt');
+    let createdFileLink = false;
+    try {
+      await symlink(secretFile, fileLink);
+      createdFileLink = true;
+    } catch (error) {
+      if (error?.code !== 'EPERM') throw error;
+    }
+    if (createdFileLink) {
+      await expect(readRegularFile(fileLink)).rejects.toThrow();
+    }
+  });
+
+  it('handles concurrent file replacement without torn reads or stale-handle mismatches', async () => {
+    const dir = await makeTempDir('decodebox-toctou-race-');
+    const target = join(dir, 'artifact.bin');
+    const alt = join(dir, 'alt.bin');
+    const payloadA = Buffer.alloc(4096, 0x41);
+    const payloadB = Buffer.alloc(4096, 0x42);
+    await writeFile(target, payloadA);
+
+    let stop = false;
+    const mutator = (async () => {
+      for (let i = 0; i < 60 && !stop; i++) {
+        await writeFile(alt, i % 2 === 0 ? payloadB : payloadA);
+        try {
+          await rename(alt, target);
+        } catch (error) {
+          if (error?.code !== 'EPERM' && error?.code !== 'EACCES' && error?.code !== 'EBUSY') {
+            throw error;
+          }
+        }
+      }
+    })();
+
+    try {
+      for (let i = 0; i < 40; i++) {
+        try {
+          const bytes = await readRegularFile(target);
+          expect(bytes.equals(payloadA) || bytes.equals(payloadB)).toBe(true);
+        } catch (error) {
+          // Windows replacement detection or transient rename lock must fail closed, never return partial data
+          expect(
+            /replaced file|EPERM|EACCES|EBUSY|ENOENT/i.test(error?.message || error?.code || ''),
+          ).toBe(true);
+        }
+      }
+    } finally {
+      stop = true;
+      await mutator;
+    }
+  });
+
+  it('writes validated buffers in copyRegularDirectory and writeVerifiedFiles without reopening source paths', async () => {
+    const dir = await makeTempDir('decodebox-verified-copy-');
+    const srcDir = join(dir, 'src');
+    const destDir = join(dir, 'dest');
+    const destFromManifest = join(dir, 'dest-manifest');
+
+    const binaryBytes = Buffer.from([0xef, 0xbb, 0xbf, 0x00, 0x01, 0xfe, 0xff]);
+    await mkdir(srcDir, { recursive: true });
+    await writeFile(join(srcDir, 'decodebox.js'), binaryBytes);
+    await writeFile(join(srcDir, 'decodebox.mjs'), 'export default 1;\n');
+    await writeFile(join(srcDir, 'decodebox.d.mts'), 'export {};\n');
+    const sums = [
+      `${sha256(binaryBytes)}  decodebox.js`,
+      `${sha256('export default 1;\n')}  decodebox.mjs`,
+      `${sha256('export {};\n')}  decodebox.d.mts`,
+    ].join('\n') + '\n';
+    await writeFile(join(srcDir, 'SHA256SUMS'), sums);
+
+    const copied = await copyRegularDirectory(srcDir, destDir, { exclusive: true });
+    expect(copied.get('decodebox.js')).toEqual(binaryBytes);
+    expect(await readFile(join(destDir, 'decodebox.js'))).toEqual(binaryBytes);
+
+    // Verify manifest once, then tamper source on disk before writing verified buffers:
+    // destination must receive the exact validated buffers, not the post-validation tamper.
+    const { digests, files } = await verifySha256Manifest(srcDir, {
+      requiredFiles: Object.keys(aliases),
+      strictExtras: true,
+    });
+    expect(digests.get('decodebox.js')).toBe(sha256(binaryBytes));
+    await writeFile(join(srcDir, 'decodebox.js'), 'POST_VALIDATION_TAMPER');
+
+    await writeVerifiedFiles(destFromManifest, files, { exclusive: true });
+    expect(await readFile(join(destFromManifest, 'decodebox.js'))).toEqual(binaryBytes);
+    await expect(
+      writeVerifiedFiles(destFromManifest, files, { exclusive: true }),
+    ).rejects.toThrow(/EEXIST/);
+  });
+
+  it('rejects tampered artifacts, invalid manifest formatting, and unverified extras in verifySha256Manifest', async () => {
+    const dir = await makeTempDir('decodebox-manifest-');
+    await writeArchiveTree(dir, 'good', 'ok');
+    await verifySha256Manifest(join(dir, 'good'), {
+      requiredFiles: Object.keys(aliases),
+      strictExtras: true,
+    });
+
+    await writeArchiveTree(dir, 'extra', 'ok');
+    await writeFile(join(dir, 'extra/sneaky.txt'), 'extra');
+    await expect(
+      verifySha256Manifest(join(dir, 'extra'), {
+        requiredFiles: Object.keys(aliases),
+        strictExtras: true,
+      }),
+    ).rejects.toThrow(/unverified file/i);
+
+    await writeArchiveTree(dir, 'badhash', 'ok');
+    await writeFile(join(dir, 'badhash/decodebox.js'), 'tampered');
+    await expect(
+      verifySha256Manifest(join(dir, 'badhash'), {
+        requiredFiles: Object.keys(aliases),
+        strictExtras: true,
+      }),
+    ).rejects.toThrow(/checksum mismatch/i);
+  });
 });

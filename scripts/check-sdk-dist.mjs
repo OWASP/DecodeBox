@@ -1,4 +1,3 @@
-import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -9,8 +8,8 @@ import {
 } from './sdk-paths.mjs';
 import {
   assertSafeSegment,
-  pathExists,
   readRegularFile,
+  readdirIfExists,
   verifySha256Manifest,
 } from './sdk-integrity.mjs';
 
@@ -61,32 +60,40 @@ async function smokeTestSdk(classicPath, esmPath) {
 }
 
 async function verifyRetainedArchives(distDir, origin, log) {
-  for (const obsolete of OBSOLETE_ARCHIVE_DIRS) {
-    if (await pathExists(join(distDir, obsolete))) {
-      throw new Error(`Obsolete SDK archive directory still present: ${obsolete}`);
-    }
-  }
-  const sdkRoot = join(distDir, 'sdk');
-  if (!(await pathExists(sdkRoot))) return;
+  const seriesEntries = await readdirIfExists(join(distDir, 'sdk'));
+  if (!seriesEntries) return;
 
-  const seriesEntries = await readdir(sdkRoot, { withFileTypes: true });
+  const obsoleteSet = new Set(OBSOLETE_ARCHIVE_DIRS);
   for (const series of seriesEntries) {
+    if (series.isSymbolicLink()) {
+      throw new Error(`Refusing symbolic link in sdk root: ${series.name}`);
+    }
     if (!series.isDirectory() || !/^v\d+$/.test(series.name)) continue;
-    const seriesDir = join(sdkRoot, series.name);
-    const versions = await readdir(seriesDir, { withFileTypes: true });
+
+    const seriesDir = join(distDir, 'sdk', series.name);
+    const versions = await readdirIfExists(seriesDir);
+    if (!versions) continue;
+
     for (const ver of versions) {
-      if (!ver.isDirectory()) continue;
+      if (ver.isSymbolicLink()) {
+        throw new Error(`Refusing symbolic link in sdk/${series.name}: ${ver.name}`);
+      }
       assertSafeSegment(ver.name, 'archive directory');
       const relDir = `sdk/${series.name}/${ver.name}`;
+      if (obsoleteSet.has(relDir)) {
+        throw new Error(`Obsolete SDK archive directory still present: ${relDir}`);
+      }
+      if (!ver.isDirectory()) continue;
+
       const fullDir = join(distDir, relDir);
-      const digests = await verifySha256Manifest(fullDir, {
+      const { digests, files } = await verifySha256Manifest(fullDir, {
         requiredFiles: Object.keys(aliases),
         strictExtras: true,
       });
       if (origin) {
-        await readCheckedArtifact(join(fullDir, 'SHA256SUMS'), origin, `/${relDir}/SHA256SUMS`);
+        await verifyRemoteArtifact(origin, `/${relDir}/SHA256SUMS`, files.get('SHA256SUMS'));
         for (const file of digests.keys()) {
-          await readCheckedArtifact(join(fullDir, file), origin, `/${relDir}/${file}`);
+          await verifyRemoteArtifact(origin, `/${relDir}/${file}`, files.get(file));
         }
       }
       log(`Official archive /${relDir} verified (${digests.size} artifacts)`);
@@ -110,14 +117,14 @@ export async function checkSdkDist({
     const archivePath = archivePathFor(release);
     const archiveRel = archivePath.slice(1);
     const archiveDir = join(distDir, archiveRel);
-    const digests = await verifySha256Manifest(archiveDir, {
+    const { digests, files } = await verifySha256Manifest(archiveDir, {
       requiredFiles: Object.keys(aliases),
       strictExtras: true,
     });
     if (origin) {
-      await readCheckedArtifact(join(archiveDir, 'SHA256SUMS'), origin, `${archivePath}/SHA256SUMS`);
+      await verifyRemoteArtifact(origin, `${archivePath}/SHA256SUMS`, files.get('SHA256SUMS'));
       for (const file of digests.keys()) {
-        await readCheckedArtifact(join(archiveDir, file), origin, `${archivePath}/${file}`);
+        await verifyRemoteArtifact(origin, `${archivePath}/${file}`, files.get(file));
       }
     }
     await smokeTestSdk(join(archiveDir, 'decodebox.js'), join(archiveDir, 'decodebox.mjs'));
@@ -125,13 +132,13 @@ export async function checkSdkDist({
     return;
   }
 
-  await verifySha256Manifest(stagingDir, {
+  const { files: stagingFiles } = await verifySha256Manifest(stagingDir, {
     requiredFiles: Object.keys(aliases),
     strictExtras: true,
   });
 
   for (const [file, paths] of Object.entries(aliases)) {
-    const expected = await readRegularFile(join(stagingDir, file));
+    const expected = stagingFiles.get(file);
     for (const aliasPath of paths) {
       const actual = await readCheckedArtifact(
         join(distDir, aliasPath.slice(1)),

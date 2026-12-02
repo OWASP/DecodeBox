@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,11 +12,12 @@ import {
   stagingDir as defaultStagingDir,
 } from './sdk-paths.mjs';
 import {
-  copyRegularDirectory,
-  directoriesEqual,
-  pathExists,
+  collectRegularFilesIfExists,
+  filesEqual,
+  readRegularFile,
   sha256File,
   verifySha256Manifest,
+  writeVerifiedFiles,
 } from './sdk-integrity.mjs';
 
 export function resolveBuildId() {
@@ -92,11 +93,11 @@ async function bundleSdkInto(targetDir, buildId) {
       },
     });
     const licensePath = join(targetDir, 'bundled-licenses.txt');
-    const notices = projectNotice + '\n' + (await readFile(licensePath, 'utf8'));
+    const notices = projectNotice + '\n' + (await readRegularFile(licensePath)).toString('utf8');
     // Classic scripts can inherit a legacy document encoding when the host omits a charset.
     // A UTF-8 signature preserves Unicode literals on extensionless static hosts.
     if (format === 'iife') {
-      const code = await readFile(join(targetDir, name));
+      const code = await readRegularFile(join(targetDir, name));
       await writeFile(join(targetDir, name), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), code]));
     }
     await appendFile(
@@ -118,10 +119,11 @@ async function bundleSdkInto(targetDir, buildId) {
     checksums.push(`${digest}  ${file}`);
   }
   await writeFile(join(targetDir, 'SHA256SUMS'), checksums.join('\n') + '\n');
-  await verifySha256Manifest(targetDir, {
+  const { files } = await verifySha256Manifest(targetDir, {
     requiredFiles: Object.keys(aliases),
     strictExtras: true,
   });
+  return files;
 }
 
 /**
@@ -140,13 +142,13 @@ export async function buildSdk({
 
   if (mode === 'latest') {
     await rm(stagingDir, { recursive: true, force: true });
-    await bundleSdkInto(stagingDir, buildId);
+    const stagingFiles = await bundleSdkInto(stagingDir, buildId);
     for (const [file, paths] of Object.entries(aliases)) {
-      const source = join(stagingDir, file);
+      const bytes = stagingFiles.get(file);
       for (const aliasPath of paths) {
         const target = join(distDir, aliasPath.slice(1));
         await mkdir(dirname(target), { recursive: true });
-        await copyFile(source, target);
+        await writeFile(target, bytes);
       }
     }
     return { mode: 'latest', stagingDir, distDir, buildId };
@@ -167,16 +169,17 @@ export async function buildSdk({
   const archiveDir = join(outDir, archivePath.slice(1));
   const tempDir = await mkdtemp(join(tmpdir(), 'decodebox-sdk-archive-'));
   try {
-    await bundleSdkInto(tempDir, buildId);
-    if (await pathExists(archiveDir)) {
-      if (!(await directoriesEqual(tempDir, archiveDir))) {
+    const tempFiles = await bundleSdkInto(tempDir, buildId);
+    const existingFiles = await collectRegularFilesIfExists(archiveDir);
+    if (existingFiles !== null) {
+      if (!filesEqual(tempFiles, existingFiles)) {
         throw new Error(
           `Refusing to overwrite existing official SDK archive ${archivePath} with differing contents.`,
         );
       }
       return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: true };
     }
-    await copyRegularDirectory(tempDir, archiveDir);
+    await writeVerifiedFiles(archiveDir, tempFiles, { exclusive: true });
     return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: false };
   } finally {
     await rm(tempDir, { recursive: true, force: true });

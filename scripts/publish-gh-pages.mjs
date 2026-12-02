@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,41 +11,55 @@ import {
 } from './sdk-paths.mjs';
 import {
   assertSafeSegment,
-  copyRegularDirectory,
-  directoriesEqual,
-  pathExists,
-  readRegularFile,
+  collectRegularFiles,
+  filesEqual,
+  readRegularFileIfExists,
+  readdirIfExists,
   verifySha256Manifest,
+  writeVerifiedFiles,
 } from './sdk-integrity.mjs';
 
 const OBSOLETE_SET = new Set(OBSOLETE_ARCHIVE_DIRS);
 
 async function checkLatestBuildInputs(distDir, stagingDir) {
+  const distFiles = await collectRegularFiles(distDir);
   for (const required of ['index.html', 'decodebox.html']) {
-    const bytes = await readRegularFile(join(distDir, required));
-    if (!bytes.length) throw new Error(`Missing or empty build artifact: ${required}`);
+    const bytes = distFiles.get(required);
+    if (!bytes || !bytes.length) throw new Error(`Missing or empty build artifact: ${required}`);
   }
-  await verifySha256Manifest(stagingDir, {
+
+  const { files: stagingFiles } = await verifySha256Manifest(stagingDir, {
     requiredFiles: Object.keys(aliases),
     strictExtras: true,
   });
   for (const [file, paths] of Object.entries(aliases)) {
-    const expected = await readRegularFile(join(stagingDir, file));
+    const expected = stagingFiles.get(file);
     for (const aliasPath of paths) {
-      const actual = await readRegularFile(join(distDir, aliasPath.slice(1)));
-      if (!actual.equals(expected)) {
+      const actual = distFiles.get(aliasPath.slice(1));
+      if (!actual || !actual.equals(expected)) {
         throw new Error(`Latest alias ${aliasPath} differs from staged ${file}`);
       }
     }
   }
-  const sdkRoot = join(distDir, 'sdk');
-  if (await pathExists(sdkRoot)) {
-    const entries = await readdir(sdkRoot, { withFileTypes: true });
-    for (const entry of entries) {
+
+  for (const rel of distFiles.keys()) {
+    const match = /^(sdk\/v\d+\/[^/]+)\//.exec(rel);
+    if (match) {
+      throw new Error(`Latest build must not create versioned archive directory ${match[1]}`);
+    }
+  }
+
+  const sdkEntries = await readdirIfExists(join(distDir, 'sdk'));
+  if (sdkEntries) {
+    for (const entry of sdkEntries) {
       if (entry.isSymbolicLink()) throw new Error(`Unsafe symlink in dist/sdk: ${entry.name}`);
       if (entry.isDirectory() && /^v\d+$/.test(entry.name)) {
-        const seriesEntries = await readdir(join(sdkRoot, entry.name), { withFileTypes: true });
+        const seriesEntries = await readdirIfExists(join(distDir, 'sdk', entry.name));
+        if (!seriesEntries) continue;
         for (const sub of seriesEntries) {
+          if (sub.isSymbolicLink()) {
+            throw new Error(`Unsafe symlink in dist/sdk/${entry.name}: ${sub.name}`);
+          }
           if (sub.isDirectory()) {
             throw new Error(
               `Latest build must not create versioned archive directory sdk/${entry.name}/${sub.name}`,
@@ -55,13 +69,15 @@ async function checkLatestBuildInputs(distDir, stagingDir) {
       }
     }
   }
+
+  return distFiles;
 }
 
 /**
  * Assembles the `gh-pages` tree for an ordinary `main` deployment:
  * website + latest SDK aliases come from `distDir`, existing official archives come from
  * `previousDir` (excluding one-time obsolete `0.3.1`..`0.3.3` directories), and `0.2.0`/`0.3.0`/etc.
- * are preserved byte-for-byte after SHA-256 verification.
+ * are preserved byte-for-byte after SHA-256 verification without reopening validated files.
  */
 export async function assembleLatestPagesTree({
   distDir = 'dist',
@@ -71,29 +87,32 @@ export async function assembleLatestPagesTree({
   domain = '',
   log = console.log,
 }) {
-  await checkLatestBuildInputs(distDir, stagingDir);
-  await copyRegularDirectory(distDir, publishDir);
+  const distFiles = await checkLatestBuildInputs(distDir, stagingDir);
+  await writeVerifiedFiles(publishDir, distFiles);
 
   const retained = [];
+  const retainedFiles = new Map();
   const removed = [];
   let resolvedDomain = domain.trim();
 
   if (previousDir) {
-    if (!resolvedDomain && (await pathExists(join(previousDir, 'CNAME')))) {
-      resolvedDomain = (await readRegularFile(join(previousDir, 'CNAME'))).toString('utf8').trim();
+    if (!resolvedDomain) {
+      const cnameBytes = await readRegularFileIfExists(join(previousDir, 'CNAME'));
+      if (cnameBytes !== null) {
+        resolvedDomain = cnameBytes.toString('utf8').trim();
+      }
     }
 
-    const prevSdk = join(previousDir, 'sdk');
-    if (await pathExists(prevSdk)) {
-      const seriesEntries = await readdir(prevSdk, { withFileTypes: true });
+    const seriesEntries = await readdirIfExists(join(previousDir, 'sdk'));
+    if (seriesEntries) {
       for (const series of seriesEntries) {
         if (series.isSymbolicLink()) {
           throw new Error(`Refusing symlink in published sdk: ${series.name}`);
         }
         if (!series.isDirectory() || !/^v\d+$/.test(series.name)) continue;
 
-        const seriesDir = join(prevSdk, series.name);
-        const releases = await readdir(seriesDir, { withFileTypes: true });
+        const releases = await readdirIfExists(join(previousDir, 'sdk', series.name));
+        if (!releases) continue;
         for (const release of releases) {
           if (release.isSymbolicLink()) {
             throw new Error(`Refusing symlink in published series: ${release.name}`);
@@ -110,15 +129,13 @@ export async function assembleLatestPagesTree({
 
           const srcArchive = join(previousDir, rel);
           const dstArchive = join(publishDir, rel);
-          await verifySha256Manifest(srcArchive, {
+          const { files: archiveFiles } = await verifySha256Manifest(srcArchive, {
             requiredFiles: Object.keys(aliases),
             strictExtras: true,
           });
-          if (await pathExists(dstArchive)) {
-            throw new Error(`Latest build unexpectedly contains archive directory /${rel}`);
-          }
-          await copyRegularDirectory(srcArchive, dstArchive);
+          await writeVerifiedFiles(dstArchive, archiveFiles, { exclusive: true });
           retained.push(rel);
+          retainedFiles.set(rel, archiveFiles);
         }
       }
     }
@@ -130,13 +147,13 @@ export async function assembleLatestPagesTree({
     await writeFile(join(publishDir, 'CNAME'), resolvedDomain + '\n');
   }
 
-  return { status: 'ready', retained, removed, domain: resolvedDomain };
+  return { status: 'ready', retained, retainedFiles, removed, domain: resolvedDomain };
 }
 
 /**
  * Assembles the `gh-pages` tree for a qualifying milestone archive publication (`PATCH === 0`):
  * preserves the entire live `gh-pages` tree (`previousDir` website, aliases, and older archives)
- * untouched and adds only `sdk/v1/<version>/` from `archiveRoot`.
+ * untouched and adds only `sdk/v1/<version>/` from verified buffers of `archiveRoot`.
  */
 export async function assembleArchivePagesTree({
   archiveRoot,
@@ -147,25 +164,33 @@ export async function assembleArchivePagesTree({
   const archivePath = archivePathFor(release);
   const rel = archivePath.slice(1);
   const srcArchive = join(archiveRoot, rel);
-  await verifySha256Manifest(srcArchive, {
+  const { files: srcFiles } = await verifySha256Manifest(srcArchive, {
     requiredFiles: Object.keys(aliases),
     strictExtras: true,
   });
 
   if (previousDir) {
-    const existingArchive = join(previousDir, rel);
-    if (await pathExists(existingArchive)) {
-      if (await directoriesEqual(srcArchive, existingArchive)) {
+    const prevFiles = await collectRegularFiles(previousDir);
+    const existingPrefix = rel + '/';
+    const existingArchiveFiles = new Map();
+    for (const [fileRel, bytes] of prevFiles) {
+      if (fileRel.startsWith(existingPrefix)) {
+        existingArchiveFiles.set(fileRel.slice(existingPrefix.length), bytes);
+      }
+    }
+    const existingDirEntries = await readdirIfExists(join(previousDir, rel));
+    if (prevFiles.has(rel) || existingArchiveFiles.size > 0 || existingDirEntries !== null) {
+      if (!prevFiles.has(rel) && filesEqual(srcFiles, existingArchiveFiles)) {
         return { status: 'unchanged', archivePath };
       }
       throw new Error(
         `Refusing to overwrite existing official SDK archive ${archivePath} with differing contents.`,
       );
     }
-    await copyRegularDirectory(previousDir, publishDir);
+    await writeVerifiedFiles(publishDir, prevFiles);
   }
 
-  await copyRegularDirectory(srcArchive, join(publishDir, rel));
+  await writeVerifiedFiles(join(publishDir, rel), srcFiles, { exclusive: true });
   await writeFile(join(publishDir, '.nojekyll'), '');
   return { status: 'ready', archivePath };
 }
@@ -209,9 +234,11 @@ function getRemoteHeadOid(remoteUrl, gitEnv) {
 function fetchSnapshot({ remoteUrl, expectedOid, extractPaths, targetDir, scratchDir, gitEnv }) {
   const tempRepo = join(scratchDir, 'fetch-repo');
   execFileSync('git', ['init', '--quiet', tempRepo], { env: gitEnv });
-  execFileSync('git', ['-C', tempRepo, 'fetch', '--no-tags', '--depth=1', remoteUrl, 'refs/heads/gh-pages'], {
-    env: gitEnv,
-  });
+  execFileSync(
+    'git',
+    ['-C', tempRepo, 'fetch', '--no-tags', '--depth=1', remoteUrl, 'refs/heads/gh-pages'],
+    { env: gitEnv },
+  );
   const fetchedOid = execFileSync('git', ['-C', tempRepo, 'rev-parse', 'FETCH_HEAD'], {
     encoding: 'utf8',
     env: gitEnv,
@@ -359,10 +386,11 @@ export async function publishToGhPages({
         cwd: publishDir,
         env: gitEnv,
       });
-      execFileSync('git', ['-c', 'core.autocrlf=false', 'commit', '--quiet', '--message', commitMessage], {
-        cwd: publishDir,
-        env: gitEnv,
-      });
+      execFileSync(
+        'git',
+        ['-c', 'core.autocrlf=false', 'commit', '--quiet', '--message', commitMessage],
+        { cwd: publishDir, env: gitEnv },
+      );
       const publishedSha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
         cwd: publishDir,
         encoding: 'utf8',
@@ -382,13 +410,15 @@ export async function publishToGhPages({
 
       if (push.status === 0) {
         if (mode === 'latest' && syncArchivesToDist) {
-          for (const rel of assembled.retained) {
+          for (const [rel, archiveFiles] of assembled.retainedFiles) {
             await rm(join(distDir, rel), { recursive: true, force: true });
-            await copyRegularDirectory(join(publishDir, rel), join(distDir, rel));
+            await writeVerifiedFiles(join(distDir, rel), archiveFiles, { exclusive: true });
           }
         }
+        const summary = { ...assembled };
+        delete summary.retainedFiles;
         log(`Published ${publishedSha} to gh-pages (${mode}).`);
-        return { ...assembled, status: 'published', sha: publishedSha, expectedOid };
+        return { ...summary, status: 'published', sha: publishedSha, expectedOid };
       }
 
       const stderr = push.stderr || '';
