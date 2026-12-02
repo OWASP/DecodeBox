@@ -53,6 +53,12 @@ describe('fork', () => {
     expect(out.split('\n')[2]).toBe('world');
   });
 
+  it('reports the Jump error after ignoring a Fork branch error', async () => {
+    const result = await bake('44\nZZ', recipe('fork', 'from-hex', 'merge', 'jump'));
+    expect(result.error?.stepIndex).toBe(3);
+    expect(result.error?.message).toBe("No label called 'top' in this recipe.");
+  });
+
   it('fails the whole recipe when told not to ignore errors', async () => {
     const result = await bake(
       'aGVsbG8=\n%%%',
