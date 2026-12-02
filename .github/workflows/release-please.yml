@@ -160,12 +160,14 @@ jobs:
           persist-credentials: false
 
       - name: Verify the official release and commit
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.release-please.outputs.release_sha }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" |
-            jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and (.draft == false) and (.prerelease == false) and (.published_at != null)'
+            jq -se --arg tag "$RELEASE_TAG" 'length == 1 and (.[0] |
+              .tag_name == $tag and .draft == false and .prerelease == false and .published_at != null)'
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           git merge-base --is-ancestor HEAD "$GITHUB_SHA"
 
@@ -194,7 +196,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           settings=$(gh api "repos/$GITHUB_REPOSITORY/pages")
-          url=$(jq -er 'select(.source.branch == "gh-pages" and .source.path == "/").html_url' <<< "$settings")
+          url=$(jq -ser 'first | select(.source.branch == "gh-pages" and .source.path == "/").html_url |
+            strings | select(length > 0)' <<< "$settings")
           node scripts/publish-gh-pages.mjs --mode archive --release "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" --commit-message "Publish SDK archive $RELEASE_TAG"
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent

@@ -428,6 +428,48 @@ test('release housekeeping and archive publication consume the verified release 
   }
 });
 
+test('archive verification requires a successful API response containing one published release', () => {
+  const step = workflow['sdk-archive'].steps.find(s => s.name === 'Verify the official release and commit');
+  assert.equal(step.shell, 'bash'); // Actions enables pipefail for explicit Bash steps.
+  const sha = 'a'.repeat(40);
+  const release = { tag_name: 'v0.4.0', draft: false, prerelease: false, published_at: '2026-01-01T00:00:00Z' };
+  const fake = [
+    'gh() { printf "%s" "$RESPONSE"; return "$API_EXIT"; }',
+    'git() { case "$1" in rev-parse) echo "$GITHUB_SHA";; merge-base) return 0;; *) return 2;; esac; }',
+  ].join('\n');
+  for (const [body, apiExit, expected] of [[release, 0, true], ['', 0, false], ['', 1, false],
+    [release, 1, false], [{ ...release, draft: true }, 0, false], [{ ...release, tag_name: 'v0.3.4' }, 0, false]]) {
+    const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+      input: fake + '\n' + step.run, encoding: 'utf8',
+      env: { GITHUB_REPOSITORY: 'fixture/repo', GITHUB_SHA: sha, RELEASE_SHA: sha, RELEASE_TAG: 'v0.4.0',
+        RESPONSE: body && JSON.stringify(body), API_EXIT: String(apiExit) },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status === 0, expected, result.stderr || result.stdout);
+  }
+});
+
+test('archive publication requires a configured Pages URL for the remote byte check', () => {
+  const step = workflow['sdk-archive'].steps.find(s => s.name === 'Publish the archive and verify its served bytes');
+  const fake = [
+    'gh() { printf "%s" "$SETTINGS"; }',
+    'node() { echo "publish attempted"; }',
+    'npm() { [[ "${!#}" == "https://example.test/" ]]; }',
+    'sleep() { return 1; }',
+  ].join('\n');
+  const source = { branch: 'gh-pages', path: '/' };
+  for (const [settings, valid] of [['', false], [{ source }, false], [{ source, html_url: '' }, false],
+    [{ source, html_url: 'https://example.test/' }, true]]) {
+    const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+      input: fake + '\n' + step.run, encoding: 'utf8',
+      env: { GITHUB_REPOSITORY: 'fixture/repo', RELEASE_TAG: 'v0.4.0', SETTINGS: settings && JSON.stringify(settings) },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.stdout.includes('publish attempted'), valid);
+    assert.equal(result.status === 0, valid, result.stderr);
+  }
+});
+
 test('Pages and milestone publication both require successful push CI and CodeQL for the source SHA', () => {
   const gate = './.github/actions/require-main-ci';
   const pages = YAML.parse(fs.readFileSync('.github/workflows/deploy-pages.yml', 'utf8'));
