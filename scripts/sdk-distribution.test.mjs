@@ -1,21 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   OBSOLETE_ARCHIVE_DIRS,
   aliases,
   archivePathFor,
   isArchiveReleaseVersion,
-  parseStableVersion,
 } from './sdk-paths.mjs';
 import { buildSdk } from './build-sdk.mjs';
 import { checkSdkDist } from './check-sdk-dist.mjs';
 import {
   collectRegularFiles,
-  copyRegularDirectory,
   readRegularFile,
   verifySha256Manifest,
   writeVerifiedFiles,
@@ -148,9 +146,9 @@ describe('PATCH=0 milestone archive policy', () => {
   it('qualifies only stable versions with PATCH === 0', () => {
     for (const yes of ['0.2.0', '0.3.0', '0.4.0', 'v0.4.0', '0.5.0', '1.0.0', 'v1.1.0']) {
       expect(isArchiveReleaseVersion(yes)).toBe(true);
-      expect(archivePathFor(yes)).toBe(`/sdk/v1/${parseStableVersion(yes).version}`);
+      expect(archivePathFor(yes)).toBe(`/sdk/v1/${yes.replace(/^v/, '')}`);
     }
-    for (const no of ['0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5', '0.4.1', 'v0.4.2', 'v0.4.0-rc.1', 'main', '']) {
+    for (const no of ['0.3.1', '0.3.2', '0.3.3', '0.3.4', '0.3.5', '0.4.1', 'v0.4.2', 'v0.4.0-rc.1', 'v0.4.0+build', '01.2.0', 'v1.02.0', 'main', '']) {
       expect(isArchiveReleaseVersion(no)).toBe(false);
       expect(() => archivePathFor(no)).toThrow();
     }
@@ -177,6 +175,9 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
       retryDelayMs: 0,
     });
     expect(res1.status).toBe('published');
+    const same = await publishToGhPages({ mode: 'latest', distDir: dist1, stagingDir: stage1, remote: bare });
+    expect(same.status).toBe('unchanged');
+    expect(same.sha).toBe(res1.sha);
     expect(res1.removed.sort()).toEqual([...OBSOLETE_ARCHIVE_DIRS].sort());
     expect(res1.retained.sort()).toEqual(['sdk/v1/0.2.0', 'sdk/v1/0.3.0']);
 
@@ -410,7 +411,7 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
     expect(readBranchFile(bare, 'index.html')).toContain('site-concurrent');
   });
 
-  it('buildSdk builds latest mode to staging+aliases only and release mode only for PATCH===0 with immutability', async () => {
+  it('builds latest aliases from staging and rejects patch archives', async () => {
     const work = await makeTempDir('decodebox-real-build-sdk-');
     const stagingDir = join(work, 'staging');
     const distDir = join(work, 'dist');
@@ -421,37 +422,66 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
     await checkSdkDist({ mode: 'latest', distDir, stagingDir });
     await expect(readFile(join(distDir, 'sdk/v1/0.3.3/decodebox.js'))).rejects.toThrow();
 
-    await expect(
-      buildSdk({ mode: 'release', release: 'v0.3.4', outDir, expectedPackageVersion: '0.3.4' }),
-    ).rejects.toThrow(/PATCH === 0/i);
+    await expect(buildSdk({ mode: 'release', release: 'v0.3.4', outDir })).rejects.toThrow(/PATCH === 0/);
+  }, 60000);
 
-    await expect(
-      buildSdk({ mode: 'release', release: 'v0.4.0', outDir, expectedPackageVersion: '0.3.3' }),
-    ).rejects.toThrow(/does not match package\.json version/i);
+  it('builds a clean milestone checkout, rejects later commits and preserves the first archive', async () => {
+    const work = await makeTempDir('decodebox-tagged-build-');
+    const checkout = join(work, 'checkout');
+    await mkdir(checkout);
+    for (const name of ['src', 'scripts', 'tsconfig.json', 'LICENSE', 'NOTICE', '.gitignore']) {
+      await cp(name, join(checkout, name), { recursive: true });
+    }
+    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+    await writeFile(join(checkout, 'package.json'), JSON.stringify({ ...pkg, version: '0.4.0' }));
+    await symlink(resolve('node_modules'), join(checkout, 'node_modules'), 'junction');
+    const git = (...args) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8' }).trim();
+    git('init', '--quiet');
+    git('config', 'core.autocrlf', 'false');
+    git('config', 'user.name', 'test');
+    git('config', 'user.email', 'test@example.com');
+    git('add', '.');
+    git('commit', '--quiet', '-m', 'Milestone fixture');
+    const tagged = git('rev-parse', 'HEAD');
 
-    const rel1 = await buildSdk({
-      mode: 'release',
-      release: 'v0.4.0',
-      outDir,
-      expectedPackageVersion: '0.4.0',
-    });
-    expect(rel1.unchanged).toBe(false);
-    await checkSdkDist({ mode: 'release', release: 'v0.4.0', distDir: outDir });
-    await expect(readFile(join(outDir, 'api.js'))).rejects.toThrow();
+    // Model only the future tag lookup. All source, commits, working-tree checks,
+    // bundling and distribution checks are real. No tag or release is created.
+    const mockTag = join(work, 'tag-lookup.cjs');
+    await writeFile(mockTag, [
+      "const cp = require('node:child_process');",
+      "const git = cp.execFileSync;",
+      "cp.execFileSync = (cmd, args, opts) => cmd === 'git' &&",
+      "  JSON.stringify(args) === JSON.stringify(['rev-parse', '--verify', 'refs/tags/v0.4.0^{commit}'])",
+      "  ? process.env.TEST_MILESTONE_SHA : git(cmd, args, opts);",
+      "require('node:module').syncBuiltinESMExports();",
+    ].join('\n'));
+    const build = (tag = 'v0.4.0') => execFileSync(process.execPath, [
+      '--require', mockTag, 'scripts/build-sdk.mjs', '--release', tag,
+    ], { cwd: checkout, encoding: 'utf8', env: { ...process.env, TEST_MILESTONE_SHA: tagged },
+      stdio: ['ignore', 'pipe', 'pipe'] });
+    expect(() => build('v0.5.0')).toThrow(/does not match package\.json version/);
+    build();
+    const distDir = join(checkout, 'dist');
+    await checkSdkDist({ mode: 'release', release: 'v0.4.0', distDir });
+    expect(globalThis.DecodeBox.engineVersion).toBe('0.4.0');
+    expect(globalThis.DecodeBox.buildId).toBe(tagged.slice(0, 12));
+    await expect(readFile(join(distDir, 'api.js'))).rejects.toThrow();
+    build(); // Identical build is idempotent.
+    const bundle = join(distDir, 'sdk/v1/0.4.0/decodebox.js');
+    await writeFile(bundle, 'existing bytes');
+    expect(() => build()).toThrow(/Refusing to overwrite/);
+    expect(await readFile(bundle, 'utf8')).toBe('existing bytes');
+    await writeFile(join(checkout, 'NOTICE'), 'changed');
+    expect(() => build()).toThrow(/clean tag checkout/);
+    git('commit', '-qam', 'Later fix with the same package version');
+    expect(() => build()).toThrow(/exact release tag/);
 
-    const rel2 = await buildSdk({
-      mode: 'release',
-      release: 'v0.4.0',
-      outDir,
-      expectedPackageVersion: '0.4.0',
-    });
-    expect(rel2.unchanged).toBe(true);
-
-    // Modifying an existing archive must fail closed on subsequent release build
-    await writeFile(join(outDir, 'sdk/v1/0.4.0/decodebox.js'), 'tampered\n');
-    await expect(
-      buildSdk({ mode: 'release', release: 'v0.4.0', outDir, expectedPackageVersion: '0.4.0' }),
-    ).rejects.toThrow(/refusing to overwrite/i);
+    // A real bundler failure in a fresh latest build leaves no publishable site.
+    await writeFile(join(checkout, 'src/sdk/index.ts'), 'export const invalid = ;');
+    expect(() => execFileSync(process.execPath, ['scripts/build-sdk.mjs'], {
+      cwd: checkout, stdio: 'pipe',
+    })).toThrow();
+    await expect(readFile(join(distDir, 'api.js'))).rejects.toThrow();
   }, 60000);
 });
 
@@ -531,10 +561,9 @@ describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
     }
   });
 
-  it('writes validated buffers in copyRegularDirectory and writeVerifiedFiles without reopening source paths', async () => {
+  it('writes the verified bytes even if a source file changes after validation', async () => {
     const dir = await makeTempDir('decodebox-verified-copy-');
     const srcDir = join(dir, 'src');
-    const destDir = join(dir, 'dest');
     const destFromManifest = join(dir, 'dest-manifest');
 
     const binaryBytes = Buffer.from([0xef, 0xbb, 0xbf, 0x00, 0x01, 0xfe, 0xff]);
@@ -549,16 +578,9 @@ describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
     ].join('\n') + '\n';
     await writeFile(join(srcDir, 'SHA256SUMS'), sums);
 
-    const copied = await copyRegularDirectory(srcDir, destDir, { exclusive: true });
-    expect(copied.get('decodebox.js')).toEqual(binaryBytes);
-    expect(await readFile(join(destDir, 'decodebox.js'))).toEqual(binaryBytes);
-
     // Verify manifest once, then tamper source on disk before writing verified buffers:
     // destination must receive the exact validated buffers, not the post-validation tamper.
-    const { digests, files } = await verifySha256Manifest(srcDir, {
-      requiredFiles: Object.keys(aliases),
-      strictExtras: true,
-    });
+    const { digests, files } = await verifySha256Manifest(srcDir);
     expect(digests.get('decodebox.js')).toBe(sha256(binaryBytes));
     await writeFile(join(srcDir, 'decodebox.js'), 'POST_VALIDATION_TAMPER');
 
@@ -572,27 +594,23 @@ describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
   it('rejects tampered artifacts, invalid manifest formatting, and unverified extras in verifySha256Manifest', async () => {
     const dir = await makeTempDir('decodebox-manifest-');
     await writeArchiveTree(dir, 'good', 'ok');
-    await verifySha256Manifest(join(dir, 'good'), {
-      requiredFiles: Object.keys(aliases),
-      strictExtras: true,
-    });
+    await verifySha256Manifest(join(dir, 'good'));
+
+    const manifest = join(dir, 'good/SHA256SUMS');
+    const original = await readFile(manifest, 'utf8');
+    await writeFile(manifest, original.trimEnd().split('\n').reverse().join('\n') + '\n');
+    await expect(verifySha256Manifest(join(dir, 'good'))).rejects.toThrow(/invalid manifest/i);
 
     await writeArchiveTree(dir, 'extra', 'ok');
     await writeFile(join(dir, 'extra/sneaky.txt'), 'extra');
     await expect(
-      verifySha256Manifest(join(dir, 'extra'), {
-        requiredFiles: Object.keys(aliases),
-        strictExtras: true,
-      }),
+      verifySha256Manifest(join(dir, 'extra')),
     ).rejects.toThrow(/unverified file/i);
 
     await writeArchiveTree(dir, 'badhash', 'ok');
     await writeFile(join(dir, 'badhash/decodebox.js'), 'tampered');
     await expect(
-      verifySha256Manifest(join(dir, 'badhash'), {
-        requiredFiles: Object.keys(aliases),
-        strictExtras: true,
-      }),
+      verifySha256Manifest(join(dir, 'badhash')),
     ).rejects.toThrow(/checksum mismatch/i);
   });
 });

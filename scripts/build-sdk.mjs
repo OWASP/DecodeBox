@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { appendFile, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { appendFile, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { generateDtsBundle } from 'dts-bundle-generator';
 import { build } from 'vite';
 import {
@@ -17,16 +17,15 @@ import {
   readRegularFile,
   sha256File,
   verifySha256Manifest,
-  writeVerifiedFiles,
 } from './sdk-integrity.mjs';
 
-export function resolveBuildId() {
+function resolveBuildId() {
   try {
-    const sha = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-    if (/^[0-9a-f]{7,40}$/i.test(sha)) return sha.toLowerCase();
+    if (/^[0-9a-f]{7,40}$/i.test(sha)) return sha.slice(0, 12).toLowerCase();
   } catch {
     // Fall back to CI metadata when .git is absent.
   }
@@ -119,10 +118,7 @@ async function bundleSdkInto(targetDir, buildId) {
     checksums.push(`${digest}  ${file}`);
   }
   await writeFile(join(targetDir, 'SHA256SUMS'), checksums.join('\n') + '\n');
-  const { files } = await verifySha256Manifest(targetDir, {
-    requiredFiles: Object.keys(aliases),
-    strictExtras: true,
-  });
+  const { files } = await verifySha256Manifest(targetDir);
   return files;
 }
 
@@ -136,12 +132,10 @@ export async function buildSdk({
   stagingDir = defaultStagingDir,
   distDir = 'dist',
   outDir = 'dist',
-  expectedPackageVersion = projectVersion,
 } = {}) {
   const buildId = resolveBuildId();
 
   if (mode === 'latest') {
-    await rm(stagingDir, { recursive: true, force: true });
     const stagingFiles = await bundleSdkInto(stagingDir, buildId);
     for (const [file, paths] of Object.entries(aliases)) {
       const bytes = stagingFiles.get(file);
@@ -160,62 +154,59 @@ export async function buildSdk({
 
   const archivePath = archivePathFor(release);
   const version = archivePath.split('/').pop();
-  if (expectedPackageVersion !== null && version !== expectedPackageVersion) {
+  if (version !== projectVersion) {
     throw new Error(
-      `Release version ${version} does not match package.json version ${expectedPackageVersion}.`,
+      `Release version ${version} does not match package.json version ${projectVersion}.`,
     );
   }
 
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  const tag = 'refs/tags/v' + version;
+  if (git('rev-parse', '--verify', tag + '^{commit}') !== git('rev-parse', 'HEAD')) {
+    throw new Error('Check out the exact release tag ' + tag + ' before building its archive.');
+  }
+  if (git('status', '--porcelain', '--untracked-files=normal')) {
+    throw new Error('Official SDK archives require a clean tag checkout.');
+  }
   const archiveDir = join(outDir, archivePath.slice(1));
-  const tempDir = await mkdtemp(join(tmpdir(), 'decodebox-sdk-archive-'));
+  await mkdir(dirname(archiveDir), { recursive: true });
+  const tempDir = await mkdtemp(join(dirname(archiveDir), '.sdk-build-'));
   try {
     const tempFiles = await bundleSdkInto(tempDir, buildId);
-    const existingFiles = await collectRegularFilesIfExists(archiveDir);
-    if (existingFiles !== null) {
-      if (!filesEqual(tempFiles, existingFiles)) {
-        throw new Error(
-          `Refusing to overwrite existing official SDK archive ${archivePath} with differing contents.`,
-        );
+    // Rename a complete directory on the same filesystem. A concurrent builder can only
+    // have installed another complete, nonempty archive at this destination.
+    let existing = await collectRegularFilesIfExists(archiveDir);
+    if (existing === null) {
+      try {
+        await rename(tempDir, archiveDir);
+        return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: false };
+      } catch (error) {
+        if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+        existing = await collectRegularFilesIfExists(archiveDir);
+        if (existing === null) throw error;
       }
-      return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: true };
     }
-    await writeVerifiedFiles(archiveDir, tempFiles, { exclusive: true });
-    return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: false };
+    if (!filesEqual(tempFiles, existing)) {
+      throw new Error('Refusing to overwrite existing official SDK archive ' + archivePath);
+    }
+    return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: true };
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
 }
 
-function parseCliArgs(argv) {
-  let mode = 'latest';
-  let release;
-  let stagingDir = defaultStagingDir;
-  let distDir = 'dist';
-  let outDir = 'dist';
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === '--release') {
-      mode = 'release';
-      release = argv[++i];
-      if (!release) throw new Error('--release requires a version or tag.');
-    } else if (arg === '--staging-dir') {
-      stagingDir = argv[++i];
-      if (!stagingDir) throw new Error('--staging-dir requires a path.');
-    } else if (arg === '--dist-dir') {
-      distDir = argv[++i];
-      if (!distDir) throw new Error('--dist-dir requires a path.');
-    } else if (arg === '--out-dir') {
-      outDir = argv[++i];
-      if (!outDir) throw new Error('--out-dir requires a path.');
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
-    }
-  }
-  return { mode, release, stagingDir, distDir, outDir };
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const options = parseCliArgs(process.argv.slice(2));
-  await buildSdk(options);
+  const { values } = parseArgs({ options: {
+    release: { type: 'string' },
+    'staging-dir': { type: 'string' },
+    'dist-dir': { type: 'string' },
+    'out-dir': { type: 'string' },
+  } });
+  await buildSdk({
+    mode: values.release === undefined ? 'latest' : 'release',
+    release: values.release,
+    stagingDir: values['staging-dir'],
+    distDir: values['dist-dir'],
+    outDir: values['out-dir'],
+  });
 }

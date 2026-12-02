@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { aliases } from './sdk-paths.mjs';
 
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 
 export function assertSafeSegment(name, label) {
-  if (!name || name === '.' || name === '..' || /[/\\]/.test(name)) {
+  if (!name || name === '.' || name === '..' || name.toLowerCase() === '.git' || /[/\\]/.test(name)) {
     throw new Error(`Unsafe ${label}: ${name}`);
   }
 }
@@ -34,15 +35,6 @@ export async function readRegularFile(filePath) {
     return await handle.readFile();
   } finally {
     await handle.close();
-  }
-}
-
-export async function readRegularFileIfExists(filePath) {
-  try {
-    return await readRegularFile(filePath);
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return null;
-    throw error;
   }
 }
 
@@ -95,14 +87,6 @@ export function filesEqual(filesA, filesB) {
   return true;
 }
 
-export async function directoriesEqual(dirA, dirB) {
-  const [filesA, filesB] = await Promise.all([
-    collectRegularFiles(dirA),
-    collectRegularFiles(dirB),
-  ]);
-  return filesEqual(filesA, filesB);
-}
-
 export async function writeVerifiedFiles(destDir, files, { exclusive = false } = {}) {
   await mkdir(destDir, { recursive: true });
   const writeOptions = exclusive ? { flag: 'wx' } : undefined;
@@ -113,71 +97,27 @@ export async function writeVerifiedFiles(destDir, files, { exclusive = false } =
   }
 }
 
-export async function copyRegularDirectory(srcDir, destDir, { exclusive = false } = {}) {
-  const files = await collectRegularFiles(srcDir);
-  await writeVerifiedFiles(destDir, files, { exclusive });
-  return files;
-}
-
 export async function sha256File(filePath) {
   return createHash('sha256').update(await readRegularFile(filePath)).digest('hex');
 }
 
-export async function verifySha256Manifest(
-  dir,
-  { requiredFiles = [], strictExtras = false } = {},
-) {
+export async function verifySha256Manifest(dir) {
   const files = await collectRegularFiles(dir);
-  const manifestRaw = files.get('SHA256SUMS');
-  if (!manifestRaw) {
-    throw new Error(`Missing SHA256SUMS manifest: ${join(dir, 'SHA256SUMS')}`);
-  }
-  const manifestText = manifestRaw.toString('utf8');
-  if (!manifestText.endsWith('\n') || manifestText.includes('\r')) {
-    throw new Error(`Invalid SHA256SUMS line endings in ${join(dir, 'SHA256SUMS')}`);
-  }
-  const lines = manifestText.slice(0, -1).split('\n').filter(Boolean);
-  if (lines.length === 0) {
-    throw new Error(`Empty SHA256SUMS manifest: ${join(dir, 'SHA256SUMS')}`);
-  }
-
   const digests = new Map();
-  for (const line of lines) {
-    const match = /^([a-f0-9]{64}) {2}([^\s/\\]+)$/.exec(line);
-    if (!match) {
-      throw new Error(`Invalid SHA256SUMS entry in ${join(dir, 'SHA256SUMS')}: ${line}`);
-    }
-    const [, expectedDigest, filename] = match;
-    if (digests.has(filename)) {
-      throw new Error(`Duplicate SHA256SUMS entry for ${filename} in ${join(dir, 'SHA256SUMS')}`);
-    }
-    const bytes = files.get(filename);
-    if (!bytes) {
-      throw new Error(`Missing SDK artifact referenced by manifest: ${join(dir, filename)}`);
-    }
-    if (!bytes.length) {
-      throw new Error(`Empty SDK artifact: ${join(dir, filename)}`);
-    }
-    const actualDigest = createHash('sha256').update(bytes).digest('hex');
-    if (actualDigest !== expectedDigest) {
-      throw new Error(`SHA256SUMS checksum mismatch for ${join(dir, filename)}`);
-    }
-    digests.set(filename, expectedDigest);
+  const lines = [];
+  for (const name of Object.keys(aliases)) {
+    const bytes = files.get(name);
+    if (!bytes?.length) throw new Error('Empty or missing SDK artifact: ' + join(dir, name));
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    digests.set(name, hash);
+    lines.push(hash + '  ' + name);
   }
-
-  for (const file of requiredFiles) {
-    if (!digests.has(file)) {
-      throw new Error(`Missing ${file} in ${join(dir, 'SHA256SUMS')}`);
-    }
+  const expected = Buffer.from(lines.join('\n') + '\n');
+  if (!files.get('SHA256SUMS')?.equals(expected)) {
+    throw new Error('SHA256SUMS checksum mismatch or invalid manifest in ' + dir);
   }
-
-  if (strictExtras) {
-    for (const rel of files.keys()) {
-      if (rel !== 'SHA256SUMS' && !digests.has(rel)) {
-        throw new Error(`Unexpected unverified file in ${dir}: ${rel}`);
-      }
-    }
+  for (const name of files.keys()) {
+    if (name !== 'SHA256SUMS' && !digests.has(name)) throw new Error('Unexpected unverified file in ' + dir + ': ' + name);
   }
-
   return { digests, files };
 }

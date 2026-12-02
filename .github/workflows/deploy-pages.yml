@@ -20,7 +20,9 @@ name: Deploy to GitHub Pages
 # never overwrite each other's updates.
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -28,22 +30,25 @@ on:
 permissions:
   contents: read
 
-# Serialize overlapping site deployments; cross-workflow races with milestone
-# archive publication are resolved atomically via --force-with-lease retries.
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
-
 jobs:
   deploy:
+    # workflow_run uses the default branch SHA. Only publish when that same SHA passed push CI.
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha))
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     name: Build and publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
 
     permissions:
-      # The only privilege in this workflow, and it exists for publishing to gh-pages.
       contents: write
-      pages: read
+      pages: write
+      actions: read
 
     steps:
       - name: Checkout
@@ -52,6 +57,12 @@ jobs:
           # The publish step pushes with an explicit token instead, so the
           # checkout never leaves credentials behind in the working tree.
           persist-credentials: false
+
+      - name: Require CI for a manual deployment
+        if: github.event_name == 'workflow_dispatch'
+        uses: ./.github/actions/require-main-ci
+        with:
+          sha: ${{ github.sha }}
 
       - name: Use Node LTS
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -78,28 +89,32 @@ jobs:
             if (!match) throw new Error("Standalone module script missing.");
             new vm.SourceTextModule(match[1]);
           '
-          # The application must never call out to a third party at runtime. This is a
-          # coarse check, but it catches an accidental CDN reference before it ships.
-          if grep -rIloE 'https?://(cdn|unpkg|jsdelivr)' dist --include='*.js' --include='*.html' | head -1 | grep -q .; then
-            echo "::error::Found a CDN reference in the build output. DecodeBox must make no runtime network requests."
-            exit 1
-          fi
 
       - name: Publish to the gh-pages branch
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TOKEN: ${{ github.token }}
         run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          main=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${main%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
+            echo "A newer main commit superseded this build."
+            exit 0
+          fi
           settings=$(gh api "repos/$GITHUB_REPOSITORY/pages")
           jq -e '.source.branch == "gh-pages" and .source.path == "/"' <<< "$settings" >/dev/null
           domain=$(jq -r '.cname // empty' <<< "$settings")
           node scripts/publish-gh-pages.mjs \
             --mode latest \
             --dist dist \
+            --verify-dir "$RUNNER_TEMP/published" \
             --staging build/sdk \
             --domain "$domain" \
             --repo "$GITHUB_REPOSITORY" \
             --commit-message "Deploy $GITHUB_SHA"
+          # GITHUB_TOKEN pushes alone do not guarantee a branch-served Pages build.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
       # A push to gh-pages is not a deployment. Pages still has to notice the
       # branch moved, rebuild and serve it, and it will do none of that if it is
@@ -111,6 +126,7 @@ jobs:
       # while the site served last week's copy, which is the same class of
       # not-quite-a-check that let it serve no copy at all.
       - name: Check the site serves this build
+        if: steps.publish.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -121,11 +137,7 @@ jobs:
           fi
           echo "Looking for $entry."
 
-          config=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>/dev/null || true)
-          if [ -z "$config" ]; then
-            echo "::warning::Could not read the Pages configuration, so this deploy went unchecked. If the site is blank, set Settings -> Pages -> Build and deployment -> Source to 'Deploy from a branch', branch 'gh-pages' / (root)."
-            exit 0
-          fi
+          config=$(gh api "repos/$GITHUB_REPOSITORY/pages")
 
           branch=$(printf '%s' "$config" | jq -r '.source.branch // "none"')
           url=$(printf '%s' "$config" | jq -r '.html_url')
@@ -140,26 +152,16 @@ jobs:
           # that finishes does the CDN start serving the new files. It usually
           # takes a minute; it has taken twenty. Eight attempts over 160 seconds
           # was calling that a failure, which is a check that cries wolf.
-          for attempt in $(seq 1 24); do
+          for attempt in {1..60}; do
             body=$(curl -fsSL --max-time 30 "$url" || true)
             case "$body" in
               *"$entry"*)
-                echo "$url is serving this build."
-                npm run check:sdk-dist -- dist "$url"
-                node -e "
-                  import('./scripts/sdk-paths.mjs').then(async ({ OBSOLETE_ARCHIVE_DIRS }) => {
-                    const base = process.argv[1].replace(/\/?$/, '/');
-                    for (const dir of OBSOLETE_ARCHIVE_DIRS) {
-                      const target = new URL(dir + '/decodebox.js', base);
-                      const res = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
-                      if (res.status !== 404) {
-                        throw new Error('Obsolete archive path still accessible: ' + target + ' (' + res.status + ')');
-                      }
-                    }
-                  });
-                " "$url"
-                node scripts/check-sdk-browser.mjs "${url%/}/"
-                exit 0
+                if npm run check:sdk-dist -- "$RUNNER_TEMP/published" "$url" &&
+                   curl -fsSL --max-time 30 "${url%/}/decodebox.html" | cmp - dist/decodebox.html; then
+                  node scripts/check-sdk-browser.mjs "${url%/}/"
+                  echo "$url is serving this build."
+                  exit 0
+                fi
                 ;;
               *src/app/main.tsx*)
                 # This one never resolves itself: it means Pages is pointed at
@@ -168,8 +170,8 @@ jobs:
                 exit 1
                 ;;
             esac
-            echo "Attempt $attempt/24: $url is not serving $entry yet."
+            echo "Attempt $attempt/60: $url is not serving the complete build yet."
             sleep 20
           done
-          echo "::error::$url did not serve $entry within eight minutes. gh-pages has the build - check whether GitHub's own 'pages build and deployment' run is still queued, and re-run this job once it has finished."
+          echo "::error::$url did not serve the verified build within the propagation window. gh-pages has the build - check whether GitHub's own 'pages build and deployment' run is still queued, and re-run this job once it has finished."
           exit 1

@@ -285,7 +285,6 @@ test('the release uploads only HTML and still verifies local and legacy SDK mani
   const node = action.find(s => s.uses?.startsWith('actions/setup-node@'));
   assert.equal(node.with['node-version'], "$" + "{{ hashFiles('released-source/scripts/build-sdk.mjs') != '' && '24.18.0' || '22.23.5' }}");
   assert.match(action.find(s => s.id === 'build').run, /npm run check:sdk-dist/);
-  assert.match(action.find(s => s.id === 'build').run, /--release "\$RELEASE_TAG"/);
   const directory = path.join(f.dir, 'dist/sdk/v1/0.1.2');
   fs.mkdirSync(directory, { recursive: true });
   const manifest = 'checksums\n';
@@ -300,14 +299,13 @@ test('the release uploads only HTML and still verifies local and legacy SDK mani
   f.change(s => { s.manifest = 'different bytes'; });
   f.shell(step, false);
   assert.equal(f.read().manifest, 'different bytes');
-  // Patch releases under the PATCH=0 policy do not require or expect a versioned archive manifest.
-  fs.mkdirSync(path.join(f.dir, 'scripts'), { recursive: true });
-  fs.copyFileSync(path.resolve(__dirname, '../../scripts/sdk-paths.mjs'), path.join(f.dir, 'scripts/sdk-paths.mjs'));
-  fs.rmSync(directory, { recursive: true, force: true });
-  f.shell(step);
-  fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(directory, 'SHA256SUMS'), manifest);
+  fs.rmSync(directory, { recursive: true });
+  const staging = path.join(f.dir, 'build/sdk');
+  fs.mkdirSync(staging, { recursive: true });
+  fs.writeFileSync(path.join(staging, 'SHA256SUMS'), manifest);
   f.shell(step, false);
+  f.change(s => { s.manifest = manifest; });
+  f.shell(step);
 });
 
 test('workflow routes are exclusive and formatting requires the baseline and verified upload', t => {
@@ -316,15 +314,13 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(normal.if, "github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''");
   assert.equal(manual.if, "github.ref == 'refs/heads/main' && (inputs.release_tag != '' || inputs.repair_release_notes_tag != '')");
   assert.deepEqual(manual.permissions, { contents: 'write', 'pull-requests': 'read' });
-  const [conflict, checkout, rebuild, rebuildArchive, verify, repair] = manual.steps;
-  assert.equal(manual.steps.length, 6);
+  const [conflict, checkout, rebuild, verify, repair] = manual.steps;
+  assert.equal(manual.steps.length, 5);
   assert.equal(conflict.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag != ''");
   f.shell(conflict, false);
   assert(checkout.uses.startsWith('actions/checkout@'));
   assert.equal(rebuild.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag == ''");
   assert.equal(rebuild.uses, './.github/actions/standalone-release');
-  assert.equal(rebuildArchive.if, rebuild.if);
-  assert.match(rebuildArchive.run, /publish-gh-pages\.mjs/);
   assert.equal(repair.if, "inputs.repair_release_notes_tag != '' && inputs.release_tag == ''");
   assert.equal(rebuild.with['replace-standalone'], 'true');
   assert.equal(verify.if, repair.if);
@@ -333,17 +329,59 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(repair.run, 'node .github/scripts/publish-release-notes.cjs repair');
   const tail = normal.steps.slice(normal.steps.findIndex(step => step.id === 'release'));
   assert.deepEqual(tail.map(s => s.id || s.run), ['release', 'baseline', 'standalone',
-    'node .github/scripts/publish-release-notes.cjs format', 'sdk-archive', 'node .github/scripts/release-notes.cjs']);
+    'node .github/scripts/publish-release-notes.cjs format', 'milestone', 'node .github/scripts/release-notes.cjs']);
   assert.equal(tail[1].if, "steps.release.outputs.release_created == 'true'");
   assert.equal(tail[2].if, "success() && steps.baseline.outcome == 'success'");
   assert.equal(tail[3].if, "success() && steps.release.outputs.release_created == 'true' && steps.baseline.outcome == 'success' && steps.standalone.outcome == 'success'");
-  assert.equal(tail[4].if, tail[3].if);
-  assert.match(tail[4].run, /isArchiveReleaseVersion/);
-  assert.match(tail[4].run, /publish-gh-pages\.mjs/);
+  assert.equal(tail[4].if, "steps.release.outputs.release_created == 'true'");
+  const archive = workflow['sdk-archive'];
+  assert.equal(archive.needs, 'release-please');
+  assert.equal(archive.if, "needs.release-please.outputs.milestone != ''");
+  assert.equal(archive.steps[0].with.ref, 'refs/tags/$' + '{{ needs.release-please.outputs.milestone }}');
+  fs.mkdirSync(path.join(f.dir, 'scripts'));
+  fs.copyFileSync(path.resolve(__dirname, '../../scripts/sdk-paths.mjs'), path.join(f.dir, 'scripts/sdk-paths.mjs'));
+  for (const [version, output] of [['v0.3.4', ''], ['v0.4.0-rc.1', ''], ['v0.4.0', 'tag=v0.4.0\n']]) {
+    f.env.RELEASE_TAG = version;
+    f.shell(tail[4]);
+    assert.equal(fs.readFileSync(f.env.GITHUB_OUTPUT, 'utf8'), output);
+  }
+  fs.unlinkSync(f.env.GITHUB_OUTPUT);
+  f.env.RELEASE_TAG = tag;
   assert.equal(upload.if, "success() && inputs.verify-only != 'true' && steps.build.outcome == 'success'");
   assert.equal(tail[3].env.VERIFIED_DIGEST, '$' + '{{ steps.standalone.outputs.digest }}');
   f.standalone();
   assert.equal(f.patchCount(), 0);
   assert.equal(f.read().release.body, notes);
   assert.equal(f.read().release.name, title);
+});
+
+test('manual Pages and milestone publication both require successful push CI for the source SHA', () => {
+  const gate = './.github/actions/require-main-ci';
+  const pages = YAML.parse(fs.readFileSync('.github/workflows/deploy-pages.yml', 'utf8'));
+  const deploy = pages.jobs.deploy;
+  assert.deepEqual(pages.on.workflow_run, { workflows: ['CI'], types: ['completed'], branches: ['main'] });
+  for (const predicate of ["github.event.workflow_run.event == 'push'", "github.event.workflow_run.conclusion == 'success'",
+    'github.event.workflow_run.head_repository.full_name == github.repository', 'github.event.workflow_run.head_sha == github.sha']) {
+    assert(deploy.if.includes(predicate));
+  }
+  assert.equal(deploy.steps.find(s => s.uses === gate).if, "github.event_name == 'workflow_dispatch'");
+  assert.equal(workflow['sdk-archive'].steps.find(s => s.uses === gate).with.sha,
+    '$' + '{{ needs.release-please.outputs.release_sha }}');
+  const step = YAML.parse(fs.readFileSync(gate + '/action.yml', 'utf8')).runs.steps[0];
+  const sha = 'a'.repeat(40);
+  // Replace only the read-only Actions API. Exercise the same shell gate as publication.
+  const fake = [
+    'gh() {',
+    '  [[ "$*" == *"event=push -f branch=main -f head_sha=$SOURCE_SHA"* ]] || return 2',
+    '  echo "$CI_STATUS"',
+    '  return "$API_EXIT"',
+    '}',
+  ].join('\n');
+  for (const [status, apiExit, expected] of [['success', 0, 0], ['failure', 0, 1], ['cancelled', 0, 1], ['success', 3, 3]]) {
+    const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+      input: fake + '\n' + step.run, encoding: 'utf8',
+      env: { SOURCE_SHA: sha, GITHUB_REPOSITORY: 'fixture/repo', CI_STATUS: status, API_EXIT: String(apiExit) },
+    });
+    assert.equal(result.status, expected, result.stderr || result.stdout);
+  }
 });

@@ -1,461 +1,157 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
+import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import {
-  OBSOLETE_ARCHIVE_DIRS,
-  aliases,
-  archivePathFor,
-  stagingDir as defaultStagingDir,
-} from './sdk-paths.mjs';
-import {
-  assertSafeSegment,
-  collectRegularFiles,
-  filesEqual,
-  readRegularFileIfExists,
-  readdirIfExists,
-  verifySha256Manifest,
-  writeVerifiedFiles,
-} from './sdk-integrity.mjs';
+import { aliases, archivePathFor, OBSOLETE_ARCHIVE_DIRS, stagingDir as defaultStage } from './sdk-paths.mjs';
+import { assertSafeSegment, collectRegularFiles, verifySha256Manifest, writeVerifiedFiles } from './sdk-integrity.mjs';
 
-const OBSOLETE_SET = new Set(OBSOLETE_ARCHIVE_DIRS);
+const pagesRef = 'refs/heads/gh-pages';
 
-async function checkLatestBuildInputs(distDir, stagingDir) {
-  const distFiles = await collectRegularFiles(distDir);
-  for (const required of ['index.html', 'decodebox.html']) {
-    const bytes = distFiles.get(required);
-    if (!bytes || !bytes.length) throw new Error(`Missing or empty build artifact: ${required}`);
+async function stageLatest({ git, cwd, distDir, stagingDir, domain }) {
+  const dist = await collectRegularFiles(distDir);
+  for (const name of ['index.html', 'decodebox.html']) {
+    if (!dist.get(name)?.length) throw new Error('Missing or empty ' + name);
   }
-
-  const { files: stagingFiles } = await verifySha256Manifest(stagingDir, {
-    requiredFiles: Object.keys(aliases),
-    strictExtras: true,
-  });
+  const { files } = await verifySha256Manifest(stagingDir);
   for (const [file, paths] of Object.entries(aliases)) {
-    const expected = stagingFiles.get(file);
-    for (const aliasPath of paths) {
-      const actual = distFiles.get(aliasPath.slice(1));
-      if (!actual || !actual.equals(expected)) {
-        throw new Error(`Latest alias ${aliasPath} differs from staged ${file}`);
+    for (const path of paths) {
+      if (!dist.get(path.slice(1))?.equals(files.get(file))) {
+        throw new Error(path + ' differs from staged ' + file);
       }
     }
   }
-
-  for (const rel of distFiles.keys()) {
-    const match = /^(sdk\/v\d+\/[^/]+)\//.exec(rel);
-    if (match) {
-      throw new Error(`Latest build must not create versioned archive directory ${match[1]}`);
+  for (const path of dist.keys()) {
+    if (/^sdk\/v\d+\/[^/]+\//.test(path)) {
+      throw new Error('Latest build contains a versioned archive: ' + path);
     }
   }
 
-  const sdkEntries = await readdirIfExists(join(distDir, 'sdk'));
-  if (sdkEntries) {
-    for (const entry of sdkEntries) {
-      if (entry.isSymbolicLink()) throw new Error(`Unsafe symlink in dist/sdk: ${entry.name}`);
-      if (entry.isDirectory() && /^v\d+$/.test(entry.name)) {
-        const seriesEntries = await readdirIfExists(join(distDir, 'sdk', entry.name));
-        if (!seriesEntries) continue;
-        for (const sub of seriesEntries) {
-          if (sub.isSymbolicLink()) {
-            throw new Error(`Unsafe symlink in dist/sdk/${entry.name}: ${sub.name}`);
-          }
-          if (sub.isDirectory()) {
-            throw new Error(
-              `Latest build must not create versioned archive directory sdk/${entry.name}/${sub.name}`,
-            );
-          }
-        }
-      }
-    }
+  dist.delete('CNAME');
+  if (domain) dist.set('CNAME', Buffer.from(domain + '\n'));
+  else if (git('ls-tree', 'FETCH_HEAD', '--', 'CNAME')) {
+    dist.set('CNAME', Buffer.from(git('show', 'FETCH_HEAD:CNAME')));
   }
+  dist.set('.nojekyll', Buffer.alloc(0));
+  await writeVerifiedFiles(cwd, dist);
+  git('add', '--force', '--all');
 
-  return distFiles;
-}
-
-/**
- * Assembles the `gh-pages` tree for an ordinary `main` deployment:
- * website + latest SDK aliases come from `distDir`, existing official archives come from
- * `previousDir` (excluding one-time obsolete `0.3.1`..`0.3.3` directories), and `0.2.0`/`0.3.0`/etc.
- * are preserved byte-for-byte after SHA-256 verification without reopening validated files.
- */
-export async function assembleLatestPagesTree({
-  distDir = 'dist',
-  stagingDir = defaultStagingDir,
-  previousDir = null,
-  publishDir,
-  domain = '',
-  log = console.log,
-}) {
-  const distFiles = await checkLatestBuildInputs(distDir, stagingDir);
-  await writeVerifiedFiles(publishDir, distFiles);
-
+  // Restore the original tree objects in the index. They retain every blob and file mode.
   const retained = [];
-  const retainedFiles = new Map();
   const removed = [];
-  let resolvedDomain = domain.trim();
-
-  if (previousDir) {
-    if (!resolvedDomain) {
-      const cnameBytes = await readRegularFileIfExists(join(previousDir, 'CNAME'));
-      if (cnameBytes !== null) {
-        resolvedDomain = cnameBytes.toString('utf8').trim();
-      }
-    }
-
-    const seriesEntries = await readdirIfExists(join(previousDir, 'sdk'));
-    if (seriesEntries) {
-      for (const series of seriesEntries) {
-        if (series.isSymbolicLink()) {
-          throw new Error(`Refusing symlink in published sdk: ${series.name}`);
+  function directories(tree) {
+    return git('ls-tree', '-dz', '--name-only', tree).split('\0').filter(Boolean);
+  }
+  if (directories('FETCH_HEAD').includes('sdk')) {
+    for (const series of directories('FETCH_HEAD:sdk').filter(name => /^v\d+$/.test(name))) {
+      for (const version of directories('FETCH_HEAD:sdk/' + series)) {
+        assertSafeSegment(version, 'archive directory');
+        const path = 'sdk/' + series + '/' + version;
+        if (OBSOLETE_ARCHIVE_DIRS.includes(path)) {
+          removed.push(path);
+          continue;
         }
-        if (!series.isDirectory() || !/^v\d+$/.test(series.name)) continue;
-
-        const releases = await readdirIfExists(join(previousDir, 'sdk', series.name));
-        if (!releases) continue;
-        for (const release of releases) {
-          if (release.isSymbolicLink()) {
-            throw new Error(`Refusing symlink in published series: ${release.name}`);
-          }
-          if (!release.isDirectory()) continue;
-
-          assertSafeSegment(release.name, 'archive directory');
-          const rel = `sdk/${series.name}/${release.name}`;
-          if (OBSOLETE_SET.has(rel)) {
-            removed.push(rel);
-            log(`Removing obsolete SDK archive directory /${rel}`);
-            continue;
-          }
-
-          const srcArchive = join(previousDir, rel);
-          const dstArchive = join(publishDir, rel);
-          const { files: archiveFiles } = await verifySha256Manifest(srcArchive, {
-            requiredFiles: Object.keys(aliases),
-            strictExtras: true,
-          });
-          await writeVerifiedFiles(dstArchive, archiveFiles, { exclusive: true });
-          retained.push(rel);
-          retainedFiles.set(rel, archiveFiles);
-        }
+        git('restore', '--source=FETCH_HEAD', '--staged', '--worktree', '--', path);
+        await verifySha256Manifest(join(cwd, path));
+        retained.push(path);
       }
     }
   }
-
-  await writeFile(join(publishDir, '.nojekyll'), '');
-  await rm(join(publishDir, 'CNAME'), { force: true });
-  if (resolvedDomain) {
-    await writeFile(join(publishDir, 'CNAME'), resolvedDomain + '\n');
-  }
-
-  return { status: 'ready', retained, retainedFiles, removed, domain: resolvedDomain };
+  return { retained, removed };
 }
 
-/**
- * Assembles the `gh-pages` tree for a qualifying milestone archive publication (`PATCH === 0`):
- * preserves the entire live `gh-pages` tree (`previousDir` website, aliases, and older archives)
- * untouched and adds only `sdk/v1/<version>/` from verified buffers of `archiveRoot`.
- */
-export async function assembleArchivePagesTree({
-  archiveRoot,
-  release,
-  previousDir = null,
-  publishDir,
-}) {
-  const archivePath = archivePathFor(release);
-  const rel = archivePath.slice(1);
-  const srcArchive = join(archiveRoot, rel);
-  const { files: srcFiles } = await verifySha256Manifest(srcArchive, {
-    requiredFiles: Object.keys(aliases),
-    strictExtras: true,
-  });
-
-  if (previousDir) {
-    const prevFiles = await collectRegularFiles(previousDir);
-    const existingPrefix = rel + '/';
-    const existingArchiveFiles = new Map();
-    for (const [fileRel, bytes] of prevFiles) {
-      if (fileRel.startsWith(existingPrefix)) {
-        existingArchiveFiles.set(fileRel.slice(existingPrefix.length), bytes);
-      }
-    }
-    const existingDirEntries = await readdirIfExists(join(previousDir, rel));
-    if (prevFiles.has(rel) || existingArchiveFiles.size > 0 || existingDirEntries !== null) {
-      if (!prevFiles.has(rel) && filesEqual(srcFiles, existingArchiveFiles)) {
-        return { status: 'unchanged', archivePath };
-      }
-      throw new Error(
-        `Refusing to overwrite existing official SDK archive ${archivePath} with differing contents.`,
-      );
-    }
-    await writeVerifiedFiles(publishDir, prevFiles);
+async function stageArchive({ git, cwd, archiveRoot, release }) {
+  const path = archivePathFor(release).slice(1);
+  const { files } = await verifySha256Manifest(join(archiveRoot, path));
+  await writeVerifiedFiles(join(cwd, path), files, { exclusive: true });
+  git('add', '--force', '--', path);
+  const candidate = git('write-tree').trim();
+  const archiveTree = git('rev-parse', candidate + ':' + path).trim();
+  const existing = git('ls-tree', 'FETCH_HEAD', '--', path);
+  if (existing && git('rev-parse', 'FETCH_HEAD:' + path).trim() !== archiveTree) {
+    throw new Error('Refusing to overwrite existing official SDK archive /' + path);
   }
-
-  await writeVerifiedFiles(join(publishDir, rel), srcFiles, { exclusive: true });
-  await writeFile(join(publishDir, '.nojekyll'), '');
-  return { status: 'ready', archivePath };
+  // Start with the entire published index, then graft just the missing archive.
+  git('read-tree', 'FETCH_HEAD');
+  if (!existing) git('read-tree', '--prefix=' + path + '/', archiveTree);
+  return {};
 }
 
-async function createAskPassHelper(tempBase) {
-  const helperPath = join(tempBase, process.platform === 'win32' ? 'askpass.cmd' : 'askpass.sh');
-  if (process.platform === 'win32') {
-    await writeFile(
-      helperPath,
-      '@echo off\r\nif "%~1"=="" exit /b 1\r\necho %GH_PUBLISH_TOKEN%\r\n',
-    );
-  } else {
-    await writeFile(helperPath, '#!/bin/sh\nprintf "%s\\n" "$GH_PUBLISH_TOKEN"\n');
-    await chmod(helperPath, 0o700);
-  }
-  return helperPath;
-}
-
-function buildGitEnv(askPassPath, token) {
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
-  if (askPassPath && token) {
-    env.GIT_ASKPASS = askPassPath;
-    env.GH_PUBLISH_TOKEN = token;
-  }
-  return env;
-}
-
-function getRemoteHeadOid(remoteUrl, gitEnv) {
-  const out = execFileSync('git', ['ls-remote', '--heads', remoteUrl, 'refs/heads/gh-pages'], {
-    encoding: 'utf8',
-    env: gitEnv,
-  }).trim();
-  if (!out) return '';
-  const oid = out.split(/\s+/)[0];
-  if (!/^[a-f0-9]{40}$/i.test(oid)) {
-    throw new Error(`Unexpected remote gh-pages OID: ${oid}`);
-  }
-  return oid;
-}
-
-function fetchSnapshot({ remoteUrl, expectedOid, extractPaths, targetDir, scratchDir, gitEnv }) {
-  const tempRepo = join(scratchDir, 'fetch-repo');
-  execFileSync('git', ['init', '--quiet', tempRepo], { env: gitEnv });
-  execFileSync(
-    'git',
-    ['-C', tempRepo, 'fetch', '--no-tags', '--depth=1', remoteUrl, 'refs/heads/gh-pages'],
-    { env: gitEnv },
-  );
-  const fetchedOid = execFileSync('git', ['-C', tempRepo, 'rev-parse', 'FETCH_HEAD'], {
-    encoding: 'utf8',
-    env: gitEnv,
-  }).trim();
-  if (fetchedOid !== expectedOid) {
-    throw new Error(`Remote gh-pages moved during fetch (${expectedOid} -> ${fetchedOid})`);
-  }
-
-  const pathsToArchive = [];
-  if (extractPaths) {
-    for (const entry of extractPaths) {
-      const exists = spawnSync('git', ['-C', tempRepo, 'cat-file', '-e', `FETCH_HEAD:${entry}`], {
-        env: gitEnv,
-      });
-      if (exists.status === 0) pathsToArchive.push(entry);
-    }
-  } else {
-    const ls = execFileSync('git', ['-C', tempRepo, 'ls-tree', '--name-only', 'FETCH_HEAD'], {
-      encoding: 'utf8',
-      env: gitEnv,
-    })
-      .trim()
-      .split(/\r?\n/)
-      .filter(Boolean);
-    pathsToArchive.push(...ls);
-  }
-
-  if (pathsToArchive.length === 0) return;
-  const tarPath = join(scratchDir, 'snapshot.tar');
-  execFileSync(
-    'git',
-    [
-      '-C',
-      tempRepo,
-      '-c',
-      'core.autocrlf=false',
-      'archive',
-      '--format=tar',
-      '-o',
-      tarPath,
-      'FETCH_HEAD',
-      '--',
-      ...pathsToArchive,
-    ],
-    { env: gitEnv },
-  );
-  execFileSync('tar', ['-xf', tarPath, '-C', targetDir], { env: gitEnv });
-}
-
-function isCasConflict(stderr) {
-  return /stale info|cannot lock ref|failed to push some refs|non-fast-forward|fetch first/i.test(
-    stderr,
-  );
-}
-
-/**
- * Publishes either the latest site+SDK (`mode: 'latest'`) or an immutable milestone SDK archive
- * (`mode: 'archive'`) to `gh-pages` using atomic `--force-with-lease` compare-and-swap + retry.
- */
 export async function publishToGhPages({
-  mode,
-  distDir = 'dist',
-  stagingDir = defaultStagingDir,
-  archiveRoot = 'dist',
-  release,
-  domain = '',
-  remote,
-  repo,
-  token = process.env.TOKEN || process.env.GH_TOKEN || '',
-  commitMessage = 'Deploy gh-pages',
-  maxAttempts = 5,
-  retryDelayMs = 2000,
-  syncArchivesToDist = true,
-  onBeforePush,
-  log = console.log,
+  mode, release, distDir = 'dist', stagingDir = defaultStage, archiveRoot = 'dist',
+  domain = '', remote, repo, commitMessage = 'Deploy gh-pages', verifyDir,
+  retryDelayMs = 2000, onBeforePush, log = console.log,
 }) {
-  if (mode !== 'latest' && mode !== 'archive') {
-    throw new Error(`Unsupported publish mode: ${mode}`);
-  }
-  const remoteUrl = remote || (repo ? `https://github.com/${repo}.git` : '');
-  if (!remoteUrl) {
-    throw new Error('Either remote or repo must be specified.');
-  }
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const scratch = await mkdtemp(join(tmpdir(), 'decodebox-gh-pages-'));
-    try {
-      const askPassPath = token ? await createAskPassHelper(scratch) : null;
-      const gitEnv = buildGitEnv(askPassPath, token);
-      const expectedOid = getRemoteHeadOid(remoteUrl, gitEnv);
-
-      let prevDir = null;
-      if (expectedOid) {
-        prevDir = join(scratch, 'previous');
-        await mkdir(prevDir, { recursive: true });
-        fetchSnapshot({
-          remoteUrl,
-          expectedOid,
-          extractPaths: mode === 'latest' ? ['sdk', 'CNAME'] : null,
-          targetDir: prevDir,
-          scratchDir: join(scratch, 'fetch'),
-          gitEnv,
-        });
-      }
-
-      const publishDir = join(scratch, 'publish');
-      await mkdir(publishDir, { recursive: true });
-
-      const assembled =
-        mode === 'latest'
-          ? await assembleLatestPagesTree({
-              distDir,
-              stagingDir,
-              previousDir: prevDir,
-              publishDir,
-              domain,
-              log,
-            })
-          : await assembleArchivePagesTree({
-              archiveRoot,
-              release,
-              previousDir: prevDir,
-              publishDir,
-            });
-
-      if (assembled.status === 'unchanged') {
-        log(`Official archive ${assembled.archivePath} already exists identically on gh-pages.`);
-        return { status: 'unchanged', sha: expectedOid, ...assembled };
-      }
-
-      execFileSync('git', ['init', '--quiet', '--initial-branch=gh-pages'], {
-        cwd: publishDir,
-        env: gitEnv,
-      });
-      execFileSync('git', ['config', 'user.name', 'github-actions[bot]'], {
-        cwd: publishDir,
-        env: gitEnv,
-      });
-      execFileSync(
-        'git',
-        ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com'],
-        { cwd: publishDir, env: gitEnv },
-      );
-      execFileSync('git', ['-c', 'core.autocrlf=false', 'add', '--all'], {
-        cwd: publishDir,
-        env: gitEnv,
-      });
-      execFileSync(
-        'git',
-        ['-c', 'core.autocrlf=false', 'commit', '--quiet', '--message', commitMessage],
-        { cwd: publishDir, env: gitEnv },
-      );
-      const publishedSha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
-        cwd: publishDir,
-        encoding: 'utf8',
-        env: gitEnv,
-      }).trim();
-
-      if (onBeforePush) {
-        await onBeforePush({ attempt, expectedOid, remoteUrl, mode });
-      }
-
-      const lease = `refs/heads/gh-pages:${expectedOid}`;
-      const push = spawnSync(
-        'git',
-        ['push', `--force-with-lease=${lease}`, remoteUrl, 'gh-pages:refs/heads/gh-pages'],
-        { cwd: publishDir, encoding: 'utf8', env: gitEnv },
-      );
-
-      if (push.status === 0) {
-        if (mode === 'latest' && syncArchivesToDist) {
-          for (const [rel, archiveFiles] of assembled.retainedFiles) {
-            await rm(join(distDir, rel), { recursive: true, force: true });
-            await writeVerifiedFiles(join(distDir, rel), archiveFiles, { exclusive: true });
-          }
-        }
-        const summary = { ...assembled };
-        delete summary.retainedFiles;
-        log(`Published ${publishedSha} to gh-pages (${mode}).`);
-        return { ...summary, status: 'published', sha: publishedSha, expectedOid };
-      }
-
-      const stderr = push.stderr || '';
-      if (attempt < maxAttempts && isCasConflict(stderr)) {
-        log(
-          `Concurrent update to gh-pages detected on attempt ${attempt}/${maxAttempts}; retrying with latest snapshot.`,
-        );
-        if (retryDelayMs > 0) {
-          await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
-        }
-        continue;
-      }
-      throw new Error(`git push to gh-pages failed: ${stderr.trim() || `exit ${push.status}`}`);
-    } finally {
-      await rm(scratch, { recursive: true, force: true });
+  if (!['latest', 'archive'].includes(mode)) throw new Error('Invalid publication mode: ' + mode);
+  if (mode === 'archive') archivePathFor(release);
+  const url = remote ?? ('https://x-access-token@github.com/' + repo + '.git');
+  const scratch = await mkdtemp(join(tmpdir(), 'decodebox-pages-'));
+  try {
+    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+    if (!remote) {
+      if (!repo || !env.GH_TOKEN) throw new Error('Repository and GH_TOKEN required to publish.');
+      // The token stays out of argv, remote configuration, and the helper file.
+      env.GIT_ASKPASS = join(scratch, 'askpass.sh');
+      await writeFile(env.GIT_ASKPASS, '#!/bin/sh\nprintf "%s\\n" "$GH_TOKEN"\n', { mode: 0o700 });
     }
-  }
-}
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const cwd = join(scratch, String(attempt));
+      await mkdir(cwd);
+      const opts = { cwd, env, encoding: 'utf8' };
+      const git = (...args) => execFileSync('git', ['--literal-pathspecs', ...args], opts);
+      git('init', '--quiet');
+      git('config', 'core.autocrlf', 'false');
+      git('config', 'user.name', 'github-actions[bot]');
+      git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
+      git('fetch', '--quiet', '--no-tags', '--depth=1', url, pagesRef);
+      const expectedOid = git('rev-parse', 'FETCH_HEAD').trim();
+      const result = mode === 'latest'
+        ? await stageLatest({ git, cwd, distDir, stagingDir, domain })
+        : await stageArchive({ git, cwd, archiveRoot, release });
 
-function parseCliArgs(argv) {
-  const opts = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === '--mode') opts.mode = argv[++i];
-    else if (arg === '--dist') opts.distDir = argv[++i];
-    else if (arg === '--staging') opts.stagingDir = argv[++i];
-    else if (arg === '--archive-root') opts.archiveRoot = argv[++i];
-    else if (arg === '--release') opts.release = argv[++i];
-    else if (arg === '--domain') opts.domain = argv[++i] ?? '';
-    else if (arg === '--remote') opts.remote = argv[++i];
-    else if (arg === '--repo') opts.repo = argv[++i];
-    else if (arg === '--commit-message') opts.commitMessage = argv[++i];
-    else throw new Error(`Unknown argument: ${arg}`);
+      // Apply the original static-resource gate to the complete candidate, including archives.
+      const cdn = spawnSync('git', ['grep', '--cached', '-IlE', 'https?://(cdn|unpkg|jsdelivr)',
+        '--', '*.js', '*.html'], opts);
+      if (cdn.status !== 1) {
+        throw new Error('Static CDN check failed: ' + (cdn.stdout || cdn.stderr || cdn.error));
+      }
+      const tree = git('write-tree').trim();
+      const unchanged = tree === git('rev-parse', 'FETCH_HEAD^{tree}').trim();
+      let sha = expectedOid;
+      if (!unchanged) {
+        // Keep the existing single-commit Pages history. Only replace the exact fetched ref.
+        sha = git('commit-tree', tree, '-m', commitMessage).trim();
+        if (onBeforePush) await onBeforePush({ attempt, expectedOid });
+        const push = spawnSync('git', ['push', '--porcelain', '--force-with-lease=' + pagesRef + ':' + expectedOid,
+          url, sha + ':' + pagesRef], opts);
+        if (push.status !== 0) {
+          const message = (push.stdout || '') + (push.stderr || push.error || '');
+          if (attempt === 5 || !/stale info|cannot lock ref/i.test(message)) {
+            throw new Error('Publishing gh-pages failed: ' + message);
+          }
+          log('gh-pages moved; fetching the new tree before retry ' + (attempt + 1));
+          await new Promise(resolve => setTimeout(resolve, retryDelayMs * attempt));
+          continue;
+        }
+      }
+      if (verifyDir) {
+        await mkdir(verifyDir, { recursive: true });
+        git('checkout-index', '--all', '--prefix=' + resolve(verifyDir) + sep);
+      }
+      log((unchanged ? 'Already published ' : 'Published ') + sha + ' (' + mode + ')');
+      return { status: unchanged ? 'unchanged' : 'published', sha, ...result };
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
   }
-  return opts;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await publishToGhPages(parseCliArgs(process.argv.slice(2)));
+  const names = ['mode', 'release', 'dist', 'staging', 'archive-root', 'domain', 'repo', 'commit-message', 'verify-dir'];
+  const { values } = parseArgs({ options: Object.fromEntries(names.map(name => [name, { type: 'string' }])) });
+  await publishToGhPages({
+    ...values, distDir: values.dist, stagingDir: values.staging, archiveRoot: values['archive-root'],
+    commitMessage: values['commit-message'], verifyDir: values['verify-dir'],
+  });
 }

@@ -86,10 +86,7 @@ async function verifyRetainedArchives(distDir, origin, log) {
       if (!ver.isDirectory()) continue;
 
       const fullDir = join(distDir, relDir);
-      const { digests, files } = await verifySha256Manifest(fullDir, {
-        requiredFiles: Object.keys(aliases),
-        strictExtras: true,
-      });
+      const { digests, files } = await verifySha256Manifest(fullDir);
       if (origin) {
         await verifyRemoteArtifact(origin, `/${relDir}/SHA256SUMS`, files.get('SHA256SUMS'));
         for (const file of digests.keys()) {
@@ -117,10 +114,7 @@ export async function checkSdkDist({
     const archivePath = archivePathFor(release);
     const archiveRel = archivePath.slice(1);
     const archiveDir = join(distDir, archiveRel);
-    const { digests, files } = await verifySha256Manifest(archiveDir, {
-      requiredFiles: Object.keys(aliases),
-      strictExtras: true,
-    });
+    const { digests, files } = await verifySha256Manifest(archiveDir);
     if (origin) {
       await verifyRemoteArtifact(origin, `${archivePath}/SHA256SUMS`, files.get('SHA256SUMS'));
       for (const file of digests.keys()) {
@@ -132,10 +126,7 @@ export async function checkSdkDist({
     return;
   }
 
-  const { files: stagingFiles } = await verifySha256Manifest(stagingDir, {
-    requiredFiles: Object.keys(aliases),
-    strictExtras: true,
-  });
+  const { files: stagingFiles } = await verifySha256Manifest(stagingDir);
 
   for (const [file, paths] of Object.entries(aliases)) {
     const expected = stagingFiles.get(file);
@@ -153,6 +144,13 @@ export async function checkSdkDist({
   }
 
   await verifyRetainedArchives(distDir, origin, log);
+  if (origin) {
+    for (const dir of OBSOLETE_ARCHIVE_DIRS) {
+      const url = new URL(dir + '/decodebox.js', origin.replace(/\/?$/, '/'));
+      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
+      if (response.status !== 404) throw new Error('Expected HTTP 404 for ' + url + ', got ' + response.status);
+    }
+  }
   await smokeTestSdk(join(distDir, 'api.js'), join(distDir, 'sdk/decodebox.mjs'));
 }
 

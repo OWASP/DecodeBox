@@ -22,7 +22,7 @@ The build writes the site to `dist/`, the offline application to `dist/decodebox
 latest SDK staging bundle and manifest to `build/sdk/`, and the latest SDK aliases under
 `dist/` (see [distribution paths](sdk/README.md#distribution)). Use `npm run preview` for the
 site, or open the standalone file from disk. `npm run build:sdk` rebuilds the latest SDK alone,
-while `npm run build:sdk -- --release vX.Y.Z` builds an immutable milestone archive when
+while `npm run build:sdk -- --release vX.Y.Z` builds from a clean checkout of that tag when
 `PATCH` is zero. The distribution check executes both module formats and verifies alias bytes
 and staging hashes. CI also loads every JavaScript entry point in Chrome and checks SHA-256
 with the Java provider. To run the browser check against a local preview, use the URL printed

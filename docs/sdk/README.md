@@ -5,11 +5,7 @@ The hosted browser SDK needs only a script tag.
 
 ## Quick start
 
-**Official deployment is pending.** The official `/api.js` and `/api` URLs currently return
-HTTP 404. To use the SDK before publication, follow
-[Local Development & Offline Usage](#local-development--offline-usage).
-
-Once published, paste this example into an HTML page and open the browser console. It loads
+Paste this example into an HTML page and open the browser console. It loads
 the classic SDK, waits for initialization and decodes `SGVsbG8=` to `Hello`. Hosted usage
 requires no clone, Node.js installation, package manager or build.
 
@@ -32,14 +28,13 @@ the [API reference](api-reference.md).
 
 `https://decodebox.owasp.org/api` is the extensionless entry point for the classic JavaScript
 SDK. Existing integrations use it, including the DecodeBox ZAP add-on’s default **Hosted SDK**
-configuration. Once deployed, a GET downloads the script. There is no REST service accepting JSON
+configuration. A GET downloads the script. There is no REST service accepting JSON
 requests for server-side encoding or decoding. Call `DecodeBox` in your application.
 
 `https://decodebox.owasp.org/api.js` is the recommended entry point for new browser
 integrations. The extension identifies it as JavaScript and helps static hosts choose a
 JavaScript MIME type. Both aliases come from one generated classic bundle. The deployment
-checks compare their bytes and execute them in Chromium. Their production identity, versions
-and MIME types still need verification once the official files are published.
+checks compare their bytes and execute them in Chromium.
 
 | Feature | `/api` | `/api.js` |
 | --- | --- | --- |
@@ -49,7 +44,7 @@ and MIME types still need verification once the official files are published.
 | Browser integration | Supported | Recommended |
 | Existing ZAP configuration | Preserved | Alternative where supported |
 | New browser integrations | Compatible | Recommended |
-| Public SDK API | Same, subject to deployment verification | Same, subject to deployment verification |
+| Public SDK API | Same | Same |
 
 ### Distribution
 
@@ -65,23 +60,23 @@ under `dist/`. After publication their paths are relative to `https://decodebox.
 `v1` is the API major. Latest aliases update on every deployment from `main`, while official
 immutable archives under `/sdk/v1/{version}/` (with `SHA256SUMS`) are published from exact
 Git tags only for stable milestone releases whose `PATCH` component is zero (for example,
-`0.2.0`, `0.3.0`, `0.4.0`). Existing official archives are immutable and never overwritten.
+`0.2.0`, `0.3.0`, `0.4.0`). The migration retires the `0.3.1`, `0.3.2` and `0.3.3` archive URLs.
+Integrations pinned to those paths can use a latest alias for current fixes or pin a milestone.
 
 ## Local Development & Offline Usage
 
 For offline use or self-hosting, keep a verified copy of the classic bundle alongside your page.
-Once official SDK releases are available, you can obtain a versioned bundle directly.
+You can also download a versioned bundle from an official milestone archive.
 To build from source now, install Node.js 24 and run the following commands.
 
 ```sh
 git clone https://github.com/OWASP/DecodeBox.git
 cd DecodeBox
-git switch feat/javascript-sdk # While the SDK is under review in PR #41
 npm ci
 npm run build
 ```
 
-For a published SDK release, select its Git tag in place of the review branch. The build creates
+For a published SDK release, check out its Git tag before installing dependencies. The build creates
 `dist/api.js` and the `dist/sdk/` tree shown above. Save this as `dist/example.html` and open
 it from disk, or copy both `example.html` and `api.js` to your own static site.
 

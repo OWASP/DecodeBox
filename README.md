@@ -29,7 +29,7 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 ## JavaScript SDK
 
 Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled GraalJS.
-**Official SDK deployment is pending.** Once published, add this snippet to an HTML page
+Add this snippet to an HTML page
 and open the console to see `Hello`. The hosted SDK runs in the browser without a local build.
 
 ```html
