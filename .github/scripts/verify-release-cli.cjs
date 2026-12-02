@@ -285,6 +285,7 @@ test('the release uploads only HTML and still verifies local and legacy SDK mani
   const node = action.find(s => s.uses?.startsWith('actions/setup-node@'));
   assert.equal(node.with['node-version'], "$" + "{{ hashFiles('released-source/scripts/build-sdk.mjs') != '' && '24.18.0' || '22.23.5' }}");
   assert.match(action.find(s => s.id === 'build').run, /npm run check:sdk-dist/);
+  assert.match(action.find(s => s.id === 'build').run, /--release "\$RELEASE_TAG"/);
   const directory = path.join(f.dir, 'dist/sdk/v1/0.1.2');
   fs.mkdirSync(directory, { recursive: true });
   const manifest = 'checksums\n';
@@ -299,6 +300,14 @@ test('the release uploads only HTML and still verifies local and legacy SDK mani
   f.change(s => { s.manifest = 'different bytes'; });
   f.shell(step, false);
   assert.equal(f.read().manifest, 'different bytes');
+  // Patch releases under the PATCH=0 policy do not require or expect a versioned archive manifest.
+  fs.mkdirSync(path.join(f.dir, 'scripts'), { recursive: true });
+  fs.copyFileSync(path.resolve(__dirname, '../../scripts/sdk-paths.mjs'), path.join(f.dir, 'scripts/sdk-paths.mjs'));
+  fs.rmSync(directory, { recursive: true, force: true });
+  f.shell(step);
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, 'SHA256SUMS'), manifest);
+  f.shell(step, false);
 });
 
 test('workflow routes are exclusive and formatting requires the baseline and verified upload', t => {
@@ -307,13 +316,15 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(normal.if, "github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''");
   assert.equal(manual.if, "github.ref == 'refs/heads/main' && (inputs.release_tag != '' || inputs.repair_release_notes_tag != '')");
   assert.deepEqual(manual.permissions, { contents: 'write', 'pull-requests': 'read' });
-  const [conflict, checkout, rebuild, verify, repair] = manual.steps;
-  assert.equal(manual.steps.length, 5);
+  const [conflict, checkout, rebuild, rebuildArchive, verify, repair] = manual.steps;
+  assert.equal(manual.steps.length, 6);
   assert.equal(conflict.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag != ''");
   f.shell(conflict, false);
   assert(checkout.uses.startsWith('actions/checkout@'));
   assert.equal(rebuild.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag == ''");
   assert.equal(rebuild.uses, './.github/actions/standalone-release');
+  assert.equal(rebuildArchive.if, rebuild.if);
+  assert.match(rebuildArchive.run, /publish-gh-pages\.mjs/);
   assert.equal(repair.if, "inputs.repair_release_notes_tag != '' && inputs.release_tag == ''");
   assert.equal(rebuild.with['replace-standalone'], 'true');
   assert.equal(verify.if, repair.if);
@@ -322,10 +333,13 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   assert.equal(repair.run, 'node .github/scripts/publish-release-notes.cjs repair');
   const tail = normal.steps.slice(normal.steps.findIndex(step => step.id === 'release'));
   assert.deepEqual(tail.map(s => s.id || s.run), ['release', 'baseline', 'standalone',
-    'node .github/scripts/publish-release-notes.cjs format', 'node .github/scripts/release-notes.cjs']);
+    'node .github/scripts/publish-release-notes.cjs format', 'sdk-archive', 'node .github/scripts/release-notes.cjs']);
   assert.equal(tail[1].if, "steps.release.outputs.release_created == 'true'");
   assert.equal(tail[2].if, "success() && steps.baseline.outcome == 'success'");
   assert.equal(tail[3].if, "success() && steps.release.outputs.release_created == 'true' && steps.baseline.outcome == 'success' && steps.standalone.outcome == 'success'");
+  assert.equal(tail[4].if, tail[3].if);
+  assert.match(tail[4].run, /isArchiveReleaseVersion/);
+  assert.match(tail[4].run, /publish-gh-pages\.mjs/);
   assert.equal(upload.if, "success() && inputs.verify-only != 'true' && steps.build.outcome == 'success'");
   assert.equal(tail[3].env.VERIFIED_DIGEST, '$' + '{{ steps.standalone.outputs.digest }}');
   f.standalone();

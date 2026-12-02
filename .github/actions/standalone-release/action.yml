@@ -62,6 +62,8 @@ runs:
       if: inputs.verify-only != 'true' || hashFiles('released-source/scripts/build-sdk.mjs') != ''
       shell: bash
       working-directory: released-source
+      env:
+        RELEASE_TAG: ${{ inputs.tag }}
       run: |
         npm clean-install
         # Vite embeds the current time. Use the tagged commit time for repeatable HTML.
@@ -75,6 +77,10 @@ runs:
         NODE_OPTIONS="--require=$RUNNER_TEMP/release-clock.cjs" npm run build
         if [[ -f scripts/build-sdk.mjs ]]; then
           npm run check:sdk-dist
+          if [[ -f scripts/sdk-paths.mjs ]] && node -e "import('./scripts/sdk-paths.mjs').then(m => process.exit(typeof m.isArchiveReleaseVersion === 'function' && m.isArchiveReleaseVersion(process.argv[1]) ? 0 : 1))" "$RELEASE_TAG"; then
+            npm run build:sdk -- --release "$RELEASE_TAG"
+            npm run check:sdk-dist -- --release "$RELEASE_TAG"
+          fi
         fi
 
     - name: Verify and publish the standalone HTML
@@ -131,6 +137,12 @@ runs:
       run: |
         manifest="dist/sdk/v1/${RELEASE_TAG#v}/SHA256SUMS"
         asset="DecodeBox-SDK-$RELEASE_TAG-SHA256SUMS"
+        if [[ -f scripts/sdk-paths.mjs ]] && grep -q 'isArchiveReleaseVersion' scripts/sdk-paths.mjs; then
+          if ! node -e "import('./scripts/sdk-paths.mjs').then(m => process.exit(m.isArchiveReleaseVersion(process.argv[1]) ? 0 : 1))" "$RELEASE_TAG"; then
+            test ! -e "$manifest"
+            exit 0
+          fi
+        fi
         test -s "$manifest"
         names=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
         if grep -Fxq "$asset" <<< "$names"; then

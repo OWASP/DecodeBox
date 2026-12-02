@@ -56,15 +56,16 @@ and MIME types still need verification once the official files are published.
 The SDK source lives in [src/sdk](../../src/sdk). The build writes the following static files
 under `dist/`. After publication their paths are relative to `https://decodebox.owasp.org`.
 
-| Format | Aliases that follow the current build | Immutable engine release |
+| Format | Latest build aliases (`main` deployments) | Official milestone archive (`PATCH === 0` tags) |
 | --- | --- | --- |
-| Classic script, global `DecodeBox` | `/api`, `/api.js`, `/sdk/decodebox.js`, `/sdk/v1/decodebox.js` | `/sdk/v1/{engineVersion}/decodebox.js` |
-| ES module | `/sdk/decodebox.mjs`, `/sdk/v1/decodebox.esm.js` | `/sdk/v1/{engineVersion}/decodebox.mjs` |
-| TypeScript module declarations | `/sdk/decodebox.d.mts` | `/sdk/v1/{engineVersion}/decodebox.d.mts` |
+| Classic script, global `DecodeBox` | `/api`, `/api.js`, `/sdk/decodebox.js`, `/sdk/v1/decodebox.js` | `/sdk/v1/{version}/decodebox.js` |
+| ES module | `/sdk/decodebox.mjs`, `/sdk/v1/decodebox.esm.js` | `/sdk/v1/{version}/decodebox.mjs` |
+| TypeScript module declarations | `/sdk/decodebox.d.mts` | `/sdk/v1/{version}/decodebox.d.mts` |
 
-`v1` is the API major. Replace `{engineVersion}` with the project release version when pinning
-a build. The release directory also contains `SHA256SUMS`. The Pages workflow retains published
-version directories and rejects changes to their contents.
+`v1` is the API major. Latest aliases update on every deployment from `main`, while official
+immutable archives under `/sdk/v1/{version}/` (with `SHA256SUMS`) are published from exact
+Git tags only for stable milestone releases whose `PATCH` component is zero (for example,
+`0.2.0`, `0.3.0`, `0.4.0`). Existing official archives are immutable and never overwritten.
 
 ## Local Development & Offline Usage
 

@@ -124,7 +124,7 @@ function standalonePlugin(): Plugin {
           // inlined and there are no chunks. Left alone it reaches the browser
           // as a reference to nothing and the page dies on load. An empty list
           // is not a workaround: there really is nothing to preload.
-          const code = file.code.replace(/__VITE_PRELOAD__/g, '[]');
+          const code = file.code.replace(/__VITE_PRELOAD__(?:[\da-f]{32})?/g, '[]');
 
           // Kept as a module so `import.meta` still resolves. There is nothing
           // left for it to import: the dynamic engine chunk was merged in by

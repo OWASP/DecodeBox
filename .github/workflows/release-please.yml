@@ -104,6 +104,26 @@ jobs:
           VERIFIED_DIGEST: ${{ steps.standalone.outputs.digest }}
         run: node .github/scripts/publish-release-notes.cjs format
 
+      - name: Publish official SDK archive for milestone releases
+        id: sdk-archive
+        if: >-
+          success() && steps.release.outputs.release_created == 'true' && steps.baseline.outcome == 'success' &&
+          steps.standalone.outcome == 'success'
+        env:
+          TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          if node -e "import('./scripts/sdk-paths.mjs').then(m => process.exit(m.isArchiveReleaseVersion(process.argv[1]) ? 0 : 1))" "$RELEASE_TAG"; then
+            node scripts/publish-gh-pages.mjs \
+              --mode archive \
+              --archive-root released-source/dist \
+              --release "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --commit-message "Publish SDK archive $RELEASE_TAG"
+          else
+            echo "Release $RELEASE_TAG has non-zero PATCH; skipping official SDK archive publication."
+          fi
+
       - name: Create or update the Release Please PR
         env:
           GH_TOKEN: ${{ github.token }}
@@ -136,6 +156,23 @@ jobs:
         with:
           tag: ${{ inputs.release_tag }}
           replace-standalone: 'true'
+
+      - name: Publish official SDK archive for milestone release rebuild
+        if: inputs.release_tag != '' && inputs.repair_release_notes_tag == ''
+        env:
+          TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if node -e "import('./scripts/sdk-paths.mjs').then(m => process.exit(m.isArchiveReleaseVersion(process.argv[1]) ? 0 : 1))" "$RELEASE_TAG"; then
+            node scripts/publish-gh-pages.mjs \
+              --mode archive \
+              --archive-root released-source/dist \
+              --release "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --commit-message "Publish SDK archive $RELEASE_TAG"
+          else
+            echo "Release $RELEASE_TAG has non-zero PATCH; skipping official SDK archive publication."
+          fi
 
       - name: Verify published assets for notes repair
         if: inputs.repair_release_notes_tag != '' && inputs.release_tag == ''
