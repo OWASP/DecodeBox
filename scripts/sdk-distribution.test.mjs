@@ -473,7 +473,9 @@ describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
     const dirLink = join(treeDir, 'linked-dir');
     await symlink(outsideDir, dirLink, 'junction');
     await expect(collectRegularFiles(treeDir)).rejects.toThrow(/symbolic link/i);
-    await expect(readRegularFile(dirLink)).rejects.toThrow(/expected regular file/i);
+    await expect(readRegularFile(dirLink)).rejects.toThrow(
+      /symbolic link|ELOOP|expected regular file/i,
+    );
 
     // Also verify file-level symlinks when permitted by the host OS/privileges
     const fileLink = join(dir, 'file-link.txt');
@@ -485,7 +487,7 @@ describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
       if (error?.code !== 'EPERM') throw error;
     }
     if (createdFileLink) {
-      await expect(readRegularFile(fileLink)).rejects.toThrow();
+      await expect(readRegularFile(fileLink)).rejects.toThrow(/symbolic link|ELOOP/i);
     }
   });
 
