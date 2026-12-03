@@ -183,6 +183,24 @@ describe('addresses', () => {
     );
   });
 
+  it('refuses IPv6 addresses with a malformed IPv4 tail', async () => {
+    const malformed = [
+      '::ffff:192.168.1.256',
+      '::ffff:192.168.0001.1',
+      '::ffff:192.168.01.1',
+      '::ffff: 192.168.1.1',
+      '::ffff:1.2.3',
+      '::ffff:1.2.3.4.5',
+      '::ffff:1..2.3',
+    ];
+    for (const bad of malformed) {
+      await expect(run(bad, 'parse-ipv6-address')).rejects.toThrow(/is not an IPv4 address/);
+      await expect(
+        run(bad, ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+      ).rejects.toThrow(/is not an IPv4 address/);
+    }
+  });
+
   it('rewrites MAC addresses in every notation asked for', async () => {
     const forms = await run('00:11:22:33:44:55', [
       'format-mac-addresses',

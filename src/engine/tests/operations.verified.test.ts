@@ -183,7 +183,22 @@ describe('arithmetic and set operations compute the right numbers', () => {
   it('IPv6 addresses that end in an IPv4 address expand and compress', async () => {
     expect(await text('::ffff:192.168.1.1', 'expand-ipv6')).toBe('0000:0000:0000:0000:0000:ffff:c0a8:0101');
     expect(await text('64:ff9b:0:0:0:0:192.0.2.33', 'compress-ipv6')).toBe('64:ff9b::c000:221');
-    expect(await refusal('::ffff:192.168.1.256', 'expand-ipv6')).toMatch(/outside 0-255/);
+  });
+
+  it('IPv6 addresses with a malformed IPv4 tail are refused', async () => {
+    const malformed = [
+      '::ffff:192.168.1.256',
+      '::ffff:192.168.0001.1',
+      '::ffff:192.168.01.1',
+      '::ffff: 192.168.1.1',
+      '::ffff:1.2.3',
+      '::ffff:1.2.3.4.5',
+      '::ffff:1..2.3',
+    ];
+    for (const bad of malformed) {
+      expect(await refusal(bad, 'expand-ipv6')).toMatch(/is not an IPv4 address/);
+      expect(await refusal(bad, 'compress-ipv6')).toMatch(/is not an IPv4 address/);
+    }
   });
 });
 

@@ -48,9 +48,15 @@ function formatIPv4(value: number): string {
 
 // RFC 4291 2.2 lets the last 32 bits be written as an IPv4 address
 // (::ffff:192.0.2.1); turn that into the two hex groups it stands for.
+// Same rule as packets.ts: four 0-255 octets, no leading zeros or spaces.
+const EMBEDDED_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
 function embeddedIPv4ToHex(text: string): string {
   const mixed = /^(.*:)([^:]*\.[^:]*)$/.exec(text);
   if (!mixed) return text;
+  if (!EMBEDDED_IPV4.test(mixed[2]!)) {
+    throw new OperationError(`'${mixed[2]}' is not an IPv4 address.`);
+  }
   const value = parseIPv4(mixed[2]!);
   return `${mixed[1]}${(value >>> 16).toString(16)}:${(value & 0xffff).toString(16)}`;
 }
