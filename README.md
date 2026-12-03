@@ -31,9 +31,9 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 [DecodeBox Developer Portal](https://decodebox.owasp.org/docs) — integration guides, the generated
 SDK reference, and the full operation catalogue.
 
-Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled GraalJS.
-Add this snippet to an HTML page
-and open the console to see `Hello`. The hosted SDK runs in the browser without a local build.
+Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled
+GraalJS. Add this snippet to an HTML page and open the console to see `Hello`. The hosted SDK runs
+in the browser without a local build.
 
 ```html
 <meta charset="utf-8">
@@ -46,9 +46,7 @@ and open the console to see `Hello`. The hosted SDK runs in the browser without 
 </script>
 ```
 
-The [SDK guide](https://decodebox.owasp.org/docs/guide/) explains the distribution paths and
-versioning. For a versioned bundle or offline use, follow
-[Node.js integration](https://decodebox.owasp.org/docs/guide/node.html#versioned-files-and-checksums).
+The portal's integration guides explain the distribution paths, versioning, and offline setup.
 
 ## Development
 
