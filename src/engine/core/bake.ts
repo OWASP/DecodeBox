@@ -206,6 +206,8 @@ async function execute(
               results.push(await execute(body, branch, machine, offset + pc + 1));
             } catch (error) {
               if (error instanceof ReturnSignal || !forgiving) throw error;
+              machine.failedAt = null;
+              machine.failure = null;
               results.push(branch);
             }
             total += results[results.length - 1]!.length + (results.length > 1 ? joinWith.length : 0);

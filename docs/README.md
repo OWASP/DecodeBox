@@ -48,3 +48,10 @@ node docs/scripts/check-browser.mjs http://127.0.0.1:4173
 Pass the documentation dev server's URL and add `--local-dev` to test the
 locally built SDK. The check covers navigation, search, SDK execution, and
 clipboard actions.
+
+## Dependency audit
+
+CI audits this package independently. The three moderate advisories reported on
+install all trace to typedoc's `minimatch` dependency; typedoc applies it only to
+trusted repository paths while generating the reference, and no typedoc release
+avoids the advisory yet, so they are reported but do not block.

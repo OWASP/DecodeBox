@@ -1,4 +1,5 @@
 import { runtime } from '../runtime';
+import { checkSize } from '../runtime/limits';
 import { OperationError } from '../types';
 import { asBytes, bytesToLatin1 } from '../core/bytes';
 import { DELIMITER_OPTIONS, delimiterFor, splitOnAnyDelimiter } from '../core/delimiters';
@@ -64,6 +65,7 @@ function fromBase85(text: string, alphabet: string): Uint8Array {
     if (group.length === 5) {
       let value = 0;
       for (const digit of group) value = value * 85 + digit;
+      if (value > 0xffffffff) throw new OperationError('Base85 group is out of range.');
       out.push((value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff);
       group = [];
     }
@@ -74,6 +76,7 @@ function fromBase85(text: string, alphabet: string): Uint8Array {
     for (let i = 0; i < padding; i++) group.push(84);
     let value = 0;
     for (const digit of group) value = value * 85 + digit;
+    if (value > 0xffffffff) throw new OperationError('Base85 group is out of range.');
     const bytes = [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
     out.push(...bytes.slice(0, 4 - padding));
   }
@@ -120,7 +123,9 @@ function fromBase45(text: string): Uint8Array {
       if (value > 0xffff) throw new OperationError('Base45 group is out of range.');
       out.push(value >> 8, value & 0xff);
     } else if (i + 1 < digits.length) {
-      out.push(digits[i]! + digits[i + 1]! * 45);
+      const value = digits[i]! + digits[i + 1]! * 45;
+      if (value > 0xff) throw new OperationError('Base45 group is out of range.');
+      out.push(value);
     } else {
       throw new OperationError('Base45 input has a trailing incomplete group.');
     }
@@ -273,9 +278,12 @@ function fromUuencode(text: string): Uint8Array {
     if (line.length === 0 || /^(begin|end)\b/.test(line) || line === '`') continue;
     const length = (line.charCodeAt(0) - 32) & 0x3f;
     if (length === 0) continue;
+    checkSize(out.length + length);
 
     const decoded: number[] = [];
-    for (let i = 1; i + 3 < line.length + 1; i += 4) {
+    // Missing trailing characters read as zero: encoders that write a space for zero
+    // lose them whenever trailing whitespace is stripped.
+    for (let i = 1; decoded.length < length; i += 4) {
       const values = [0, 1, 2, 3].map((k) => ((line.charCodeAt(i + k) || 96) - 32) & 0x3f);
       const triple = (values[0]! << 18) | (values[1]! << 12) | (values[2]! << 6) | values[3]!;
       decoded.push((triple >> 16) & 0xff, (triple >> 8) & 0xff, triple & 0xff);
@@ -324,7 +332,13 @@ function decodePunycodeLabel(label: string): string {
       if (index >= encoded.length) throw new OperationError('Punycode input ends mid-sequence.');
       const char = encoded.charCodeAt(index++);
       const digit =
-        char - 48 < 10 ? char - 22 : char - 65 < 26 ? char - 65 : char - 97 < 26 ? char - 97 : PUNY_BASE;
+        char >= 48 && char <= 57
+          ? char - 22
+          : char >= 65 && char <= 90
+            ? char - 65
+            : char >= 97 && char <= 122
+              ? char - 97
+              : PUNY_BASE;
       if (digit >= PUNY_BASE) throw new OperationError('Punycode contains a non-basic digit.');
 
       i += digit * w;

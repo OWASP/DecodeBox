@@ -30,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -78,6 +78,7 @@ jobs:
           if [[ "${{ matrix.node-version }}" == "24" ]]; then
             node docs/scripts/check-browser.mjs http://127.0.0.1:8765
           fi
+          node --test .github/scripts/verify-sdk-browser.mjs
 
       - name: Exercise the Java runtime provider
         run: |
@@ -110,11 +111,26 @@ jobs:
 
       - name: Upload build output
         if: matrix.node-version == '24'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist
           retention-days: 7
+
+  windows-sdk-filesystem:
+    name: SDK filesystem integrity (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --run scripts/sdk-distribution.test.mjs -t "filesystem integrity"
 
   dependency-review:
     name: Dependency review
@@ -128,14 +144,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Blocks a pull request that introduces a known-vulnerable dependency or a
       # license incompatible with Apache-2.0 redistribution.
       - name: Review dependency changes
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
           deny-licenses: AGPL-3.0, GPL-2.0, GPL-3.0, LGPL-2.1, LGPL-3.0, SSPL-1.0
@@ -148,7 +164,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -165,3 +181,31 @@ jobs:
       # reported but do not block, to keep the signal actionable.
       - name: Audit
         run: npm audit --audit-level=high
+
+  docs-audit:
+    name: Docs dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use Node LTS
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: Install clean packages
+        run: npm clean-install --prefix docs
+
+      # The only open advisories are three moderate minimatch reports reached
+      # through typedoc. They run on trusted repository globs while generating
+      # the reference and typedoc has no release that avoids them yet, so they
+      # are reported but do not block.
+      - name: Audit
+        run: npm audit --prefix docs --audit-level=high

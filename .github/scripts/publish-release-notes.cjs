@@ -285,7 +285,7 @@ function githubApi(repository) {
   ], { shell: false, input: JSON.stringify(payload), encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }));
 }
 
-module.exports = { publishReleaseNotes, githubApi };
+module.exports = { publishReleaseNotes, githubApi, validateRelease, standaloneAsset, hashGitHubAsset };
 if (require.main === module) {
   const { RELEASE_TAG: tag, RELEASE_ID: id, RELEASE_VERSION: version, ORIGINAL_TITLE: title,
     ORIGINAL_NOTES: original, VERIFIED_DIGEST: digest, GITHUB_REPOSITORY: repository } = process.env;
