@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { aliases, archivePathFor, OBSOLETE_ARCHIVE_DIRS, stagingDir as defaultStage } from './sdk-paths.mjs';
+import { aliases, archivePathFor, stagingDir as defaultStage } from './sdk-paths.mjs';
 import { assertDirectoryPath, collectRegularFiles, verifySha256Manifest, writeVerifiedFiles } from './sdk-integrity.mjs';
 
 const pagesRef = 'refs/heads/gh-pages';
@@ -95,7 +95,7 @@ export async function publishToGhPages({
   domain = '', remote, repo, commitMessage = 'Deploy gh-pages', verifyDir,
   retryDelayMs = 2000, onBeforePush, log = console.log,
 }) {
-  if (!['latest', 'archive', 'retire-obsolete'].includes(mode)) throw new Error('Invalid publication mode: ' + mode);
+  if (!['latest', 'archive'].includes(mode)) throw new Error('Invalid publication mode: ' + mode);
   if (mode === 'archive') archivePathFor(release);
   const url = remote ?? ('https://x-access-token@github.com/' + repo + '.git');
   const scratch = await mkdtemp(join(tmpdir(), 'decodebox-pages-'));
@@ -135,13 +135,8 @@ export async function publishToGhPages({
           ...opts, input: [...entries.values()].join('\n') + '\n',
         }).trim();
         tree = await stageLatest({ git, cwd, distDir, stagingDir, domain, makeTree, checkStaticFiles });
-      } else if (mode === 'archive') {
-        tree = await stageArchive({ git, cwd, archiveRoot, release, checkStaticFiles });
       } else {
-        // The scratch index starts at the published tree. No caller-supplied paths.
-        git('read-tree', 'FETCH_HEAD');
-        git('rm', '-r', '-f', '--cached', '--ignore-unmatch', '--', ...OBSOLETE_ARCHIVE_DIRS);
-        tree = git('write-tree').trim();
+        tree = await stageArchive({ git, cwd, archiveRoot, release, checkStaticFiles });
       }
       const unchanged = tree === git('rev-parse', 'FETCH_HEAD^{tree}').trim();
       let sha = expectedOid;

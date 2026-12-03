@@ -120,7 +120,6 @@ async function createInitialBarePagesRepo(prepareSeed) {
   await writeFile(join(seed, 'CNAME'), 'decodebox.owasp.org\n');
   await writeFile(join(seed, '.nojekyll'), '');
 
-  // Pre-policy archives: keep 0.2.0 and 0.3.0; remove 0.3.1, 0.3.2, 0.3.3.
   const a020 = await writeArchiveTree(seed, 'sdk/v1/0.2.0', 'archive-0.2.0');
   const a030 = await writeArchiveTree(seed, 'sdk/v1/0.3.0', 'archive-0.3.0');
   await writeArchiveTree(seed, 'sdk/v1/0.3.1', 'obsolete-0.3.1');
@@ -166,7 +165,7 @@ describe('PATCH=0 milestone archive policy', () => {
   });
 });
 
-describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
+describe('two-channel SDK deployment and archive lifecycle', () => {
   it('requires the deployed entry and lazy chunks to match the local build even when the index matches', async () => {
     const dist = await makeTempDir('decodebox-pages-assets-');
     const entry = 'assets/index-abCD_12.js';
@@ -291,25 +290,6 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
         await new Promise(resolve => server.close(resolve));
       }
     });
-
-  it('retires exactly the three obsolete archives only on explicit request and is safe to repeat', async () => {
-    const { bare } = await createInitialBarePagesRepo(async seed => {
-      await writeArchiveTree(seed, 'sdk/v1/0.3.10', 'similar-name');
-    });
-    const entries = () => execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', 'refs/heads/gh-pages'], {
-      encoding: 'utf8',
-    }).trimEnd().split('\n');
-    const before = entries();
-    const expected = before.filter(line => !/\tsdk\/v1\/0\.3\.[123]\//.test(line));
-    const trees = archiveTrees(bare).split('\n').filter(line => !/\t0\.3\.[123]$/.test(line)).join('\n');
-    expect(before.length).toBeGreaterThan(expected.length);
-    const options = { mode: 'retire-obsolete', remote: bare };
-    const first = await publishToGhPages(options);
-    expect(first.status).toBe('published');
-    expect(entries()).toEqual(expected);
-    expect(archiveTrees(bare)).toBe(trees);
-    expect(await publishToGhPages(options)).toEqual({ status: 'unchanged', sha: first.sha });
-  });
 
   it('Scenarios C, D, E & G: blocks patch archive publication, publishes v0.4.0 archive without touching latest aliases, preserves immutability', async () => {
     const { bare, a020, a030 } = await createInitialBarePagesRepo();
