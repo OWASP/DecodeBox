@@ -534,10 +534,6 @@ test('Pages and milestone publication both require successful push CI and CodeQL
   const deploy = pages.jobs.deploy;
   assert.deepEqual(Object.keys(pages.on).sort(), ['workflow_dispatch', 'workflow_run']);
   assert.equal(deploy.needs, undefined);
-  const retirement = YAML.parse(fs.readFileSync('.github/workflows/retire-obsolete-sdk.yml', 'utf8'));
-  assert.equal(retirement.on, 'workflow_dispatch');
-  assert.equal(retirement.jobs.retire.if, "github.ref == 'refs/heads/main'");
-  assert.match(retirement.jobs.retire.steps.at(-1).run, /--mode retire-obsolete\b/);
   assert.deepEqual(pages.on.workflow_run, { workflows: ['CI'], types: ['completed'], branches: ['main'] });
   for (const predicate of ["github.event.workflow_run.event == 'push'", "github.event.workflow_run.conclusion == 'success'",
     'github.event.workflow_run.head_repository.full_name == github.repository', 'github.event.workflow_run.head_sha == github.sha']) {

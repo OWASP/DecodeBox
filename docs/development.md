@@ -55,6 +55,3 @@ To recover an archive after an interrupted release, run **Release Please** from 
 only `archive_tag` set (for example, `v0.4.0`). Recovery requires a published Release Please
 milestone whose tag contains an SDK build, a verified standalone asset, and successful push CI
 and CodeQL for the tagged commit. It uses the same immutable publisher as automatic releases.
-
-To retire the three legacy patch archives, manually run **Retire obsolete SDK archives** from
-`main`. Its fixed scope is `0.3.1`, `0.3.2`, and `0.3.3`. Repeating it preserves the same tree.
