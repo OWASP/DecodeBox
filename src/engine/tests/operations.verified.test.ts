@@ -220,6 +220,15 @@ describe('arithmetic and set operations compute the right numbers', () => {
       expect(await refusal(bad, 'compress-ipv6')).toMatch(/at least one group/);
     }
   });
+
+  it('IPv6 addresses with a stray single colon or ":::" are refused', async () => {
+    for (const bad of [':1:2:3:4:5:6:192.0.2.1', '1:::2:3:4:5:192.0.2.1', ':::ffff:192.168.1.1']) {
+      expect(await refusal(bad, 'expand-ipv6')).not.toBe('');
+      expect(await refusal(bad, 'compress-ipv6')).not.toBe('');
+    }
+    expect(await text('1::', 'expand-ipv6')).toBe('0001:0000:0000:0000:0000:0000:0000:0000');
+    expect(await text('::', 'compress-ipv6')).toBe('::');
+  });
 });
 
 describe('bitwise operations change exactly the bits they should', () => {

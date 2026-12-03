@@ -66,8 +66,10 @@ function expandIPv6(text: string): string {
   const halves = trimmed.split('::');
   if (halves.length > 2) throw new OperationError('An IPv6 address may contain only one "::".');
 
-  const head = halves[0] ? halves[0].split(':').filter(Boolean) : [];
-  const tail = halves[1] !== undefined ? (halves[1] ? halves[1].split(':').filter(Boolean) : []) : [];
+  // Keep empty groups so a stray ':' (leading, trailing or ':::') fails the group check below.
+  const readGroups = (part: string): string[] => (part === '' ? [] : part.split(':'));
+  const head = readGroups(halves[0] as string);
+  const tail = halves.length === 2 ? readGroups(halves[1] as string) : [];
   const missing = 8 - head.length - tail.length;
 
   if (halves.length === 1 && head.length !== 8) {

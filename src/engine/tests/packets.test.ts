@@ -210,6 +210,15 @@ describe('addresses', () => {
     }
   });
 
+  it('refuses IPv6 addresses with a stray single colon or ":::"', async () => {
+    for (const bad of [':1:2:3:4:5:6:192.0.2.1', '1:::2:3:4:5:192.0.2.1', ':::ffff:192.168.1.1']) {
+      await expect(run(bad, 'parse-ipv6-address')).rejects.toThrow();
+      await expect(
+        run(bad, ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+      ).rejects.toThrow();
+    }
+  });
+
   it('rewrites MAC addresses in every notation asked for', async () => {
     const forms = await run('00:11:22:33:44:55', [
       'format-mac-addresses',
