@@ -21,12 +21,12 @@ function sameFile(a, b) {
 }
 
 async function readChild(path) {
-  const expected = await lstat(path, bigint);
-  if (!expected.isFile()) throw new Error('Expected regular file, refusing symbolic link or directory: ' + path);
   const handle = await open(path, READ_FLAGS);
   try {
     const before = await handle.stat(bigint);
-    if (!before.isFile() || !sameFile(expected, before)) throw new Error('Replaced file: ' + path);
+    const entry = await lstat(path, bigint);
+    if (!before.isFile() || !entry.isFile()) throw new Error('Expected regular file, refusing symbolic link or directory: ' + path);
+    if (!sameFile(entry, before)) throw new Error('Replaced file: ' + path);
     const bytes = await handle.readFile();
     if (!sameFile(before, await handle.stat(bigint)) || BigInt(bytes.length) !== before.size ||
         !sameFile(before, await lstat(path, bigint))) throw new Error('Replaced file during read: ' + path);
