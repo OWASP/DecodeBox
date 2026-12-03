@@ -126,8 +126,12 @@ function options<T>(value: T | undefined, bounds: Record<string, number | string
 }
 const decodeBounds = { maxDepth: 64, budgetMs: 60000, threshold: 1 };
 const analysisBounds = { ...decodeBounds, maxNodes: 1024 };
+declare const __SDK_BUILD_ID__: string | undefined;
+
 export const apiVersion = '1.0.0';
 export const engineVersion = version;
+export const buildId: string =
+  typeof __SDK_BUILD_ID__ === 'string' ? __SDK_BUILD_ID__ : 'source';
 export const ready: Promise<void> = Promise.resolve();
 export function capabilities() {
   return {
@@ -204,6 +208,7 @@ export const DecodeBox = Object.freeze({
   ready,
   apiVersion,
   engineVersion,
+  buildId,
   capabilities,
   listOperations,
   getOperation,

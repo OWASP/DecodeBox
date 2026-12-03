@@ -35,3 +35,10 @@ preview the complete artifact with the SDK served from the same origin.
 
 Edit the authored pages in `content/`. The build recreates the reference pages
 and navigation, so changes to those belong in the SDK or generator.
+
+## Dependency audit
+
+CI audits this package independently. The three moderate advisories reported on
+install all trace to typedoc's `minimatch` dependency; typedoc applies it only to
+trusted repository paths while generating the reference, and no typedoc release
+avoids the advisory yet, so they are reported but do not block.

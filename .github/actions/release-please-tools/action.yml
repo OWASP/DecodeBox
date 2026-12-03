@@ -11,7 +11,7 @@ runs:
         pin=$(sed -nE 's|^[[:space:]]*uses: googleapis/release-please-action@([a-f0-9]{40})([[:space:]].*)?$|\1|p' .github/workflows/release-please.yml)
         [[ "$pin" =~ ^[a-f0-9]{40}$ ]]
         echo "pin=$pin" >> "$GITHUB_OUTPUT"
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: googleapis/release-please-action
         ref: ${{ steps.action.outputs.pin }}

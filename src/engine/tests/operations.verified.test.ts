@@ -3,6 +3,7 @@ import { bake, encodeInput, renderText } from '../index';
 import { getOperation, TEXT_OPERATION_IDS } from '../operations';
 import { rewrap } from '../core/rewrap';
 import { tryDecodeUtf8 } from '../core/bytes';
+import { MAX_OUTPUT } from '../runtime/limits';
 import type { Recipe, RecipeStep } from '../types';
 
 type Value = string | number | boolean;
@@ -72,6 +73,18 @@ describe('text and encoding operations give the published answers', () => {
     const encoded = await text('Cat', 'to-uuencode');
     expect(encoded).toContain('#0V%T');
     expect(await roundTrip('Cat and dog, 123!', 'to-uuencode', 'from-uuencode')).toBe('Cat and dog, 123!');
+  });
+
+  it('UUdecode keeps the last bytes of a line whose trailing spaces were stripped', async () => {
+    expect(await text('begin 644 f\n%2&5L;&\\ \n`\nend', 'from-uuencode')).toBe('Hello');
+    expect(await text('begin 644 f\n%2&5L;&\\\n`\nend', 'from-uuencode')).toBe('Hello');
+    expect(toHex(await bytesOut('begin 644 f\n#0P\n`\nend', 'from-uuencode'))).toBe('430000');
+  });
+
+  it('UUdecode stops at the output limit instead of filling memory', () => {
+    const lines = Math.floor(MAX_OUTPUT / 63) + 1;
+    const input = 'begin 644 f\n' + '_\n'.repeat(lines) + '`\nend';
+    expect(() => getOperation('from-uuencode')!.run(input, [])).toThrow(/processing limit/);
   });
 
   it('Charcode turns characters into numbers and back', async () => {
@@ -494,6 +507,27 @@ describe('edge cases the property tests turned up', () => {
     expect(await bytesOut(fromHex('1401'), 'to-base45')).toBe(' N2');
     expect(toHex(await bytesOut(' N2', 'from-base45'))).toBe('1401');
     expect(await text('BB8\n', 'from-base45')).toBe('AB');
+  });
+
+  it('Base45 refuses a two-digit group above one byte instead of wrapping it', async () => {
+    expect(toHex(await bytesOut('U5', 'from-base45'))).toBe('ff');
+    expect(await refusal('ZZ', 'from-base45')).toMatch(/out of range/);
+    expect(await refusal('BB8::', 'from-base45')).toMatch(/out of range/);
+  });
+
+  it('Base85 refuses a group above 32 bits instead of wrapping it', async () => {
+    expect(toHex(await bytesOut('s8W-!', 'from-base85'))).toBe('ffffffff');
+    expect(await refusal('s8W-"', 'from-base85')).toMatch(/out of range/);
+    expect(await refusal('uuuuu', 'from-base85')).toMatch(/out of range/);
+    expect(await refusal('uuu', 'from-base85')).toMatch(/out of range/);
+    expect(await refusal('%%%%%', ['from-base85', { Alphabet: 'Z85' }])).toMatch(/out of range/);
+  });
+
+  it('Punycode refuses punctuation where a digit should be', async () => {
+    expect(await text('xn--mnchen-3YA', 'from-punycode')).toBe('münchen');
+    expect(await refusal('xn--mnchen-3y!', 'from-punycode')).toMatch(/non-basic digit/);
+    expect(await refusal('xn--a:b', 'from-punycode')).toMatch(/non-basic digit/);
+    expect(await refusal('xn--[]', 'from-punycode')).toMatch(/non-basic digit/);
   });
 
   it('Base58 turns each leading 1 into one zero byte, and nothing into nothing', async () => {

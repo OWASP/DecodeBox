@@ -28,7 +28,27 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 
 ## Documentation
 
-[DecodeBox Developer Portal](https://decodebox.owasp.org/docs)
+[DecodeBox Developer Portal](https://decodebox.owasp.org/docs) — integration guides, the generated
+SDK reference, and the full operation catalogue.
+
+Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled GraalJS.
+Add this snippet to an HTML page
+and open the console to see `Hello`. The hosted SDK runs in the browser without a local build.
+
+```html
+<meta charset="utf-8">
+<script src="https://decodebox.owasp.org/api.js"></script>
+<script>
+  DecodeBox.ready.then(async () => {
+    const result = await DecodeBox.executeOperation("from-base64", "SGVsbG8=");
+    console.log(result); // Hello
+  });
+</script>
+```
+
+The [SDK guide](https://decodebox.owasp.org/docs/guide/) explains the distribution paths and
+versioning. For a versioned bundle or offline use, follow
+[Node.js integration](https://decodebox.owasp.org/docs/guide/node.html#versioned-files-and-checksums).
 
 ## Development
 

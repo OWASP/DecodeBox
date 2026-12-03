@@ -15,8 +15,9 @@ Run the example with `node example.mjs`.
 
 ## Versioned files and checksums
 
-Choose a project release and substitute its version for `X.Y.Z` in the following URLs. The `v1`
-segment is the SDK API major.
+Official milestone archives are published from exact Git tags for stable releases whose `PATCH`
+component is zero, such as `0.3.0` or `0.4.0`. Choose one and substitute its version for `X.Y.Z`
+in the following URLs. The `v1` segment is the SDK API major.
 
 | File | Path on `decodebox.owasp.org` |
 | --- | --- |
@@ -29,8 +30,9 @@ Save the three SDK files and the manifest from the same version in one directory
 with `sha256sum -c SHA256SUMS`. Compare the digest against a trusted pin when your integration
 requires independent verification.
 
-To build the files locally, run the following commands from the DecodeBox repository root. The build
-writes the SDK under `dist/sdk/` and the classic browser alias to `dist/api.js`.
+To build the files locally, check out a release tag and run the following commands from the
+DecodeBox repository root. The build writes the SDK aliases under `dist/sdk/`, the classic browser
+alias to `dist/api.js`, and the staging manifest to `build/sdk/`.
 
 ```sh
 npm ci

@@ -5,6 +5,36 @@ All notable changes to OWASP DecodeBox are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.4](https://github.com/OWASP/DecodeBox/compare/v0.3.3...v0.3.4) (2026-12-03)
+
+### Fixed
+
+- **encodings:** decode uuencode lines whose trailing spaces were stripped ([`1c961e8`](https://github.com/OWASP/DecodeBox/commit/1c961e87f032bc4d6d2e4b52e4b8a3e4d89f46d3), [#60](https://github.com/OWASP/DecodeBox/pull/60))
+- **encodings:** enforce the output limit while uudecoding ([`efb10fb`](https://github.com/OWASP/DecodeBox/commit/efb10fb51a17dd7efb1ca0c75910d7c08e212e5c))
+- **engine:** report the correct step after Fork ignores an error ([`86428bc`](https://github.com/OWASP/DecodeBox/commit/86428bce9022a3bd94cb9a309a15cfc67ff50f90), [#67](https://github.com/OWASP/DecodeBox/pull/67))
+- **pages:** decouple latest publication from SDK archives ([`69998b4`](https://github.com/OWASP/DecodeBox/commit/69998b4c2b5184bb0e2d96ac7b830921b089940d), [#66](https://github.com/OWASP/DecodeBox/pull/66))
+- **release:** fail closed on missing publication metadata ([`5262859`](https://github.com/OWASP/DecodeBox/commit/5262859f8ad77ade40a7b55ba8eae0a4992c4a3f))
+- **release:** isolate archive publication and verify served application bytes ([`bdf6051`](https://github.com/OWASP/DecodeBox/commit/bdf6051b2931124d23afa57a50619dc047e99ad4))
+- **release:** secure SDK filesystem access and archive recovery ([`2739010`](https://github.com/OWASP/DecodeBox/commit/2739010fd8d4f750a6d6afaba52a1f0a57901a6d))
+- **sdk:** eliminate filesystem TOCTOU race in integrity checks ([`bbf3def`](https://github.com/OWASP/DecodeBox/commit/bbf3def80309df554f2240879b52e106c95ecc18))
+- **sdk:** gate Pages publication on verified source and CI ([`19317ab`](https://github.com/OWASP/DecodeBox/commit/19317ab508fc02629f0908ef3bf695a5dd99e719))
+- **sdk:** separate latest deployment from official archives ([`3e412d6`](https://github.com/OWASP/DecodeBox/commit/3e412d6031084bae406c303adda650d8b9a853dd))
+- **sdk:** validate opened files before reading on both platforms ([`66546de`](https://github.com/OWASP/DecodeBox/commit/66546defdfddd98d39bce5db41a4f0612b87ddb1))
+
+## [0.3.3](https://github.com/OWASP/DecodeBox/compare/v0.3.2...v0.3.3) (2026-12-01)
+
+### Fixed
+
+- **encodings:** refuse punctuation in Punycode digits ([`6da262b`](https://github.com/OWASP/DecodeBox/commit/6da262b77f8c81a105559eab3e811164b753fd65), [#51](https://github.com/OWASP/DecodeBox/pull/51))
+
+## [0.3.2](https://github.com/OWASP/DecodeBox/compare/v0.3.1...v0.3.2) (2026-12-01)
+
+### Fixed
+
+- **encodings:** refuse Base45 and Base85 groups that overflow ([`8942e27`](https://github.com/OWASP/DecodeBox/commit/8942e27f14ef576d348c1c8f1be282226ca1b090), [#50](https://github.com/OWASP/DecodeBox/pull/50))
+- **security:** update vulnerable development dependencies ([`890ce64`](https://github.com/OWASP/DecodeBox/commit/890ce64f6ff63ac975eeb5d04aa618e9eb71850f), [#52](https://github.com/OWASP/DecodeBox/pull/52))
+- **security:** Update vulnerable development dependencies ([`c3aa5cb`](https://github.com/OWASP/DecodeBox/commit/c3aa5cb8f62977c08fbfdb460a01879c7d07cbfe))
+
 ## [0.3.1](https://github.com/OWASP/DecodeBox/compare/v0.3.0...v0.3.1) (2026-11-29)
 
 ### Fixed

@@ -11,6 +11,11 @@ on:
         required: false
         type: string
 
+      archive_tag:
+        description: 'From main, recover the SDK archive of an existing published milestone (vX.Y.0).'
+        required: false
+        type: string
+
       repair_release_notes_tag:
         description: 'From main, repair the notes of an existing release with a verified standalone asset.'
         required: false
@@ -25,8 +30,11 @@ concurrency:
 
 jobs:
   release-please:
+    outputs:
+      milestone: ${{ steps.milestone.outputs.tag }}
+      release_sha: ${{ steps.release.outputs.sha }}
     name: Manage release and standalone HTML
-    if: github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''
+    if: github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == '' && inputs.archive_tag == ''
     runs-on: ubuntu-24.04
     env:
       GH_REPO: ${{ github.repository }}
@@ -40,12 +48,9 @@ jobs:
 
     steps:
       - name: Check out release tooling
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Prepare the pinned Release Please library
-        uses: ./.github/actions/release-please-tools
 
       # The pinned action skips labeling new PRs, but requires its pending label
       # to update an open PR or publish a merged one. Reconcile its own root PR.
@@ -67,7 +72,7 @@ jobs:
 
       - name: Run Release Please
         id: release
-        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -104,11 +109,67 @@ jobs:
           VERIFIED_DIGEST: ${{ steps.standalone.outputs.digest }}
         run: node .github/scripts/publish-release-notes.cjs format
 
+      - name: Select a stable SDK milestone
+        id: milestone
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          node --input-type=module - "$RELEASE_TAG" >> "$GITHUB_OUTPUT" <<'JS'
+          import { isArchiveReleaseVersion } from './scripts/sdk-paths.mjs';
+          const tag = process.argv[2];
+          if (isArchiveReleaseVersion(tag)) console.log('tag=' + tag);
+          JS
+
+  # Both consumers wait for release verification. A PR update can fail independently.
+  release-pr:
+    name: Maintain the Release Please PR
+    needs: release-please
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the pinned Release Please library
+        uses: ./.github/actions/release-please-tools
+
       - name: Create or update the Release Please PR
         env:
           GH_TOKEN: ${{ github.token }}
           NODE_PATH: ${{ runner.temp }}/release-please/node_modules
         run: node .github/scripts/release-notes.cjs
+
+  sdk-archive:
+    name: Publish milestone SDK archive
+    needs: release-please
+    if: needs.release-please.outputs.milestone != ''
+    uses: ./.github/workflows/sdk-archive.yml
+    permissions:
+      contents: write
+      pages: write
+      actions: read
+    with:
+      tag: ${{ needs.release-please.outputs.milestone }}
+      release_sha: ${{ needs.release-please.outputs.release_sha }}
+
+  recover-archive:
+    name: Recover an existing milestone SDK archive
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.archive_tag != '' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''
+    uses: ./.github/workflows/sdk-archive.yml
+    permissions:
+      contents: write
+      pages: write
+      actions: read
+    with:
+      tag: ${{ inputs.archive_tag }}
+      recovery: true
 
   maintenance:
     name: Repair a published release
@@ -120,13 +181,13 @@ jobs:
       pull-requests: read
     steps:
       - name: Reject conflicting repair requests
-        if: inputs.release_tag != '' && inputs.repair_release_notes_tag != ''
+        if: inputs.archive_tag != '' || (inputs.release_tag != '' && inputs.repair_release_notes_tag != '')
         run: |
-          echo "::error::Choose either release_tag or repair_release_notes_tag, never both."
+          echo "::error::Choose exactly one release maintenance input."
           exit 1
 
       - name: Check out release tooling
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
