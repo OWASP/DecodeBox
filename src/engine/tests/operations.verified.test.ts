@@ -3,6 +3,7 @@ import { bake, encodeInput, renderText } from '../index';
 import { getOperation, TEXT_OPERATION_IDS } from '../operations';
 import { rewrap } from '../core/rewrap';
 import { tryDecodeUtf8 } from '../core/bytes';
+import { MAX_OUTPUT } from '../runtime/limits';
 import type { Recipe, RecipeStep } from '../types';
 
 type Value = string | number | boolean;
@@ -72,6 +73,18 @@ describe('text and encoding operations give the published answers', () => {
     const encoded = await text('Cat', 'to-uuencode');
     expect(encoded).toContain('#0V%T');
     expect(await roundTrip('Cat and dog, 123!', 'to-uuencode', 'from-uuencode')).toBe('Cat and dog, 123!');
+  });
+
+  it('UUdecode keeps the last bytes of a line whose trailing spaces were stripped', async () => {
+    expect(await text('begin 644 f\n%2&5L;&\\ \n`\nend', 'from-uuencode')).toBe('Hello');
+    expect(await text('begin 644 f\n%2&5L;&\\\n`\nend', 'from-uuencode')).toBe('Hello');
+    expect(toHex(await bytesOut('begin 644 f\n#0P\n`\nend', 'from-uuencode'))).toBe('430000');
+  });
+
+  it('UUdecode stops at the output limit instead of filling memory', () => {
+    const lines = Math.floor(MAX_OUTPUT / 63) + 1;
+    const input = 'begin 644 f\n' + '_\n'.repeat(lines) + '`\nend';
+    expect(() => getOperation('from-uuencode')!.run(input, [])).toThrow(/processing limit/);
   });
 
   it('Charcode turns characters into numbers and back', async () => {

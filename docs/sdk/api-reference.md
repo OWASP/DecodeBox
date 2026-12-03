@@ -6,7 +6,7 @@ the classic namespace synchronously. Await `ready` before beginning work.
 
 | Member | Result |
 | --- | --- |
-| `apiVersion`, `engineVersion` | Public contract and engine release version strings. |
+| `apiVersion`, `engineVersion`, `buildId` | Public contract version, engine release version, and build commit identifier strings. |
 | `capabilities()` | Active runtime, available crypto, randomness, compression formats, charsets and size limits. |
 | `listOperations()` | Detached operation definitions with stable IDs, aliases and argument metadata. |
 | `getOperation(id)` | One definition, or `null` for an unknown ID. |

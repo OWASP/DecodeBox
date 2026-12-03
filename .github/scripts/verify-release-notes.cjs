@@ -1,5 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { Manifest, registerChangelogNotes } = require('release-please');
+const { buildStrategy } = require('release-please/build/src/factory');
+const { TagName } = require('release-please/build/src/util/tag-name');
 const { parseConventionalCommits } = require('release-please/build/src/commit');
 const { Changelog } = require('release-please/build/src/updaters/changelog');
 const { PullRequestBody } = require('release-please/build/src/util/pull-request-body');
@@ -130,7 +133,54 @@ async function testPublication(options) {
   return full.body;
 }
 
+// Use the pinned node strategy and its actual package and changelog updaters.
+async function testSdkReleaseLifecycle() {
+  const { aliases } = await import('../../scripts/sdk-paths.mjs');
+  const github = {
+    repository: { owner: 'OWASP', repo: 'DecodeBox', defaultBranch: 'main' },
+    getFileJson: async file => JSON.parse(fs.readFileSync(file, 'utf8')),
+    getFileContentsOnBranch: async file => ({ parsedContent: fs.readFileSync(file, 'utf8') }),
+  };
+  const manifest = await Manifest.fromManifest(github, 'main');
+  registerChangelogNotes('default', () => ({ buildNotes }));
+  const strategy = await buildStrategy({ ...manifest.repositoryConfig['.'], github, path: '.', targetBranch: 'main' });
+  const propose = (prior, message) => strategy.buildReleasePullRequest(
+    parseConventionalCommits([{ sha: 'b'.repeat(40), message }]),
+    { tag: TagName.parse('v' + prior), sha: 'a'.repeat(40) });
+  const base = '# Changelog\n\n## Previous release\n\n- Existing history.\n';
+  for (const [prior, message, version, section, milestone] of [
+    ['0.3.3', 'fix: restore an operation', '0.3.4', 'Fixed', false],
+    ['0.3.3', 'feat: add an operation', '0.4.0', 'Added', true],
+    ['0.4.0', 'fix: restore an operation', '0.4.1', 'Fixed', false],
+    ['0.4.1', 'feat: add an operation', '0.5.0', 'Added', true],
+  ]) {
+    const render = async () => {
+      const pr = await propose(prior, message);
+      assert.equal(pr.version.toString(), version);
+      assert.equal(pr.title.toString(), 'chore(release): OWASP DecodeBox v' + version);
+      const update = file => pr.updates.find(item => item.path === file).updater;
+      assert.equal(JSON.parse(update('package.json').updateContent(JSON.stringify({ version: prior }))).version, version);
+      return update('CHANGELOG.md').updateContent(base);
+    };
+    const changelog = await render();
+    assert.equal(await render(), changelog, 'regenerating a pending PR must produce identical notes');
+    assert(changelog.includes('[' + version + ']') && changelog.includes('### ' + section));
+    assert(changelog.includes(message.split(': ')[1]) && changelog.endsWith(base.slice(base.indexOf('##'))));
+    assert.equal(changelog.split('### SDK Distribution').length - 1, Number(milestone));
+    assert.equal(changelog.includes('/sdk/v1/'), milestone);
+    if (milestone) {
+      const path = '/sdk/v1/' + version + '/';
+      assert(changelog.includes('`' + path + '`'));
+      for (const file of [...Object.keys(aliases), 'SHA256SUMS']) {
+        assert.equal(changelog.split('(https://decodebox.owasp.org' + path + file + ')').length, 2);
+      }
+    }
+  }
+  assert.equal(await propose('0.3.3', 'chore(release): OWASP DecodeBox v0.4.0'), undefined);
+}
+
 async function test() {
+  await testSdkReleaseLifecycle();
   // Both messages are from PR #25. The abbreviated source SHA also reproduces the Aspell error.
   const source = '25e50aee69509511979e2c53b622a6bb89bd0d29';
   const merge = 'f86d350b9a56f8e982140c2fc1a51eb606e34b39';

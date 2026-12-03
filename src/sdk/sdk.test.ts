@@ -4,6 +4,12 @@ import { browserProvider } from '../engine/runtime/browser';
 import { argon2 } from '../engine/operations/argon2';
 
 describe('public SDK v1', () => {
+  it('exposes apiVersion, engineVersion, and buildId metadata', () => {
+    expect(sdk.apiVersion).toBe('1.0.0');
+    expect(sdk.engineVersion).toMatch(/^\d+\.\d+\.\d+/);
+    expect(typeof sdk.buildId).toBe('string');
+    expect(sdk.buildId.length).toBeGreaterThan(0);
+  });
   it('returns detached definitions and accepts engine recipes returned by detection', async () => {
     const op = sdk.getOperation('to-base64')!;
     op.aliases.length = 0;
