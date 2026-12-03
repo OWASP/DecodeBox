@@ -1,78 +1,201 @@
-import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { appendFile, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { generateDtsBundle } from 'dts-bundle-generator';
 import { build } from 'vite';
-import { readFile, copyFile, mkdir, writeFile, appendFile, unlink } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { aliases, releasePath } from './sdk-paths.mjs';
+import {
+  aliases,
+  archivePathFor,
+  projectVersion,
+  stagingDir as defaultStagingDir,
+} from './sdk-paths.mjs';
+import {
+  assertDirectoryPath,
+  installArchive,
+  readRegularFile,
+  sha256File,
+  verifySha256Manifest,
+  writeVerifiedFiles,
+} from './sdk-integrity.mjs';
 
-const dir = 'dist' + releasePath;
-const projectNotice = (await Promise.all(
-  ['NOTICE', 'LICENSE'].map((file) => readFile(file, 'utf8')),
-)).join('\n').replaceAll('\r\n', '\n');
-await mkdir(dir, { recursive: true });
-for (const [entry, format, name] of [
-  ['classic', 'iife', 'decodebox.js'],
-  ['index', 'es', 'decodebox.mjs'],
-]) {
-  await build({
-    configFile: false,
-    publicDir: false,
-    resolve: {
-      // Keep dependency paths in ESM region comments relative to this distribution's project.
-      preserveSymlinks: true,
-      conditions: ['module', 'production'],
-      mainFields: ['module', 'main'],
-    },
-    plugins: [
-      {
-        name: 'whatwg-url-encoding',
-        enforce: 'pre',
-        // The parser constructs these encoders at import time. Scope the standard
-        // implementations to that module so an embedding application's globals stay intact.
-        transform(code, id) {
-          if (id.replaceAll('\\', '/').endsWith('/whatwg-url/lib/encoding.js')) {
-            return (
-              "const { TextEncoder, TextDecoder } = require('@exodus/bytes/encoding.js');\n" + code
-            );
-          }
-        },
-      },
-    ],
-    build: {
-      target: 'es2022',
-      emptyOutDir: false,
-      outDir: dir,
-      minify: 'oxc',
-      license: { fileName: 'bundled-licenses.txt' },
-      lib: {
-        entry: resolve('src/sdk/' + entry + '.ts'),
-        name: 'DecodeBoxSDK',
-        formats: [format],
-        fileName: () => name,
-      },
-      rolldownOptions: { platform: 'neutral', output: { codeSplitting: false } },
-    },
-  });
-  const licensePath = dir + '/bundled-licenses.txt';
-  const notices = projectNotice + '\n' + await readFile(licensePath, 'utf8');
-  // Classic scripts can inherit a legacy document encoding when the host omits a charset.
-  // A UTF-8 signature preserves Unicode literals on extensionless static hosts.
-  if (format === 'iife') {
-    const code = await readFile(dir + '/' + name);
-    await writeFile(dir + '/' + name, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), code]));
+function resolveBuildId() {
+  try {
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (/^[0-9a-f]{7,40}$/i.test(sha)) return sha.slice(0, 12).toLowerCase();
+  } catch {
+    // Fall back to CI metadata when .git is absent.
   }
-  await appendFile(dir + '/' + name, '\n/*!\n' + notices.replaceAll('*/', '* /') + '\n*/\n');
-  await unlink(licensePath);
+  const envSha = process.env.GITHUB_SHA?.trim();
+  if (envSha && /^[0-9a-f]{7,40}$/i.test(envSha)) {
+    return envSha.slice(0, 12).toLowerCase();
+  }
+  return 'unknown';
 }
 
-const [types] = generateDtsBundle([{ filePath: 'src/sdk/index.ts', output: { noBanner: true, exportReferencedTypes: false } }], {
-  preferredConfigPath: 'tsconfig.json',
-});
-await writeFile(dir + '/decodebox.d.mts', types);
-const checksums = [];
-for (const [file, paths] of Object.entries(aliases)) {
-  const digest = createHash('sha256').update(await readFile(dir + '/' + file)).digest('hex');
-  checksums.push(digest + '  ' + file);
-  for (const path of paths) await copyFile(dir + '/' + file, 'dist' + path);
+async function bundleSdkInto(targetDir, buildId) {
+  const projectNotice = (
+    await Promise.all(['NOTICE', 'LICENSE'].map((file) => readFile(file, 'utf8')))
+  )
+    .join('\n')
+    .replaceAll('\r\n', '\n');
+
+  await mkdir(targetDir, { recursive: true });
+  for (const [entry, format, name] of [
+    ['classic', 'iife', 'decodebox.js'],
+    ['index', 'es', 'decodebox.mjs'],
+  ]) {
+    await build({
+      configFile: false,
+      publicDir: false,
+      define: {
+        __SDK_BUILD_ID__: JSON.stringify(buildId),
+      },
+      resolve: {
+        // Keep dependency paths in ESM region comments relative to this distribution's project.
+        preserveSymlinks: true,
+        conditions: ['module', 'production'],
+        mainFields: ['module', 'main'],
+      },
+      plugins: [
+        {
+          name: 'whatwg-url-encoding',
+          enforce: 'pre',
+          // The parser constructs these encoders at import time. Scope the standard
+          // implementations to that module so an embedding application's globals stay intact.
+          transform(code, id) {
+            if (id.replaceAll('\\', '/').endsWith('/whatwg-url/lib/encoding.js')) {
+              return (
+                "const { TextEncoder, TextDecoder } = require('@exodus/bytes/encoding.js');\n" +
+                code
+              );
+            }
+          },
+        },
+      ],
+      build: {
+        target: 'es2022',
+        emptyOutDir: false,
+        outDir: targetDir,
+        minify: 'oxc',
+        license: { fileName: 'bundled-licenses.txt' },
+        lib: {
+          entry: resolve('src/sdk/' + entry + '.ts'),
+          name: 'DecodeBoxSDK',
+          formats: [format],
+          fileName: () => name,
+        },
+        rolldownOptions: { platform: 'neutral', output: { codeSplitting: false } },
+      },
+    });
+    const licensePath = join(targetDir, 'bundled-licenses.txt');
+    const notices = projectNotice + '\n' + (await readRegularFile(licensePath)).toString('utf8');
+    // Classic scripts can inherit a legacy document encoding when the host omits a charset.
+    // A UTF-8 signature preserves Unicode literals on extensionless static hosts.
+    if (format === 'iife') {
+      const code = await readRegularFile(join(targetDir, name));
+      await writeFile(join(targetDir, name), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), code]));
+    }
+    await appendFile(
+      join(targetDir, name),
+      '\n/*!\n' + notices.replaceAll('*/', '* /') + '\n*/\n',
+    );
+    await unlink(licensePath);
+  }
+
+  const [types] = generateDtsBundle(
+    [{ filePath: 'src/sdk/index.ts', output: { noBanner: true, exportReferencedTypes: false } }],
+    { preferredConfigPath: 'tsconfig.json' },
+  );
+  await writeFile(join(targetDir, 'decodebox.d.mts'), types);
+
+  const checksums = [];
+  for (const file of Object.keys(aliases)) {
+    const digest = await sha256File(join(targetDir, file));
+    checksums.push(`${digest}  ${file}`);
+  }
+  await writeFile(join(targetDir, 'SHA256SUMS'), checksums.join('\n') + '\n');
+  const { files } = await verifySha256Manifest(targetDir);
+  return files;
 }
-await writeFile(dir + '/SHA256SUMS', checksums.join('\n') + '\n');
+
+// Bundler plugins write by pathname. Give them a private workspace, then publish
+// only the verified buffers into caller-supplied output directories.
+async function bundleSdk(buildId) {
+  const temp = await mkdtemp(join(tmpdir(), 'decodebox-sdk-build-'));
+  try { return await bundleSdkInto(temp, buildId); }
+  finally { await rm(temp, { recursive: true, force: true }); }
+}
+
+/**
+ * Builds the SDK in either `latest` mode (writes to stagingDir and updates dist aliases only)
+ * or `release` mode (writes immutable milestone archive under `outDir/sdk/v1/<version>` only).
+ */
+export async function buildSdk({
+  mode = 'latest',
+  release,
+  stagingDir = defaultStagingDir,
+  distDir = 'dist',
+  outDir = 'dist',
+} = {}) {
+  const buildId = resolveBuildId();
+
+  if (mode === 'latest') {
+    await assertDirectoryPath(stagingDir);
+    await assertDirectoryPath(distDir, 'sdk/v1');
+    const stagingFiles = await bundleSdk(buildId);
+    await writeVerifiedFiles(stagingDir, stagingFiles);
+    await verifySha256Manifest(stagingDir);
+    const outputs = new Map();
+    for (const [file, paths] of Object.entries(aliases)) {
+      for (const path of paths) outputs.set(path.slice(1), stagingFiles.get(file));
+    }
+    await writeVerifiedFiles(distDir, outputs);
+    return { mode: 'latest', stagingDir, distDir, buildId };
+  }
+
+  if (mode !== 'release') {
+    throw new Error(`Unsupported SDK build mode: ${mode}`);
+  }
+
+  const archivePath = archivePathFor(release);
+  const version = archivePath.split('/').pop();
+  if (version !== projectVersion) {
+    throw new Error(
+      `Release version ${version} does not match package.json version ${projectVersion}.`,
+    );
+  }
+
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+  const tag = 'refs/tags/v' + version;
+  if (git('rev-parse', '--verify', tag + '^{commit}') !== git('rev-parse', 'HEAD')) {
+    throw new Error('Check out the exact release tag ' + tag + ' before building its archive.');
+  }
+  if (git('status', '--porcelain', '--untracked-files=normal')) {
+    throw new Error('Official SDK archives require a clean tag checkout.');
+  }
+  const archiveDir = join(outDir, archivePath.slice(1));
+  const unchanged = await installArchive(archiveDir, await bundleSdk(buildId));
+  return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values } = parseArgs({ options: {
+    release: { type: 'string' },
+    'staging-dir': { type: 'string' },
+    'dist-dir': { type: 'string' },
+    'out-dir': { type: 'string' },
+  } });
+  await buildSdk({
+    mode: values.release === undefined ? 'latest' : 'release',
+    release: values.release,
+    stagingDir: values['staging-dir'],
+    distDir: values['dist-dir'],
+    outDir: values['out-dir'],
+  });
+}

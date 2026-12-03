@@ -1,0 +1,45 @@
+name: Require successful main CI
+description: Require successful CI and CodeQL push runs for the exact main commit being published.
+inputs:
+  sha:
+    description: Full main commit SHA.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SOURCE_SHA: ${{ inputs.sha }}
+      run: |
+        [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+        # One deadline for both workflows: 30 minutes for CodeQL plus queue time.
+        deadline=$((SECONDS + 45 * 60))
+        while (( SECONDS < deadline )); do
+          pending=false
+          for workflow in ci.yml codeql.yml; do
+            remaining=$((deadline - SECONDS))
+            (( remaining > 0 )) || break 2
+            limit=$((remaining < 30 ? remaining : 30))
+            state=$(timeout -k 2 "$limit" gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f event=push -f branch=main -f head_sha="$SOURCE_SHA" -F per_page=1 |
+              jq -ser --arg sha "$SOURCE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+                if length != 1 or (.[0].workflow_runs | type) != "array" then error("invalid workflow response")
+                else .[0].workflow_runs | if length == 0 then "queued"
+                elif length != 1 or (.[0] | .head_sha != $sha or .head_branch != "main" or
+                  .event != "push" or .head_repository.full_name != $repo) then error("unexpected run identity")
+                else .[0] | if .status == "completed" then "completed:" + (.conclusion // "unknown")
+                else .status end end end')
+            case "$state" in
+              completed:success) ;;
+              queued|requested|waiting|pending|in_progress) pending=true ;;
+              *) echo "::error::$workflow for $SOURCE_SHA returned $state"; exit 1 ;;
+            esac
+          done
+          if [[ "$pending" == false ]]; then exit 0; fi
+          remaining=$((deadline - SECONDS))
+          (( remaining > 0 )) || break
+          sleep "$((remaining < 15 ? remaining : 15))"
+        done
+        echo "::error::Timed out waiting for main CI and CodeQL for $SOURCE_SHA"
+        exit 1

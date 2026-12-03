@@ -34,7 +34,7 @@ runs:
             .tag_name == $tag and .draft == false and (.published_at | fromdateiso8601 | type == "number")'
 
     - name: Check out the release tag
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: refs/tags/${{ inputs.tag }}
         persist-credentials: false
@@ -130,6 +130,8 @@ runs:
         RELEASE_TAG: ${{ inputs.tag }}
       run: |
         manifest="dist/sdk/v1/${RELEASE_TAG#v}/SHA256SUMS"
+        # Older tags keep their SDK manifest in the versioned directory.
+        if [[ -f build/sdk/SHA256SUMS ]]; then manifest=build/sdk/SHA256SUMS; fi
         asset="DecodeBox-SDK-$RELEASE_TAG-SHA256SUMS"
         test -s "$manifest"
         names=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
