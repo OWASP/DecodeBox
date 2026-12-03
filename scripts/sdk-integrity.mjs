@@ -1,101 +1,65 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { link, lstat, mkdtemp, open, readdir, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { aliases } from './sdk-paths.mjs';
+import { assertSafeSegment, withDirectory, withinDirectory } from './sdk-directories.mjs';
 
-const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+const bigint = { bigint: true };
 
-export function assertSafeSegment(name, label) {
-  if (!name || name === '.' || name === '..' || name.toLowerCase() === '.git' || /[/\\]/.test(name)) {
-    throw new Error(`Unsafe ${label}: ${name}`);
-  }
-}
-
-// lstat each existing directory below the configured root before opening or creating
-// artifacts. O_NOFOLLOW on the final file alone does not check its parent directories.
 export async function assertDirectoryPath(root, relativeDir = '') {
-  let dir = root;
-  for (const segment of ['', ...(relativeDir ? relativeDir.split('/') : [])]) {
-    if (segment) {
-      assertSafeSegment(segment, 'directory');
-      dir = join(dir, segment);
-    }
-    try {
-      if (!(await lstat(dir)).isDirectory()) throw new Error('Expected directory, refusing link or file: ' + dir);
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
-  }
+  const parts = relativeDir ? relativeDir.split('/') : [];
+  parts.forEach(assertSafeSegment);
+  try { await withDirectory(join(root, ...parts), () => {}); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
-/**
- * Opens a file once with no-follow semantics (where supported), verifies via the opened
- * FileHandle's stat() that it is a regular file, and reads bytes from the same handle.
- *
- * When O_NOFOLLOW is unavailable (Windows), performs a post-open lstat check on the
- * handle's (dev, ino) and file type to reject symlinks/junctions or path substitution.
- */
-export async function readRegularFile(filePath) {
-  const handle = await open(filePath, READ_FLAGS);
+function sameFile(a, b) {
+  return a.dev === b.dev && a.ino === b.ino && a.size === b.size &&
+    a.ctimeNs === b.ctimeNs && a.mtimeNs === b.mtimeNs;
+}
+
+async function readChild(path) {
+  const expected = await lstat(path, bigint);
+  if (!expected.isFile()) throw new Error('Expected regular file, refusing symbolic link or directory: ' + path);
+  const handle = await open(path, READ_FLAGS);
   try {
-    const info = await handle.stat();
-    if (!info.isFile()) {
-      throw new Error(`Expected regular file: ${filePath}`);
-    }
-    if (constants.O_NOFOLLOW === undefined) {
-      const linkInfo = await lstat(filePath);
-      if (!linkInfo.isFile() || linkInfo.dev !== info.dev || linkInfo.ino !== info.ino) {
-        throw new Error(`Refusing symbolic link or replaced file: ${filePath}`);
-      }
-    }
-    return await handle.readFile();
-  } finally {
-    await handle.close();
-  }
+    const before = await handle.stat(bigint);
+    if (!before.isFile() || !sameFile(expected, before)) throw new Error('Replaced file: ' + path);
+    const bytes = await handle.readFile();
+    if (!sameFile(before, await handle.stat(bigint)) || BigInt(bytes.length) !== before.size ||
+        !sameFile(before, await lstat(path, bigint))) throw new Error('Replaced file during read: ' + path);
+    return bytes;
+  } finally { await handle.close(); }
 }
 
-export async function readdirIfExists(dirPath) {
-  try {
-    await assertDirectoryPath(dirPath);
-    return await readdir(dirPath, { withFileTypes: true });
-  } catch (error) {
-    if (error && error.code === 'ENOENT') return null;
-    throw error;
-  }
+export function readRegularFile(path) {
+  const name = basename(path);
+  assertSafeSegment(name);
+  return withDirectory(dirname(path), dir => readChild(join(dir, name)));
 }
 
-async function walkRegularEntries(dir, entries, prefix = '', files = new Map(), skip) {
-  for (const entry of entries) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+async function walk(dir, prefix, files, skip) {
+  const before = await stat(dir, bigint);
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const rel = prefix ? prefix + '/' + entry.name : entry.name;
     if (skip?.(rel)) continue;
-    assertSafeSegment(entry.name, 'entry name');
-    if (entry.isSymbolicLink()) {
-      throw new Error(`Refusing symbolic link in directory: ${join(dir, entry.name)}`);
-    }
-    const full = join(dir, entry.name);
+    assertSafeSegment(entry.name);
     if (entry.isDirectory()) {
-      const childEntries = await readdir(full, { withFileTypes: true });
-      await walkRegularEntries(full, childEntries, rel, files, skip);
+      await withinDirectory(dir, [entry.name], child => walk(child, rel, files, skip));
     } else if (entry.isFile()) {
-      files.set(rel, await readRegularFile(full));
+      files.set(rel, await readChild(join(dir, entry.name)));
     } else {
-      throw new Error(`Unsupported file type in directory: ${full}`);
+      throw new Error('Refusing symbolic link or unsupported file: ' + rel);
     }
   }
+  if (!sameFile(before, await stat(dir, bigint))) throw new Error('Replaced directory entries: ' + dir);
   return files;
 }
 
-export async function collectRegularFiles(dir, { skip } = {}) {
-  await assertDirectoryPath(dir);
-  const entries = await readdir(dir, { withFileTypes: true });
-  return walkRegularEntries(dir, entries, '', new Map(), skip);
-}
-
-export async function collectRegularFilesIfExists(dir) {
-  const entries = await readdirIfExists(dir);
-  if (entries === null) return null;
-  return walkRegularEntries(dir, entries);
+export function collectRegularFiles(dir, { skip } = {}) {
+  return withDirectory(dir, root => walk(root, '', new Map(), skip));
 }
 
 export function filesEqual(filesA, filesB) {
@@ -107,14 +71,78 @@ export function filesEqual(filesA, filesB) {
   return true;
 }
 
+// Install all four verified artifacts with one directory rename. Both the temporary
+// name and the final version are relative to the same pinned directory.
+export function installArchive(dir, files) {
+  const version = basename(dir);
+  assertSafeSegment(version);
+  return withDirectory(dirname(dir), async (parent, install) => {
+    const readExisting = () => withinDirectory(parent, [version], path => walk(path, '', new Map()));
+    const compare = existing => {
+      if (!filesEqual(files, existing)) throw new Error('Refusing to overwrite existing official SDK archive ' + dir);
+      return true;
+    };
+    try { return compare(await readExisting()); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const temporary = await mkdtemp(join(parent, '.sdk-build-'));
+    let installed = false;
+    try {
+      await withinDirectory(parent, [basename(temporary)], async path => {
+        for (const [file, bytes] of files) {
+          assertSafeSegment(file);
+          const handle = await open(join(path, file), 'wx');
+          try { await handle.writeFile(bytes); } finally { await handle.close(); }
+        }
+      });
+      try {
+        if (install) await install(temporary, version, false);
+        else await rename(temporary, join(parent, version));
+        installed = true;
+      } catch (error) {
+        if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+        return compare(await readExisting());
+      }
+      compare(await readExisting());
+      return false;
+    } finally {
+      if (!installed) {
+        await withinDirectory(parent, [basename(temporary)], async path => {
+          for (const file of files.keys()) {
+            assertSafeSegment(file);
+            await rm(join(path, file), { force: true });
+          }
+        });
+        await rmdir(temporary);
+      }
+    }
+  }, true);
+}
+
 export async function writeVerifiedFiles(destDir, files, { exclusive = false } = {}) {
-  await mkdir(destDir, { recursive: true });
-  const writeOptions = exclusive ? { flag: 'wx' } : undefined;
-  for (const [rel, bytes] of files) {
-    const target = join(destDir, rel);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, bytes, writeOptions);
-  }
+  await withDirectory(destDir, async (root, rootInstall) => {
+    for (const [rel, bytes] of files) {
+      const parts = rel.split('/');
+      parts.forEach(assertSafeSegment);
+      const name = parts.pop();
+      const store = async (dir, install) => {
+        const target = join(dir, name);
+        const temporary = join(dir, '.sdk-' + randomUUID());
+        const handle = await open(temporary, 'wx', 0o644);
+        try {
+          try { await handle.writeFile(bytes); } finally { await handle.close(); }
+          // link installs exclusively; rename replaces the entry without following a link.
+          if (install) await install(temporary, name, !exclusive);
+          else if (exclusive) await link(temporary, target);
+          else await rename(temporary, target);
+          if (!(await readChild(target)).equals(bytes)) throw new Error('Installed bytes changed: ' + rel);
+        } finally {
+          await rm(temporary, { force: true });
+        }
+      };
+      if (parts.length) await withinDirectory(root, parts, store, true);
+      else await store(root, rootInstall);
+    }
+  }, true);
 }
 
 export async function sha256File(filePath) {

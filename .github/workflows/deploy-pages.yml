@@ -43,7 +43,7 @@ jobs:
       cancel-in-progress: false
     name: Build and publish
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 100
 
     permissions:
       contents: write
@@ -51,6 +51,9 @@ jobs:
       actions: read
 
     steps:
+      - name: Reserve time for reporting a verification failure
+        run: echo "PAGES_DEADLINE=$(( $(date +%s) + 98 * 60 ))" >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,8 +100,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           main=$(git ls-remote --exit-code origin refs/heads/main)
           if [[ "${main%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
-            echo "A newer main commit superseded this build."
-            exit 0
+            echo "::error::A newer main commit superseded this build before publication."
+            exit 1
           fi
           settings=$(gh api "repos/$GITHUB_REPOSITORY/pages")
           jq -e '.source.branch == "gh-pages" and .source.path == "/"' <<< "$settings" >/dev/null
@@ -115,61 +118,28 @@ jobs:
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
           echo "published=true" >> "$GITHUB_OUTPUT"
 
-      # A push to gh-pages is not a deployment. Pages still has to notice the
-      # branch moved, rebuild and serve it, and it will do none of that if it is
-      # pointed somewhere else. So ask the site, which is the only thing that
-      # actually knows.
-      #
-      # It is asked for *this* build, by the content hash in the entry script's
-      # filename, not merely for a build. Matching any hash would pass happily
-      # while the site served last week's copy, which is the same class of
-      # not-quite-a-check that let it serve no copy at all.
       - name: Check the site serves this build
         if: steps.publish.outputs.published == 'true'
+        timeout-minutes: 23
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          entry=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html | head -1)
-          if [ -z "$entry" ]; then
-            echo "::error::Could not find the entry script in dist/index.html, so there is nothing to check the site against."
+          settings=$(timeout -k 2 30 gh api "repos/$GITHUB_REPOSITORY/pages")
+          url=$(jq -ser 'first | select(.source.branch == "gh-pages" and .source.path == "/").html_url |
+            strings | select(startswith("https://"))' <<< "$settings")
+          # Include downloads, browser execution and sleeps in the same wall-clock budget.
+          remaining=$((PAGES_DEADLINE - $(date +%s)))
+          (( remaining > 0 ))
+          budget=$((remaining < 1200 ? remaining : 1200))
+          timeout -k 5 "$budget" bash -eu -o pipefail -c '
+            until npm run check:sdk-dist -- --site "$RUNNER_TEMP/published" "$1"; do
+              echo "Waiting for Pages to serve the complete verified build."
+              sleep 20
+            done
+            node scripts/check-sdk-browser.mjs "${1%/}/"
+          ' verify-pages "$url" || {
+            echo "::error::Pages did not serve and execute the verified build within the available time."
             exit 1
-          fi
-          echo "Looking for $entry."
-
-          config=$(gh api "repos/$GITHUB_REPOSITORY/pages")
-
-          branch=$(printf '%s' "$config" | jq -r '.source.branch // "none"')
-          url=$(printf '%s' "$config" | jq -r '.html_url')
-
-          if [ "$branch" != "gh-pages" ]; then
-            echo "::error::The build is on gh-pages, but Pages is serving the '$branch' branch, so the site does not show it. Open Settings -> Pages -> Build and deployment and set Source to 'Deploy from a branch', Branch 'gh-pages' / (root). No workflow token is permitted to change that setting."
-            exit 1
-          fi
-
-          # Publishing to a branch is not the end of the pipeline. GitHub queues
-          # its own "pages build and deployment" run afterwards, and only when
-          # that finishes does the CDN start serving the new files. It usually
-          # takes a minute; it has taken twenty. Eight attempts over 160 seconds
-          # was calling that a failure, which is a check that cries wolf.
-          for attempt in {1..60}; do
-            body=$(curl -fsSL --max-time 30 "$url" || true)
-            case "$body" in
-              *"$entry"*)
-                if npm run check:sdk-dist -- --site "$RUNNER_TEMP/published" "$url"; then
-                  node scripts/check-sdk-browser.mjs "${url%/}/"
-                  echo "$url is serving this build."
-                  exit 0
-                fi
-                ;;
-              *src/app/main.tsx*)
-                # This one never resolves itself: it means Pages is pointed at
-                # the source branch, so there is no reason to keep waiting.
-                echo "::error::$url is serving this repository's source index.html instead of the build, so the page is blank. Set Settings -> Pages -> Build and deployment -> Source to 'Deploy from a branch', branch 'gh-pages' / (root)."
-                exit 1
-                ;;
-            esac
-            echo "Attempt $attempt/60: $url is not serving the complete build yet."
-            sleep 20
-          done
-          echo "::error::$url did not serve the verified build within the propagation window. gh-pages has the build - check whether GitHub's own 'pages build and deployment' run is still queued, and re-run this job once it has finished."
-          exit 1
+          }
+          echo "$url is serving this build."

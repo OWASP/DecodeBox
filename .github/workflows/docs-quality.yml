@@ -14,6 +14,9 @@ on:
       - '.github/actions/standalone-release/**'
       - '.github/workflows/docs-quality.yml'
       - '.github/workflows/release-please.yml'
+      - '.github/workflows/sdk-archive.yml'
+      - '.github/workflows/deploy-pages.yml'
+      - '.github/actions/require-main-ci/**'
       - 'release-please-config.json'
       - '.lycheeignore'
   pull_request:
@@ -25,6 +28,9 @@ on:
       - '.github/actions/standalone-release/**'
       - '.github/workflows/docs-quality.yml'
       - '.github/workflows/release-please.yml'
+      - '.github/workflows/sdk-archive.yml'
+      - '.github/workflows/deploy-pages.yml'
+      - '.github/actions/require-main-ci/**'
       - 'release-please-config.json'
       - '.lycheeignore'
   schedule:

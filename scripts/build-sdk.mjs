@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { appendFile, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { appendFile, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { generateDtsBundle } from 'dts-bundle-generator';
@@ -14,11 +14,11 @@ import {
 } from './sdk-paths.mjs';
 import {
   assertDirectoryPath,
-  collectRegularFilesIfExists,
-  filesEqual,
+  installArchive,
   readRegularFile,
   sha256File,
   verifySha256Manifest,
+  writeVerifiedFiles,
 } from './sdk-integrity.mjs';
 
 function resolveBuildId() {
@@ -124,6 +124,14 @@ async function bundleSdkInto(targetDir, buildId) {
   return files;
 }
 
+// Bundler plugins write by pathname. Give them a private workspace, then publish
+// only the verified buffers into caller-supplied output directories.
+async function bundleSdk(buildId) {
+  const temp = await mkdtemp(join(tmpdir(), 'decodebox-sdk-build-'));
+  try { return await bundleSdkInto(temp, buildId); }
+  finally { await rm(temp, { recursive: true, force: true }); }
+}
+
 /**
  * Builds the SDK in either `latest` mode (writes to stagingDir and updates dist aliases only)
  * or `release` mode (writes immutable milestone archive under `outDir/sdk/v1/<version>` only).
@@ -140,22 +148,14 @@ export async function buildSdk({
   if (mode === 'latest') {
     await assertDirectoryPath(stagingDir);
     await assertDirectoryPath(distDir, 'sdk/v1');
-    const stagingFiles = await bundleSdkInto(stagingDir, buildId);
+    const stagingFiles = await bundleSdk(buildId);
+    await writeVerifiedFiles(stagingDir, stagingFiles);
+    await verifySha256Manifest(stagingDir);
+    const outputs = new Map();
     for (const [file, paths] of Object.entries(aliases)) {
-      const bytes = stagingFiles.get(file);
-      for (const aliasPath of paths) {
-        const target = join(distDir, aliasPath.slice(1));
-        await mkdir(dirname(target), { recursive: true });
-        // Replace the directory entry atomically. An old alias could be a link.
-        const temporary = target + '.' + randomUUID() + '.tmp';
-        await writeFile(temporary, bytes, { flag: 'wx' });
-        try {
-          await rename(temporary, target);
-        } finally {
-          await rm(temporary, { force: true });
-        }
-      }
+      for (const path of paths) outputs.set(path.slice(1), stagingFiles.get(file));
     }
+    await writeVerifiedFiles(distDir, outputs);
     return { mode: 'latest', stagingDir, distDir, buildId };
   }
 
@@ -180,31 +180,8 @@ export async function buildSdk({
     throw new Error('Official SDK archives require a clean tag checkout.');
   }
   const archiveDir = join(outDir, archivePath.slice(1));
-  await assertDirectoryPath(outDir, archivePath.slice(1));
-  await mkdir(dirname(archiveDir), { recursive: true });
-  const tempDir = await mkdtemp(join(dirname(archiveDir), '.sdk-build-'));
-  try {
-    const tempFiles = await bundleSdkInto(tempDir, buildId);
-    // Rename a complete directory on the same filesystem. A concurrent builder can only
-    // have installed another complete, nonempty archive at this destination.
-    let existing = await collectRegularFilesIfExists(archiveDir);
-    if (existing === null) {
-      try {
-        await rename(tempDir, archiveDir);
-        return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: false };
-      } catch (error) {
-        if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
-        existing = await collectRegularFilesIfExists(archiveDir);
-        if (existing === null) throw error;
-      }
-    }
-    if (!filesEqual(tempFiles, existing)) {
-      throw new Error('Refusing to overwrite existing official SDK archive ' + archivePath);
-    }
-    return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged: true };
-  } finally {
-    await rm(tempDir, { recursive: true, force: true });
-  }
+  const unchanged = await installArchive(archiveDir, await bundleSdk(buildId));
+  return { mode: 'release', version, archivePath, archiveDir, buildId, unchanged };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -11,6 +11,11 @@ on:
         required: false
         type: string
 
+      archive_tag:
+        description: 'From main, recover the SDK archive of an existing published milestone (vX.Y.0).'
+        required: false
+        type: string
+
       repair_release_notes_tag:
         description: 'From main, repair the notes of an existing release with a verified standalone asset.'
         required: false
@@ -29,7 +34,7 @@ jobs:
       milestone: ${{ steps.milestone.outputs.tag }}
       release_sha: ${{ steps.release.outputs.sha }}
     name: Manage release and standalone HTML
-    if: github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''
+    if: github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == '' && inputs.archive_tag == ''
     runs-on: ubuntu-24.04
     env:
       GH_REPO: ${{ github.repository }}
@@ -141,72 +146,30 @@ jobs:
 
   sdk-archive:
     name: Publish milestone SDK archive
-    timeout-minutes: 45
     needs: release-please
     if: needs.release-please.outputs.milestone != ''
-    runs-on: ubuntu-24.04
+    uses: ./.github/workflows/sdk-archive.yml
     permissions:
       contents: write
       pages: write
       actions: read
-    env:
-      RELEASE_TAG: ${{ needs.release-please.outputs.milestone }}
-    steps:
-      - name: Check out the exact milestone tag
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ needs.release-please.outputs.milestone }}
-          fetch-depth: 0
-          persist-credentials: false
+    with:
+      tag: ${{ needs.release-please.outputs.milestone }}
+      release_sha: ${{ needs.release-please.outputs.release_sha }}
 
-      - name: Verify the official release and commit
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ needs.release-please.outputs.release_sha }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" |
-            jq -se --arg tag "$RELEASE_TAG" 'length == 1 and (.[0] |
-              .tag_name == $tag and .draft == false and .prerelease == false and .published_at != null)'
-          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
-          git merge-base --is-ancestor HEAD "$GITHUB_SHA"
-
-      - name: Require passing main CI for the tagged commit
-        uses: ./.github/actions/require-main-ci
-        with:
-          sha: ${{ needs.release-please.outputs.release_sha }}
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24.18.0'
-          cache: npm
-
-      - name: Build and verify the tagged SDK
-        run: |
-          npm ci
-          npm run build:sdk -- --release "$RELEASE_TAG"
-          npm run check:sdk-dist -- --release "$RELEASE_TAG"
-          python3 -m http.server 8765 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
-          server=$!
-          trap 'kill "$server"' EXIT
-          node scripts/check-sdk-browser.mjs --release "$RELEASE_TAG" http://127.0.0.1:8765/
-
-      - name: Publish the archive and verify its served bytes
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          settings=$(gh api "repos/$GITHUB_REPOSITORY/pages")
-          url=$(jq -ser 'first | select(.source.branch == "gh-pages" and .source.path == "/").html_url |
-            strings | select(length > 0)' <<< "$settings")
-          node scripts/publish-gh-pages.mjs --mode archive --release "$RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" --commit-message "Publish SDK archive $RELEASE_TAG"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
-          for attempt in {1..60}; do
-            if npm run check:sdk-dist -- --release "$RELEASE_TAG" dist "$url"; then exit 0; fi
-            sleep 20
-          done
-          echo "::error::Pages did not serve the verified SDK archive $RELEASE_TAG."
-          exit 1
+  recover-archive:
+    name: Recover an existing milestone SDK archive
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.archive_tag != '' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''
+    uses: ./.github/workflows/sdk-archive.yml
+    permissions:
+      contents: write
+      pages: write
+      actions: read
+    with:
+      tag: ${{ inputs.archive_tag }}
+      recovery: true
 
   maintenance:
     name: Repair a published release
@@ -218,9 +181,9 @@ jobs:
       pull-requests: read
     steps:
       - name: Reject conflicting repair requests
-        if: inputs.release_tag != '' && inputs.repair_release_notes_tag != ''
+        if: inputs.archive_tag != '' || (inputs.release_tag != '' && inputs.repair_release_notes_tag != '')
         run: |
-          echo "::error::Choose either release_tag or repair_release_notes_tag, never both."
+          echo "::error::Choose exactly one release maintenance input."
           exit 1
 
       - name: Check out release tooling

@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   aliases,
@@ -57,10 +57,12 @@ export async function verifyPagesBuild(distDir, origin) {
   await readCheckedArtifact(join(distDir, 'decodebox.html'), origin, '/decodebox.html');
 }
 
-async function smokeTestSdk(classicPath, esmPath) {
-  const nonce = `?check=${Date.now()}-${Math.random()}`;
-  await import(pathToFileURL(resolve(classicPath)).href + nonce);
-  const { default: esm } = await import(pathToFileURL(resolve(esmPath)).href + nonce);
+async function smokeTestSdk(files) {
+  // Execute the bytes that passed validation, including when a path was replaced later.
+  const moduleUrl = name => 'data:text/javascript;base64,' + files.get(name).toString('base64') +
+    '#' + Math.random();
+  await import(moduleUrl('decodebox.js'));
+  const { default: esm } = await import(moduleUrl('decodebox.mjs'));
   for (const sdk of [globalThis.DecodeBox, esm]) {
     await sdk.ready;
     if (
@@ -95,7 +97,7 @@ export async function checkSdkDist({
         await verifyRemoteArtifact(origin, `${archivePath}/${file}`, files.get(file));
       }
     }
-    await smokeTestSdk(join(archiveDir, 'decodebox.js'), join(archiveDir, 'decodebox.mjs'));
+    await smokeTestSdk(files);
     log(`Official archive ${archivePath} verified (${digests.size} artifacts)`);
     return;
   }
@@ -118,7 +120,7 @@ export async function checkSdkDist({
     log(`${paths.join(', ')} verified against ${stagingDir}/${file} (${expected.length} bytes each)`);
   }
 
-  await smokeTestSdk(join(distDir, 'api.js'), join(distDir, 'sdk/decodebox.mjs'));
+  await smokeTestSdk(stagingFiles);
 }
 
 function parseCliArgs(argv) {

@@ -15,11 +15,13 @@ import { buildSdk } from './build-sdk.mjs';
 import { checkSdkDist, verifyPagesBuild } from './check-sdk-dist.mjs';
 import {
   collectRegularFiles,
+  installArchive,
   readRegularFile,
   verifySha256Manifest,
   writeVerifiedFiles,
 } from './sdk-integrity.mjs';
 import { publishToGhPages } from './publish-gh-pages.mjs';
+import { withDirectory } from './sdk-directories.mjs';
 
 const tempDirs = [];
 
@@ -620,6 +622,50 @@ describe('two-channel SDK deployment, cleanup, and archive lifecycle', () => {
 });
 
 describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
+  it('pins a directory throughout use and refuses a replacement before returning', async () => {
+    const root = await makeTempDir();
+    const current = join(root, 'artifacts');
+    await mkdir(current);
+    await writeFile(join(current, 'id'), 'original');
+    const use = withDirectory(current, async pinned => {
+      if (process.platform === 'win32') {
+        await expect(rename(current, join(root, 'prior'))).rejects.toThrow();
+      } else {
+        await rename(current, join(root, 'prior'));
+        await mkdir(current);
+        await writeFile(join(current, 'id'), 'replacement');
+      }
+      expect(await readFile(join(pinned, 'id'), 'utf8')).toBe('original');
+    });
+    if (process.platform === 'win32') await use;
+    else await expect(use).rejects.toThrow(/replaced directory/i);
+  });
+
+  it('rejects linked parent directories for individual reads and verified writes', async () => {
+    const root = await makeTempDir();
+    const original = join(root, 'original');
+    await mkdir(original);
+    await writeFile(join(original, 'id'), 'original');
+    await symlink(original, join(root, 'linked'), 'junction');
+    await expect(readRegularFile(join(root, 'linked/id'))).rejects.toThrow(/refusing link/i);
+    await expect(writeVerifiedFiles(root, new Map([['linked/id', Buffer.from('new')]])))
+      .rejects.toThrow(/refusing link/i);
+    await expect(writeVerifiedFiles(root, new Map([['../id', Buffer.alloc(1)]]))).rejects.toThrow(/unsafe/i);
+    expect(await readFile(join(original, 'id'), 'utf8')).toBe('original');
+  });
+
+  it('accepts concurrent identical archive installs and refuses different bytes', async () => {
+    const root = await makeTempDir();
+    const destination = join(root, 'sdk/v1/0.4.0');
+    await writeArchiveTree(root, 'candidate', 'release');
+    const { files } = await verifySha256Manifest(join(root, 'candidate'));
+    const results = await Promise.all([installArchive(destination, files), installArchive(destination, files)]);
+    expect(results.sort()).toEqual([false, true]);
+    const changed = new Map(files).set('decodebox.js', Buffer.from('different'));
+    await expect(installArchive(destination, changed)).rejects.toThrow(/refusing to overwrite/i);
+    expect((await verifySha256Manifest(destination)).files).toEqual(files);
+  });
+
   it('rejects non-regular files (directories) in readRegularFile', async () => {
     const dir = await makeTempDir('decodebox-nonregular-');
     await expect(readRegularFile(dir)).rejects.toThrow(/expected regular file/i);

@@ -2,12 +2,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const YAML = require('yaml'); // From the pinned Release Please toolchain.
 
 const workflow = YAML.parse(fs.readFileSync('.github/workflows/release-please.yml', 'utf8')).jobs;
+const archiveJob = YAML.parse(fs.readFileSync('.github/workflows/sdk-archive.yml', 'utf8')).jobs.archive;
+const { verifyArchiveRelease } = require('./verify-archive-release.cjs');
 const action = YAML.parse(fs.readFileSync('.github/actions/standalone-release/action.yml', 'utf8')).runs.steps;
 const upload = action.find(step => step.id === 'standalone');
 const tag = 'v0.1.2';
@@ -313,12 +315,12 @@ test('the release uploads only HTML and still verifies local and legacy SDK mani
 test('workflow routes are exclusive and formatting requires the baseline and verified upload', t => {
   const f = fixture(t);
   const normal = workflow['release-please'], manual = workflow.maintenance;
-  assert.equal(normal.if, "github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''");
+  assert.equal(normal.if, "github.ref == 'refs/heads/main' && inputs.release_tag == '' && inputs.repair_release_notes_tag == '' && inputs.archive_tag == ''");
   assert.equal(manual.if, "github.ref == 'refs/heads/main' && (inputs.release_tag != '' || inputs.repair_release_notes_tag != '')");
   assert.deepEqual(manual.permissions, { contents: 'write', 'pull-requests': 'read' });
   const [conflict, checkout, rebuild, verify, repair] = manual.steps;
   assert.equal(manual.steps.length, 5);
-  assert.equal(conflict.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag != ''");
+  assert.equal(conflict.if, "inputs.archive_tag != '' || (inputs.release_tag != '' && inputs.repair_release_notes_tag != '')");
   f.shell(conflict, false);
   assert(checkout.uses.startsWith('actions/checkout@'));
   assert.equal(rebuild.if, "inputs.release_tag != '' && inputs.repair_release_notes_tag == ''");
@@ -339,7 +341,7 @@ test('workflow routes are exclusive and formatting requires the baseline and ver
   const archive = workflow['sdk-archive'];
   assert.equal(archive.needs, 'release-please');
   assert.equal(archive.if, "needs.release-please.outputs.milestone != ''");
-  assert.equal(archive.steps[0].with.ref, 'refs/tags/$' + '{{ needs.release-please.outputs.milestone }}');
+  assert.equal(archiveJob.steps.find(s => s.with?.path === 'tagged').with.ref, 'refs/tags/$' + '{{ inputs.tag }}');
   fs.mkdirSync(path.join(f.dir, 'scripts'));
   fs.copyFileSync(path.resolve(__dirname, '../../scripts/sdk-paths.mjs'), path.join(f.dir, 'scripts/sdk-paths.mjs'));
   for (const [version, output] of [['v0.3.4', ''], ['v0.4.0-rc.1', ''], ['v0.4.0', 'tag=v0.4.0\n'],
@@ -430,30 +432,83 @@ test('release housekeeping and archive publication consume the verified release 
   }
 });
 
-test('archive verification requires a successful API response containing one published release', () => {
-  const step = workflow['sdk-archive'].steps.find(s => s.name === 'Verify the official release and commit');
-  assert.equal(step.shell, 'bash'); // Actions enables pipefail for explicit Bash steps.
-  const sha = 'a'.repeat(40);
-  const release = { tag_name: 'v0.4.0', draft: false, prerelease: false, published_at: '2026-01-01T00:00:00Z' };
-  const fake = [
-    'gh() { printf "%s" "$RESPONSE"; return "$API_EXIT"; }',
-    'git() { case "$1" in rev-parse) echo "$GITHUB_SHA";; merge-base) return 0;; *) return 2;; esac; }',
-  ].join('\n');
-  for (const [body, apiExit, expected] of [[release, 0, true], ['', 0, false], ['', 1, false],
-    [release, 1, false], [{ ...release, draft: true }, 0, false], [{ ...release, prerelease: true }, 0, false],
-    [{ ...release, published_at: null }, 0, false], [{ ...release, tag_name: 'v0.3.4' }, 0, false]]) {
-    const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
-      input: fake + '\n' + step.run, encoding: 'utf8',
-      env: { GITHUB_REPOSITORY: 'fixture/repo', GITHUB_SHA: sha, RELEASE_SHA: sha, RELEASE_TAG: 'v0.4.0',
-        RESPONSE: body && JSON.stringify(body), API_EXIT: String(apiExit) },
-    });
-    assert.ifError(result.error);
-    assert.equal(result.status === 0, expected, result.stderr || result.stdout);
+test('manual recovery only invokes the shared archive workflow for one input on main', () => {
+  const recover = workflow['recover-archive'];
+  assert.equal(recover.uses, workflow['sdk-archive'].uses);
+  assert.equal(recover.if, "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && " +
+    "inputs.archive_tag != '' && inputs.release_tag == '' && inputs.repair_release_notes_tag == ''");
+  assert.equal(recover.with.tag, '$' + '{{ inputs.archive_tag }}');
+  assert.equal(recover.with.recovery, true);
+  assert.equal(workflow['sdk-archive'].with.release_sha, '$' + '{{ needs.release-please.outputs.release_sha }}');
+  assert.equal(workflow['sdk-archive'].with.recovery, undefined);
+  assert.equal(recover.needs, undefined);
+  assert.equal(archiveJob.steps[0].with.ref, '$' + '{{ github.sha }}');
+  assert.equal(archiveJob.steps.find(s => s.with?.path === 'tagged').with.ref, 'refs/tags/$' + '{{ inputs.tag }}');
+});
+
+test('only an exact tag on main can supply the archive build SHA', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-tag-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.name', 'test');
+  git('config', 'user.email', 'test@example.org');
+  git('commit', '-q', '--allow-empty', '-m', 'main release');
+  const sha = git('rev-parse', 'HEAD');
+  git('tag', '-a', 'v0.4.0', '-m', 'milestone');
+  git('switch', '-qc', 'next');
+  git('commit', '-q', '--allow-empty', '-m', 'outside main');
+  git('tag', 'v0.5.0');
+  const script = archiveJob.steps.find(s => s.id === 'release').run;
+  const output = path.join(dir, 'output');
+  // Isolate only the GitHub download, tested separately below.
+  fs.mkdirSync(path.join(dir, '.github/scripts'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.github/scripts/verify-archive-release.cjs'),
+    'if (process.env.TAG_SHA !== process.env.GITHUB_SHA) process.exitCode = 1;');
+  const check = (tag, recovery, releaseSha, event) => {
+    fs.writeFileSync(output, '');
+    const r = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], { cwd: dir, input: script,
+      env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: event, RECOVERY: recovery, RELEASE_TAG: tag,
+        RELEASE_SHA: releaseSha, GITHUB_SHA: sha, GITHUB_OUTPUT: output }, encoding: 'utf8' });
+    assert.ifError(r.error);
+    assert.equal(fs.readFileSync(output, 'utf8'), r.status === 0 ? 'sha=' + sha + '\n' : '');
+    return r.status;
+  };
+  assert.equal(check('v0.4.0', 'true', '', 'workflow_dispatch'), 0);
+  assert.equal(check('v0.4.0', 'false', sha, 'push'), 0);
+  for (const [tag, recovery, expected, event] of [['v0.4.0', 'false', '', 'push'],
+    ['v0.4.0', 'false', 'b'.repeat(40), 'push'], ['v0.4.0', 'true', '', 'push'],
+    ['v0.5.0', 'true', '', 'workflow_dispatch'], ['main', 'true', '', 'workflow_dispatch']]) {
+    assert.notEqual(check(tag, recovery, expected, event), 0);
+  }
+});
+
+test('archive recovery verifies release provenance and hashes the actual standalone download', async () => {
+  const sha = 'a'.repeat(40), tag = 'v0.4.0';
+  const asset = { id: 1, name: 'OWASP-DecodeBox-Standalone-' + tag + '.html', state: 'uploaded', size: 12,
+    digest: 'sha256:' + 'b'.repeat(64) };
+  const release = { id: 3, tag_name: tag, draft: false, prerelease: false, published_at: '2026-01-01T00:00:00Z',
+    name: tag, body: '', target_commitish: sha, assets: [asset] };
+  const verify = (changes = {}, digest = asset.digest, last = {}, selected = tag) => {
+    let calls = 0;
+    return verifyArchiveRelease(selected, sha, 'fixture/repo', (method, path) => {
+      assert.equal(method, 'GET');
+      assert.equal(path, 'releases/tags/' + tag);
+      return { ...release, ...changes, ...(calls++ ? last : {}) };
+    }, async (_, downloaded) => { assert.equal(downloaded.id, 1); return digest; });
+  };
+  await verify();
+  for (const bad of [{ draft: true }, { prerelease: true }, { published_at: null }, { target_commitish: 'main' },
+    { tag_name: 'v0.5.0' }, { assets: [] }, { assets: [asset, asset] }]) await assert.rejects(verify(bad));
+  await assert.rejects(verify({}, 'wrong'), /digest/);
+  await assert.rejects(verify({}, asset.digest, { assets: [{ ...asset, id: 9 }] }), /changed/);
+  for (const excluded of ['v0.4.1', 'v0.4.0-rc.1', 'main', '0.4.0']) {
+    await assert.rejects(verify({}, asset.digest, {}, excluded), /stable milestone/);
   }
 });
 
 test('archive publication requires a configured Pages URL for the remote byte check', () => {
-  const step = workflow['sdk-archive'].steps.find(s => s.name === 'Publish the archive and verify its served bytes');
+  const step = archiveJob.steps.find(s => s.name === 'Publish the archive and verify its served bytes');
   const fake = [
     'gh() { printf "%s" "$SETTINGS"; }',
     'node() { echo "publish attempted"; }',
@@ -491,24 +546,64 @@ test('Pages and milestone publication both require successful push CI and CodeQL
   const pagesGate = deploy.steps.find(s => s.uses === gate);
   assert.equal(pagesGate.if, undefined);
   assert.equal(pagesGate.with.sha, '$' + '{{ github.sha }}');
-  assert.equal(workflow['sdk-archive'].steps.find(s => s.uses === gate).with.sha,
-    '$' + '{{ needs.release-please.outputs.release_sha }}');
+  assert.equal(archiveJob.steps.find(s => s.uses === gate).with.sha,
+    '$' + '{{ steps.release.outputs.sha }}');
   const step = YAML.parse(fs.readFileSync(gate + '/action.yml', 'utf8')).runs.steps[0];
   const sha = 'a'.repeat(40);
   // Replace only the read-only Actions API. Exercise the same shell gate as publication.
-  const fake = [
-    'gh() {',
-    '  [[ "$*" == *"event=push -f branch=main -f head_sha=$SOURCE_SHA"* ]] || return 2',
-    '  case "$*" in *workflows/ci.yml/runs*) echo "$CI_STATUS";; *workflows/codeql.yml/runs*) echo "$CODEQL_STATUS";; *) return 2;; esac',
-    '  return "$API_EXIT"',
-    '}',
-  ].join('\n');
-  for (const [ci, codeql, apiExit, expected] of [['success', 'success', 0, 0], ['failure', 'success', 0, 1],
-    ['cancelled', 'success', 0, 1], ['success', 'failure', 0, 1], ['success', 'cancelled', 0, 1], ['success', 'success', 3, 3]]) {
-    const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
-      input: fake + '\n' + step.run, encoding: 'utf8',
-      env: { SOURCE_SHA: sha, GITHUB_REPOSITORY: 'fixture/repo', CI_STATUS: ci, CODEQL_STATUS: codeql, API_EXIT: String(apiExit) },
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-gate-'));
+  try {
+    fs.writeFileSync(path.join(bin, 'gh'), [
+      '#!/bin/bash',
+      '[[ "$*" == *"event=push -f branch=main -f head_sha=$SOURCE_SHA"* ]] || exit 2',
+      'case "$*" in *workflows/ci.yml/runs*) echo "$CI";; *workflows/codeql.yml/runs*) echo "$CODEQL";; *) exit 2;; esac',
+      'exit "$API_EXIT"',
+    ].join('\n'), { mode: 0o755 });
+    const good = { head_sha: sha, head_repository: { full_name: 'fixture/repo' }, head_branch: 'main',
+      event: 'push', status: 'completed', conclusion: 'success' };
+    const response = run => JSON.stringify({ workflow_runs: run ? [run] : [] });
+    const check = (ci, codeql, apiExit = 0, script = step.run) => spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+      input: script, encoding: 'utf8', env: { PATH: bin + ':/usr/bin:/bin', SOURCE_SHA: sha,
+        GITHUB_REPOSITORY: 'fixture/repo', CI: response(ci), CODEQL: response(codeql), API_EXIT: String(apiExit) },
     });
-    assert.equal(result.status, expected, result.stderr || result.stdout);
-  }
+    assert.equal(check(good, good).status, 0);
+    for (const bad of [{ conclusion: 'failure' }, { conclusion: 'cancelled' }, { conclusion: null },
+      { head_sha: 'b'.repeat(40) }, { head_branch: 'next' }, { event: 'pull_request' }, { status: 'success' }]) {
+      for (const [ci, ql] of [[good, { ...good, ...bad }], [{ ...good, ...bad }, good]]) {
+        assert.notEqual(check(ci, ql).status, 0);
+      }
+    }
+    assert.notEqual(check(good, good, 3).status, 0);
+    const short = step.run.replace('45 * 60', '1');
+    assert.notEqual(short, step.run);
+    for (const queued of [null, { ...good, status: 'queued' }]) {
+      const result = check(good, queued, 0, short);
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, /Timed out/);
+    }
+  } finally { fs.rmSync(bin, { recursive: true, force: true }); }
+});
+
+test('Pages verification enforces one budget for propagation and browser execution', () => {
+  const { deploy } = YAML.parse(fs.readFileSync('.github/workflows/deploy-pages.yml', 'utf8')).jobs;
+  const step = deploy.steps.at(-1);
+  assert(step['timeout-minutes'] < deploy['timeout-minutes']);
+  assert.match(step.run, /timeout -k 5 "\$budget" bash/);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-verify-'));
+  try {
+    const script = (name, body) => fs.writeFileSync(path.join(bin, name), '#!/bin/bash\n' + body, { mode: 0o755 });
+    script('gh', 'echo \'{"source":{"branch":"gh-pages","path":"/"},"html_url":"https://example.test/"}\'');
+    script('npm', 'exit "$BYTE_STATUS"');
+    script('node', 'exit "$BROWSER_STATUS"');
+    const run = (bytes, browser, seconds) => spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+      input: step.run, encoding: 'utf8', timeout: 5000,
+      env: { PATH: bin + ':/usr/bin:/bin', BYTE_STATUS: String(bytes), BROWSER_STATUS: String(browser),
+        RUNNER_TEMP: bin, GITHUB_REPOSITORY: 'fixture/repo', PAGES_DEADLINE: String(Math.floor(Date.now()/1000) + seconds) },
+    });
+    assert.equal(run(0, 0, 10).status, 0);
+    for (const result of [run(1, 0, 2), run(0, 1, 10), run(0, 0, -1)]) {
+      assert.equal(result.status, 1, result.stderr);
+      assert(!result.stdout.includes('is serving this build'));
+    }
+  } finally { fs.rmSync(bin, { recursive: true, force: true }); }
 });
