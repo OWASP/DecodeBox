@@ -74,6 +74,9 @@ function expandIPv6(text: string): string {
     throw new OperationError('A full IPv6 address needs eight groups.');
   }
   if (missing < 0) throw new OperationError('Too many groups for an IPv6 address.');
+  if (halves.length === 2 && missing < 1) {
+    throw new OperationError('The "::" in an IPv6 address must stand for at least one group.');
+  }
 
   const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail];
   return groups

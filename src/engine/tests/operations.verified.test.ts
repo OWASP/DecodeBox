@@ -213,6 +213,13 @@ describe('arithmetic and set operations compute the right numbers', () => {
       expect(await refusal(bad, 'compress-ipv6')).toMatch(/is not an IPv4 address/);
     }
   });
+
+  it('IPv6 addresses where :: would stand for no groups are refused', async () => {
+    for (const bad of ['1:2:3:4:5:6::192.0.2.1', '1:2:3:4:5:6:7::8']) {
+      expect(await refusal(bad, 'expand-ipv6')).toMatch(/at least one group/);
+      expect(await refusal(bad, 'compress-ipv6')).toMatch(/at least one group/);
+    }
+  });
 });
 
 describe('bitwise operations change exactly the bits they should', () => {

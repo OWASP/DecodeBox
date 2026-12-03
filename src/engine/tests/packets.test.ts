@@ -201,6 +201,15 @@ describe('addresses', () => {
     }
   });
 
+  it('refuses IPv6 addresses where the :: gap would cover no groups', async () => {
+    for (const bad of ['1:2:3:4:5:6::192.0.2.1', '1:2:3:4:5:6:7::8']) {
+      await expect(run(bad, 'parse-ipv6-address')).rejects.toThrow(/cover no groups/);
+      await expect(
+        run(bad, ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+      ).rejects.toThrow(/cover no groups/);
+    }
+  });
+
   it('rewrites MAC addresses in every notation asked for', async () => {
     const forms = await run('00:11:22:33:44:55', [
       'format-mac-addresses',
