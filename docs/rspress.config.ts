@@ -50,6 +50,7 @@ export default defineConfig({
         { text: 'Quick Start', link: '/guide/quick-start' },
         { text: 'Browser Integration', link: '/guide/browser' },
         { text: 'Node.js Integration', link: '/guide/node' },
+        { text: 'GraalJS and ZAP', link: '/guide/graaljs' },
         { text: 'Examples', link: '/guide/examples' },
         { text: 'Changelog', link: '/guide/changelog' },
       ],

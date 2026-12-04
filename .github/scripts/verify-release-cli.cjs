@@ -590,16 +590,37 @@ test('Pages verification enforces one budget for propagation and browser executi
     const script = (name, body) => fs.writeFileSync(path.join(bin, name), '#!/bin/bash\n' + body, { mode: 0o755 });
     script('gh', 'echo \'{"source":{"branch":"gh-pages","path":"/"},"html_url":"https://example.test/"}\'');
     script('npm', 'exit "$BYTE_STATUS"');
-    script('node', 'exit "$BROWSER_STATUS"');
-    const run = (bytes, browser, seconds) => spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
-      input: step.run, encoding: 'utf8', timeout: 5000,
-      env: { PATH: bin + ':/usr/bin:/bin', BYTE_STATUS: String(bytes), BROWSER_STATUS: String(browser),
-        RUNNER_TEMP: bin, GITHUB_REPOSITORY: 'fixture/repo', PAGES_DEADLINE: String(Math.floor(Date.now()/1000) + seconds) },
-    });
-    assert.equal(run(0, 0, 10).status, 0);
-    for (const result of [run(1, 0, 2), run(0, 1, 10), run(0, 0, -1)]) {
+    script('node', 'echo "browser attempted"; exit "$BROWSER_STATUS"');
+    script('curl', [
+      '[[ "$*" == "-fsSL --max-time 30 https://example.test/docs/ -o $RUNNER_TEMP/docs.html" ]] || exit 2',
+      '[[ "$PORTAL" != missing ]] || exit 22',
+      'printf "%s" "$PORTAL" > "${!#}"',
+    ].join('\n'));
+    fs.mkdirSync(path.join(bin, 'dist/docs'), { recursive: true });
+    fs.writeFileSync(path.join(bin, 'dist/docs/index.html'), 'current');
+    const run = ({ bytes = 0, browser = 0, portal = 'current', seconds = 10 } = {}) =>
+      spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+        input: step.run, cwd: bin, encoding: 'utf8', timeout: 8000,
+        env: { PATH: bin + ':' + process.env.PATH, BYTE_STATUS: String(bytes),
+          BROWSER_STATUS: String(browser), PORTAL: portal, RUNNER_TEMP: bin,
+          GITHUB_REPOSITORY: 'fixture/repo', PAGES_DEADLINE: String(Math.floor(Date.now()/1000) + seconds) },
+      });
+    const success = run();
+    assert.ifError(success.error);
+    assert.equal(success.status, 0, success.stderr);
+    assert.match(success.stdout, /is serving this build/);
+    for (const [scenario, browserAttempted] of [
+      [{ bytes: 1, seconds: 2 }, false],
+      [{ portal: 'missing', seconds: 2 }, false],
+      [{ portal: 'stale', seconds: 2 }, false],
+      [{ browser: 1 }, true],
+      [{ seconds: -1 }, false],
+    ]) {
+      const result = run(scenario);
+      assert.ifError(result.error);
       assert.equal(result.status, 1, result.stderr);
-      assert(!result.stdout.includes('is serving this build'));
+      assert.equal(result.stdout.includes('browser attempted'), browserAttempted);
+      assert.doesNotMatch(result.stdout, /is serving this build/);
     }
   } finally { fs.rmSync(bin, { recursive: true, force: true }); }
 });

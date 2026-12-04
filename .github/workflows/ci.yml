@@ -200,9 +200,9 @@ jobs:
       - name: Install clean packages
         run: npm clean-install --prefix docs
 
-      # The only open advisories are three moderate minimatch reports reached
-      # through typedoc. They run on trusted repository globs while generating
-      # the reference and typedoc has no release that avoids them yet, so they
-      # are reported but do not block.
+      # TypeDoc 0.28.20 uses minimatch's matchOne method, removed in patched
+      # minimatch 11. An override passes the audit but breaks SDK reference
+      # generation. Keep reporting the moderate build-time findings for the
+      # trusted repository inputs and fail on high or critical findings.
       - name: Audit
         run: npm audit --prefix docs --audit-level=high

@@ -32,5 +32,35 @@ page's origin through CORS. If your site sets a Content Security Policy, permit 
 origin and load your own initialization code according to that policy. Use HTTPS or localhost for
 operations that require Web Crypto.
 
-For reproducible updates or offline use, choose a
-[versioned bundle](./node.md#versioned-files-and-checksums) and serve it from your own site.
+## Local development and offline usage
+
+For offline use or self-hosting, keep a verified copy of the classic bundle alongside your page.
+You can also download a [verified milestone bundle](./node.md#versioned-files-and-checksums).
+To build from source now, install Node.js 24 and run the following commands.
+
+```sh
+git clone https://github.com/OWASP/DecodeBox.git
+cd DecodeBox
+npm ci
+npm run build:sdk
+npm run check:sdk-dist
+```
+
+For a published SDK release, check out its Git tag before installing dependencies. The build creates
+`dist/api.js` and the `dist/sdk/` aliases. Save this as `dist/example.html` and open
+it from disk, or copy both `example.html` and `api.js` to your own static site.
+
+```html
+<meta charset="utf-8">
+<script src="./api.js"></script>
+<script>
+  DecodeBox.ready.then(async () => {
+    const result = await DecodeBox.executeOperation("from-base64", "SGVsbG8=");
+    console.log(result); // Hello
+  });
+</script>
+```
+
+The browser can open these two files and print `Hello` with the network disconnected. To update,
+obtain or build the new release, verify its digest, then replace the local bundle and update
+any integrity pin your application uses.
