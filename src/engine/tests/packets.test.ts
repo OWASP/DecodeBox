@@ -175,6 +175,48 @@ describe('addresses', () => {
     expect(
       await run('::ffff:c0a8:1', ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
     ).toBe('IPv4-mapped address of 192.168.0.1');
+    expect(
+      await run('::ffff:192.168.0.1', ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+    ).toBe('IPv4-mapped address of 192.168.0.1');
+    expect(await run('::ffff:10.0.0.1', 'parse-ipv6-address')).toContain(
+      'Full: 0000:0000:0000:0000:0000:ffff:0a00:0001',
+    );
+  });
+
+  it('refuses IPv6 addresses with a malformed IPv4 tail', async () => {
+    const malformed = [
+      '::ffff:192.168.1.256',
+      '::ffff:192.168.0001.1',
+      '::ffff:192.168.01.1',
+      '::ffff: 192.168.1.1',
+      '::ffff:1.2.3',
+      '::ffff:1.2.3.4.5',
+      '::ffff:1..2.3',
+    ];
+    for (const bad of malformed) {
+      await expect(run(bad, 'parse-ipv6-address')).rejects.toThrow(/is not an IPv4 address/);
+      await expect(
+        run(bad, ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+      ).rejects.toThrow(/is not an IPv4 address/);
+    }
+  });
+
+  it('refuses IPv6 addresses where the :: gap would cover no groups', async () => {
+    for (const bad of ['1:2:3:4:5:6::192.0.2.1', '1:2:3:4:5:6:7::8']) {
+      await expect(run(bad, 'parse-ipv6-address')).rejects.toThrow(/cover no groups/);
+      await expect(
+        run(bad, ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+      ).rejects.toThrow(/cover no groups/);
+    }
+  });
+
+  it('refuses IPv6 addresses with a stray single colon or ":::"', async () => {
+    for (const bad of [':1:2:3:4:5:6:192.0.2.1', '1:::2:3:4:5:192.0.2.1', ':::ffff:192.168.1.1']) {
+      await expect(run(bad, 'parse-ipv6-address')).rejects.toThrow();
+      await expect(
+        run(bad, ['ipv6-transition-addresses', { Direction: 'IPv6 to IPv4' }]),
+      ).rejects.toThrow();
+    }
   });
 
   it('rewrites MAC addresses in every notation asked for', async () => {
