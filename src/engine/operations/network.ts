@@ -46,19 +46,39 @@ function formatIPv4(value: number): string {
   return [24, 16, 8, 0].map((shift) => (value >>> shift) & 0xff).join('.');
 }
 
+// RFC 4291 2.2 lets the last 32 bits be written as an IPv4 address
+// (::ffff:192.0.2.1); turn that into the two hex groups it stands for.
+// Same rule as packets.ts: four 0-255 octets, no leading zeros or spaces.
+const EMBEDDED_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+function embeddedIPv4ToHex(text: string): string {
+  const mixed = /^(.*:)([^:]*\.[^:]*)$/.exec(text);
+  if (!mixed) return text;
+  if (!EMBEDDED_IPV4.test(mixed[2]!)) {
+    throw new OperationError(`'${mixed[2]}' is not an IPv4 address.`);
+  }
+  const value = parseIPv4(mixed[2]!);
+  return `${mixed[1]}${(value >>> 16).toString(16)}:${(value & 0xffff).toString(16)}`;
+}
+
 function expandIPv6(text: string): string {
-  const trimmed = text.trim();
+  const trimmed = embeddedIPv4ToHex(text.trim());
   const halves = trimmed.split('::');
   if (halves.length > 2) throw new OperationError('An IPv6 address may contain only one "::".');
 
-  const head = halves[0] ? halves[0].split(':').filter(Boolean) : [];
-  const tail = halves[1] !== undefined ? (halves[1] ? halves[1].split(':').filter(Boolean) : []) : [];
+  // Keep empty groups so a stray ':' (leading, trailing or ':::') fails the group check below.
+  const readGroups = (part: string): string[] => (part === '' ? [] : part.split(':'));
+  const head = readGroups(halves[0] as string);
+  const tail = halves.length === 2 ? readGroups(halves[1] as string) : [];
   const missing = 8 - head.length - tail.length;
 
   if (halves.length === 1 && head.length !== 8) {
     throw new OperationError('A full IPv6 address needs eight groups.');
   }
   if (missing < 0) throw new OperationError('Too many groups for an IPv6 address.');
+  if (halves.length === 2 && missing < 1) {
+    throw new OperationError('The "::" in an IPv6 address must stand for at least one group.');
+  }
 
   const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail];
   return groups

@@ -144,13 +144,21 @@ jobs:
           (( remaining > 0 ))
           budget=$((remaining < 1200 ? remaining : 1200))
           timeout -k 5 "$budget" bash -eu -o pipefail -c '
+            operation=$(find dist/docs/operations -maxdepth 1 -type f -name "*.html" ! -name index.html -print -quit)
+            [[ -n "$operation" ]] || { echo "::error::No generated operation page in dist/docs/operations/"; exit 1; }
+            verify_page() {
+              local status
+              status=$(curl -fsS --max-time 30 -o "$RUNNER_TEMP/docs.html" -w "%{http_code}" "$1") &&
+                [[ "$status" == 200 ]] && cmp -s "$2" "$RUNNER_TEMP/docs.html"
+            }
             until npm run check:sdk-dist -- --site "$RUNNER_TEMP/published" "$1" &&
-              curl -fsSL --max-time 30 "${1%/}/docs/" -o "$RUNNER_TEMP/docs.html" &&
-              cmp -s dist/docs/index.html "$RUNNER_TEMP/docs.html"; do
+              verify_page "${1%/}/docs/" dist/docs/index.html &&
+              verify_page "${1%/}/${operation#dist/}" "$operation"; do
               echo "Waiting for Pages to serve the complete verified build, including /docs/."
               sleep 20
             done
             node scripts/check-sdk-browser.mjs "${1%/}/"
+            node docs/scripts/check-browser.mjs "${1%/}/" "${operation##*/}"
           ' verify-pages "$url" || {
             echo "::error::Pages did not serve and execute the verified build within the available time."
             exit 1

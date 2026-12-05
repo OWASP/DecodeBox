@@ -101,8 +101,20 @@ function checksumLine(given: number, header: Uint8Array, zeroAt: number): string
 }
 
 
+const EMBEDDED_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
 function expandIpv6(address: string): number[] {
-  const trimmed = address.trim().replace(/^\[|\]$/g, '').split('%')[0] as string;
+  let trimmed = address.trim().replace(/^\[|\]$/g, '').split('%')[0] as string;
+  // RFC 4291 2.2: the last 32 bits may be written as an IPv4 address (::ffff:192.0.2.1).
+  // Same rule as network.ts: four 0-255 octets, no leading zeros or spaces.
+  const mixed = /^(.*:)([^:]*\.[^:]*)$/.exec(trimmed);
+  if (mixed) {
+    if (!EMBEDDED_IPV4.test(mixed[2]!)) {
+      throw new OperationError(`'${mixed[2]}' is not an IPv4 address.`);
+    }
+    const [a, b, c, d] = mixed[2]!.split('.').map(Number) as [number, number, number, number];
+    trimmed = `${mixed[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
   const halves = trimmed.split('::');
   if (halves.length > 2) throw new OperationError('An address can hold only one :: gap.');
 

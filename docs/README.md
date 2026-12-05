@@ -1,7 +1,7 @@
 # DecodeBox Developer Portal
 
 The portal uses Rspress and is published under
-[decodebox.owasp.org/docs](https://decodebox.owasp.org/docs).
+[decodebox.owasp.org/docs/](https://decodebox.owasp.org/docs/).
 
 ## Local development
 

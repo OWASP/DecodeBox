@@ -192,6 +192,43 @@ describe('arithmetic and set operations compute the right numbers', () => {
     expect(await text('2001:db8::1', 'expand-ipv6')).toBe('2001:0db8:0000:0000:0000:0000:0000:0001');
     expect(await text('2001:0db8:0000:0000:0000:0000:0000:0001', 'compress-ipv6')).toBe('2001:db8::1');
   });
+
+  it('IPv6 addresses that end in an IPv4 address expand and compress', async () => {
+    expect(await text('::ffff:192.168.1.1', 'expand-ipv6')).toBe('0000:0000:0000:0000:0000:ffff:c0a8:0101');
+    expect(await text('64:ff9b:0:0:0:0:192.0.2.33', 'compress-ipv6')).toBe('64:ff9b::c000:221');
+  });
+
+  it('IPv6 addresses with a malformed IPv4 tail are refused', async () => {
+    const malformed = [
+      '::ffff:192.168.1.256',
+      '::ffff:192.168.0001.1',
+      '::ffff:192.168.01.1',
+      '::ffff: 192.168.1.1',
+      '::ffff:1.2.3',
+      '::ffff:1.2.3.4.5',
+      '::ffff:1..2.3',
+    ];
+    for (const bad of malformed) {
+      expect(await refusal(bad, 'expand-ipv6')).toMatch(/is not an IPv4 address/);
+      expect(await refusal(bad, 'compress-ipv6')).toMatch(/is not an IPv4 address/);
+    }
+  });
+
+  it('IPv6 addresses where :: would stand for no groups are refused', async () => {
+    for (const bad of ['1:2:3:4:5:6::192.0.2.1', '1:2:3:4:5:6:7::8']) {
+      expect(await refusal(bad, 'expand-ipv6')).toMatch(/at least one group/);
+      expect(await refusal(bad, 'compress-ipv6')).toMatch(/at least one group/);
+    }
+  });
+
+  it('IPv6 addresses with a stray single colon or ":::" are refused', async () => {
+    for (const bad of [':1:2:3:4:5:6:192.0.2.1', '1:::2:3:4:5:192.0.2.1', ':::ffff:192.168.1.1']) {
+      expect(await refusal(bad, 'expand-ipv6')).not.toBe('');
+      expect(await refusal(bad, 'compress-ipv6')).not.toBe('');
+    }
+    expect(await text('1::', 'expand-ipv6')).toBe('0001:0000:0000:0000:0000:0000:0000:0000');
+    expect(await text('::', 'compress-ipv6')).toBe('::');
+  });
 });
 
 describe('bitwise operations change exactly the bits they should', () => {

@@ -28,7 +28,7 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 
 ## Documentation
 
-[DecodeBox Developer Portal](https://decodebox.owasp.org/docs) — integration guides, the generated
+[DecodeBox Developer Portal](https://decodebox.owasp.org/docs/) — integration guides, the generated
 SDK reference, and the full operation catalogue.
 
 Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled

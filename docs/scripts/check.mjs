@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { extname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
+import { argumentCells } from './operation-arguments.mjs';
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
 const portal = join(dist, 'docs');
@@ -34,7 +35,7 @@ function checkReference(file, path, raw, asset) {
   if (!routeFile(targetPath)) errors.add(`${file}: missing ${asset ? 'asset' : 'link target'} ${raw}`);
 }
 
-async function checkMarkup(file, path) {
+async function checkMarkup(file, path, operation) {
   const window = new Window({ settings: {
     disableCSSFileLoading: true,
     disableIframePageLoading: true,
@@ -44,6 +45,17 @@ async function checkMarkup(file, path) {
   try {
     const html = await readFile(resolve(dist, file), 'utf8');
     const document = new window.DOMParser().parseFromString(html, 'text/html');
+    if (operation) {
+      const rows = [...document.querySelectorAll('table tbody tr')];
+      if (rows.length !== operation.args.length) errors.add(`${file}: wrong argument count`);
+      for (const [i, arg] of operation.args.entries()) {
+        const cells = [...(rows[i]?.querySelectorAll('td') ?? [])].map(cell => cell.textContent);
+        const expected = argumentCells(arg);
+        if (cells.length !== expected.length || expected.some((value, j) => value !== cells[j])) {
+          errors.add(`${file}: rendered argument differs from SDK metadata: ${arg.name}`);
+        }
+      }
+    }
     for (const node of document.querySelectorAll('a[href], link[href], script[src], img[src], source[src]')) {
       const raw = node.getAttribute('href') ?? node.getAttribute('src');
       if (!raw || raw.startsWith('#')) continue;
@@ -58,11 +70,11 @@ async function checkMarkup(file, path) {
 async function checkBuild() {
   const { default: sdk } = await import(new URL('../../dist/sdk/decodebox.mjs', import.meta.url));
   await sdk.ready;
-  const operations = new Set(sdk.listOperations().map(operation => operation.id));
+  const operations = new Map(sdk.listOperations().map(operation => [operation.id, operation]));
   for (const path of [base, `${base}operations/`, `${base}sdk-reference/`]) {
     if (!routeFile(path) && !routeFile(path.slice(0, -1))) errors.add(`Missing route ${path}`);
   }
-  for (const id of operations) {
+  for (const id of operations.keys()) {
     if (!routeFile(`${base}operations/${id}`)) errors.add(`Missing operation page for ${id}`);
   }
 
@@ -72,7 +84,7 @@ async function checkBuild() {
     if (id && id !== 'index' && !operations.has(id)) errors.add(`Unexpected operation page ${file}`);
 
     const path = file.endsWith('/index.html') ? `/${posix.dirname(file)}/` : `/${file}`;
-    await checkMarkup(file, path);
+    await checkMarkup(file, path, operations.get(id));
   }
 
   for (const file of files) {

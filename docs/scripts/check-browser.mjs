@@ -1,36 +1,85 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import sdk from '../../dist/sdk/decodebox.mjs';
 
-const [origin, ...flags] = process.argv.slice(2);
-assert.ok(origin, 'Usage: node docs/scripts/check-browser.mjs origin [--local-dev] [--single-process]');
-const portal = new URL('/docs/', origin);
-const sdkPath = flags.includes('--local-dev') ? '/docs/sdk-local.js' : '/api.js';
-const launchOptions = flags.includes('--single-process')
+const [site, ...args] = process.argv.slice(2);
+assert(site, 'Usage: node docs/scripts/check-browser.mjs site [operation.html] [--local-dev] [--single-process]');
+const file = args.find(arg => !arg.startsWith('--')) ?? 'from-base64.html';
+const bare = new URL('docs', site);
+const landing = new URL(bare.href + '/');
+const operationPage = new URL('operations/' + file, landing);
+await sdk.ready;
+const name = sdk.getOperation(file.replace(/\.html$/, ''))?.name;
+assert(name, 'Expected a generated SDK operation filename');
+
+for (const query of ['', '?q=a%2Fb&tag=one&tag=two']) {
+  const request = new URL(bare.href + query);
+  const target = landing.href + query;
+  const response = await fetch(request, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
+  await response.body?.cancel();
+  assert([301, 308].includes(response.status), `${request} returned ${response.status}`);
+  const location = response.headers.get('location');
+  assert(location, 'Missing Location header');
+  assert.equal(new URL(location, request).href, target);
+  const direct = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
+  await direct.body?.cancel();
+  assert.equal(direct.status, 200, target);
+}
+
+const sdkPath = args.includes('--local-dev') ? new URL('sdk-local.js', landing).pathname : '/api.js';
+const launchOptions = args.includes('--single-process')
   ? { args: ['--single-process', '--no-zygote'] }
   : { channel: 'chrome' };
 const browser = await chromium.launch(launchOptions);
-
 try {
-  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
-  const page = await context.newPage();
-  page.setDefaultTimeout(10000);
-  const errors = [];
+  const page = await browser.newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
   const sdkResponses = [];
   const external = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('response', (response) => {
-    const url = new URL(response.url());
-    if (url.origin === portal.origin && url.pathname === sdkPath) sdkResponses.push(response.status());
-  });
-  await page.route('**/*', (route) => {
+  await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin === portal.origin) return route.continue();
+    if (url.origin === landing.origin) return route.continue();
     external.push(url.href);
     return route.abort();
   });
+  const errors = [];
+  const scripts = new Set();
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('requestfailed', request => {
+    const reason = request.failure()?.errorText;
+    if (['stylesheet', 'script'].includes(request.resourceType()) && reason !== 'net::ERR_ABORTED') {
+      errors.push(`${reason} ${request.url()}`);
+    }
+  });
+  page.on('response', response => {
+    if (new URL(response.url()).pathname === sdkPath) sdkResponses.push(response.status());
+    const type = response.request().resourceType();
+    if (type !== 'stylesheet' && type !== 'script') return;
+    if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
+    if (type === 'script' && response.ok()) scripts.add(response.url());
+  });
+  const query = '?q=a%2Fb&tag=one&tag=two';
+  assert.equal((await page.goto(bare.href + query)).status(), 200);
+  await page.getByRole('heading', { name: 'DecodeBox Developer Portal' }).waitFor();
+  await page.waitForFunction(() => {
+    const home = globalThis.document.querySelector('.portal-home');
+    return home && globalThis.getComputedStyle(home).display === 'grid';
+  });
+  assert.equal(page.url(), landing.href + query);
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://decodebox.owasp.org/docs/');
+  await page.getByRole('link', { name: 'Quick Start', exact: true }).first().click();
+  await page.getByRole('heading', { name: 'Quick start', exact: true }).waitFor();
+  assert.equal((await page.goto(operationPage.href)).status(), 200);
+  const heading = page.getByRole('heading', { name, level: 1, exact: true });
+  await heading.waitFor();
+  assert.equal((await page.reload()).status(), 200);
+  await heading.waitFor();
+  assert.equal(page.url(), operationPage.href);
+  assert(scripts.size > 0, 'No portal JavaScript loaded');
+  assert.deepEqual(errors, []);
+  console.log(`Verified portal redirects, styles, scripts, navigation and refresh at ${operationPage.href}`);
 
   async function open(path, title) {
-    const response = await page.goto(new URL(path, portal).href);
+    const response = await page.goto(new URL(path, landing).href);
     assert.ok(response?.ok(), `Failed to open ${path || '/docs/'}: HTTP ${response?.status()}`);
     await page.getByRole('heading', { name: title, level: 1, exact: true }).waitFor();
   }
@@ -49,7 +98,7 @@ try {
 
   async function copy(name, expected) {
     await button(name).click();
-    await page.waitForFunction(async (value) => (await navigator.clipboard.readText()).includes(value), expected);
+    await page.waitForFunction(async (value) => (await globalThis.navigator.clipboard.readText()).includes(value), expected);
   }
 
   await open('', 'DecodeBox Developer Portal');
