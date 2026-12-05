@@ -73,7 +73,8 @@ const KINDS: Kind[] = [
 ];
 
 const MAX_SCAN = 64 * 1024;
-const MAX_DECODE_ATTEMPTS_PER_KIND = 8192;
+const MAX_FULL_DECODE_ATTEMPTS_PER_KIND = 4096;
+const MAX_WINDOW_DECODE_ATTEMPTS_PER_KIND = 4096;
 
 interface DecodeBudget {
   remaining: number;
@@ -110,12 +111,8 @@ function decodeCandidate(kind: Kind, text: string): { decoded: string } | null {
  * the things worth finding.
  */
 function acceptable(decoded: string): boolean {
-  if (
-    decoded.length < MIN_DECODED_BYTES &&
-    byteLength(decoded) < MIN_DECODED_BYTES
-  ) return false;
-
-  if (/[A-Za-z]/.test(decoded) && isCleanText(decoded)) return true;
+  if (byteLength(decoded) < MIN_DECODED_BYTES) return false;
+  if (isCleanText(decoded) && /[A-Za-z]/.test(decoded)) return true;
 
   const bytes = asBytes(decoded);
   return utf16leRatio(bytes) > 0.8 || matchSignature(bytes) !== null;
@@ -133,47 +130,170 @@ function acceptable(decoded: string): boolean {
  * Longest wins among the rest, because a shorter window is almost always a
  * tail of the real one.
  */
-function bestWindow(
+interface CandidateWindow {
+  start: number;
+  text: string;
+}
+
+interface CandidateState {
+  runOffset: number;
+  run: string;
+  best: {
+    start: number;
+    text: string;
+    decoded: string;
+    step: RecipeStep;
+  } | null;
+  windows: CandidateWindow[];
+  nextWindow: number;
+}
+
+function shiftedWindows(
   kind: Kind,
   run: string,
   whole: string,
-  budget: DecodeBudget,
-): { start: number; text: string; decoded: string; step: RecipeStep } | null {
-  if (budget.remaining <= 0) return null;
-  budget.remaining--;
-  const full = decodeCandidate(kind, run);
-  if (full && acceptable(full.decoded)) {
-    if (run === whole) return null;
-    const step = stepById(kind.opId, kind.args ?? {});
-    if (!step) return null;
-    return { start: 0, text: run, decoded: full.decoded, step };
-  }
-
-  let best: { start: number; text: string; decoded: string; step: RecipeStep } | null = null;
-
+): CandidateWindow[] {
+  const windows: CandidateWindow[] = [];
   const maxTrim = kind.unit - 1;
-  for (let start = 1; start <= Math.min(MAX_SHIFT, run.length - MIN_WINDOW); start++) {
+
+  for (
+    let start = 1;
+    start <= Math.min(MAX_SHIFT, run.length - MIN_WINDOW);
+    start++
+  ) {
     for (let end = run.length; end >= run.length - maxTrim; end--) {
       const length = end - start;
+
       if (length < MIN_WINDOW) continue;
       if (kind.unit > 1 && length % kind.unit !== 0) continue;
-      if (best && length <= best.text.length) continue;
 
-      const text = run.slice(start, end);
-      if (text === whole) continue;
-      if (budget.remaining <= 0) return best;
-      budget.remaining--;
+      const candidate = run.slice(start, end);
+      if (candidate === whole) continue;
 
-      const result = decodeCandidate(kind, text);
-      if (!result || !acceptable(result.decoded)) continue;
-
-      const step = stepById(kind.opId, kind.args ?? {});
-      if (!step) continue;
-      best = { start, text, decoded: result.decoded, step };
+      windows.push({ start, text: candidate });
     }
   }
 
-  return best;
+  return windows;
+}
+
+function findBestCandidates(
+  kind: Kind,
+  text: string,
+  whole: string,
+): Array<{
+  runOffset: number;
+  best: NonNullable<CandidateState['best']>;
+}> {
+  const fullBudget: DecodeBudget = {
+    remaining: MAX_FULL_DECODE_ATTEMPTS_PER_KIND,
+  };
+  const windowBudget: DecodeBudget = {
+    remaining: MAX_WINDOW_DECODE_ATTEMPTS_PER_KIND,
+  };
+
+  const candidates: CandidateState[] = [];
+
+  // Pass 1: Give every candidate an opportunity to decode in full.
+  for (const hit of text.matchAll(kind.pattern)) {
+    const run = hit[0];
+    const runOffset = hit.index ?? 0;
+
+    if (run.length < MIN_WINDOW) continue;
+    if (kind.requires && !kind.requires.test(run)) continue;
+    if (fullBudget.remaining <= 0) break;
+
+    fullBudget.remaining--;
+
+    const full = decodeCandidate(kind, run);
+    const fullAccepted = full !== null && acceptable(full.decoded);
+    let best: CandidateState['best'] = null;
+
+    if (fullAccepted) {
+      if (run === whole) continue;
+
+      const step = stepById(kind.opId, kind.args ?? {});
+      if (step) {
+        best = {
+          start: 0,
+          text: run,
+          decoded: full.decoded,
+          step,
+        };
+      }
+    }
+
+    const needsWindows = !fullAccepted;
+    candidates.push({
+      runOffset,
+      run,
+      best,
+      windows: needsWindows ? shiftedWindows(kind, run, whole) : [],
+      nextWindow: 0,
+    });
+  }
+
+  // Pass 2: Examine shifted windows fairly across candidates.
+  let remainingCandidates = candidates.filter(
+    (candidate) => candidate.windows.length > 0,
+  );
+
+  while (windowBudget.remaining > 0 && remainingCandidates.length > 0) {
+    const nextRound: CandidateState[] = [];
+
+    for (const candidate of remainingCandidates) {
+      let attempted = false;
+
+      while (candidate.nextWindow < candidate.windows.length) {
+        const window = candidate.windows[candidate.nextWindow++];
+        if (!window) break;
+
+        if (
+          candidate.best &&
+          window.text.length <= candidate.best.text.length
+        ) {
+          continue;
+        }
+
+        windowBudget.remaining--;
+        attempted = true;
+
+        const result = decodeCandidate(kind, window.text);
+
+        if (result && acceptable(result.decoded)) {
+          const step = stepById(kind.opId, kind.args ?? {});
+
+          if (step) {
+            candidate.best = {
+              start: window.start,
+              text: window.text,
+              decoded: result.decoded,
+              step,
+            };
+          }
+        }
+
+        break;
+      }
+
+      if (candidate.nextWindow < candidate.windows.length) {
+        nextRound.push(candidate);
+      }
+
+      if (windowBudget.remaining <= 0) break;
+      if (!attempted && candidate.nextWindow >= candidate.windows.length) {
+        continue;
+      }
+    }
+
+    remainingCandidates = nextRound;
+  }
+
+  return candidates.flatMap((candidate) =>
+    candidate.best
+      ? [{ runOffset: candidate.runOffset, best: candidate.best }]
+      : [],
+  );
 }
 
 function confidenceOf(decoded: string): number {
@@ -198,29 +318,19 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
   const claimed: Array<[number, number]> = [];
 
   for (const kind of KINDS) {
-    const budget: DecodeBudget = { remaining: MAX_DECODE_ATTEMPTS_PER_KIND };
+    const candidates = findBestCandidates(kind, text, whole);
 
-    for (const hit of text.matchAll(kind.pattern)) {
-      const run = hit[0];
-      const runOffset = hit.index ?? 0;
-      if (run.length < MIN_WINDOW) continue;
-      if (kind.requires && !kind.requires.test(run)) continue;
-
-      /*
-       * A run that covers the whole input is not skipped here, only the
-       * window that does. `testbTRzaA==` is entirely made of Base64
-       * characters, so the run is the whole string — and the payload is
-       * inside it.
-       */
-
-      const window = bestWindow(kind, run, whole, budget);
-      if (!window) continue;
-
-      const offset = runOffset + window.start;
+    for (const candidate of candidates) {
+      const window = candidate.best;
+      const offset = candidate.runOffset + window.start;
       const end = offset + window.text.length;
+
       if (claimed.some(([s, e]) => offset < e && end > s)) continue;
 
-      const cut = stepById('take-bytes', { Start: offset, Length: window.text.length });
+      const cut = stepById('take-bytes', {
+        Start: offset,
+        Length: window.text.length,
+      });
       if (!cut) continue;
 
       claimed.push([offset, end]);
