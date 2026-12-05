@@ -4,7 +4,8 @@
 
 Branch `docs/developer-portal-overhaul` starts at the merge of
 [PR #72](https://github.com/OWASP/DecodeBox/pull/72), commit `c0038d6`.
-Phase 1 implementation and local verification are complete.
+Phase 1 is complete in [draft PR #74](https://github.com/OWASP/DecodeBox/pull/74).
+Reuse this branch and PR for all subsequent phases.
 
 ### Completed work and decisions
 
