@@ -28,7 +28,7 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 
 ## Documentation
 
-- **Developer Portal:** [https://decodebox.owasp.org/docs/](https://decodebox.owasp.org/docs/)
+- **Developer Portal:** [https://decodebox.owasp.org/docs](https://decodebox.owasp.org/docs)
 - **Hosted SDK / API:** [https://decodebox.owasp.org/api](https://decodebox.owasp.org/api)
 
 ## Standalone Edition
