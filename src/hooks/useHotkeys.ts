@@ -22,7 +22,8 @@ export function useHotkeys() {
       const mod = event.ctrlKey || event.metaKey;
 
       if (event.key === 'Escape') {
-        if (state.dialog !== null) return;
+        // The global shortcut runs in capture phase, before the menu handles Escape.
+        if (state.dialog !== null || (event.target instanceof Element && event.target.closest('[role="menu"]'))) return;
         if (state.whyOpen) {
           state.toggleWhy();
           return;

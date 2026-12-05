@@ -15,6 +15,8 @@ export const t = {
     commandEmpty: 'DecodeBox — search operations',
     commandSteps: (n: number) => `recipe.yaml — ${n} step${n === 1 ? '' : 's'}`,
     download: 'Download DecodeBox',
+    documentation: 'Documentation',
+    menu: 'Main menu',
     theme: 'Switch theme',
     github: 'Source on GitHub',
     recipeActions: 'Recipe actions',
