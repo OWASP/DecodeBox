@@ -40,8 +40,9 @@ export function MobileHeaderMenu({ children }: { children: ReactNode }) {
       case 'End': items.at(-1)?.focus(); break;
       case 'Escape': closeToTrigger(); break;
       case 'Tab':
+        if (event.shiftKey) event.preventDefault();
         closeToTrigger();
-        return; // Let the browser move to the next or previous control.
+        return; // Forward Tab continues from the trigger.
       case ' ':
         if (!(event.target instanceof HTMLAnchorElement)) return;
         event.target.click();
