@@ -26,18 +26,10 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 - **Capture the flag (CTF).** Search decoded layers for flag patterns, review ranked hints for
   the next transformation, and copy the findings into a Markdown report.
 
-## Documentation and development
+## Documentation
 
-The [Developer Portal](https://decodebox.owasp.org/docs/) includes integration guides,
-the SDK reference and the operation catalogue. The [browser SDK](https://decodebox.owasp.org/api)
-is also available directly.
-
-To run the workbench locally, use these commands from the repository root.
-
-```bash
-npm ci
-npm run dev
-```
+- **Developer Portal:** [https://decodebox.owasp.org/docs/](https://decodebox.owasp.org/docs/)
+- **Hosted SDK / API:** [https://decodebox.owasp.org/api](https://decodebox.owasp.org/api)
 
 ## Standalone Edition
 
