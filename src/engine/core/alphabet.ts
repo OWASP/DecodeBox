@@ -115,6 +115,47 @@ function digitTable(chars: string, pad: string | null): Int16Array | null {
   return table;
 }
 
+interface PreparedDecoder {
+  chars: string;
+  pad: string | null;
+  width: number;
+  group: number;
+  table: Int16Array | null;
+  padCode: number;
+}
+
+const MAX_PREPARED_DECODERS = 32;
+const preparedDecoders = new Map<string, PreparedDecoder>();
+
+function prepareDecoder(spec: string, size: number): PreparedDecoder {
+  const key = JSON.stringify([spec, size]);
+  const cached = preparedDecoders.get(key);
+
+  if (cached) {
+    preparedDecoders.delete(key);
+    preparedDecoders.set(key, cached);
+    return cached;
+  }
+
+  const { chars, pad } = readAlphabet(spec, size);
+  const prepared: PreparedDecoder = {
+    chars,
+    pad,
+    width: widthFor(size),
+    group: 8 / gcd(8, widthFor(size)),
+    table: digitTable(chars, pad),
+    padCode: pad === null ? -1 : pad.charCodeAt(0),
+  };
+
+  if (preparedDecoders.size >= MAX_PREPARED_DECODERS) {
+    const oldest = preparedDecoders.keys().next().value;
+    if (oldest !== undefined) preparedDecoders.delete(oldest);
+  }
+
+  preparedDecoders.set(key, prepared);
+  return prepared;
+}
+
 function digitOf(table: Int16Array, code: number): number {
   return code < ASCII ? table[code]! : -1;
 }
@@ -160,11 +201,7 @@ export function decodeBaseN(
   options: DecodeOptions = {},
 ): Uint8Array {
   const { removeNonAlphabet = true, strict = false } = options;
-  const { chars, pad } = readAlphabet(spec, size);
-  const width = widthFor(size);
-  const group = 8 / gcd(8, width);
-  const table = digitTable(chars, pad);
-  const padCode = pad === null ? -1 : pad.charCodeAt(0);
+  const { chars, pad, width, group, table, padCode } = prepareDecoder(spec, size);
 
   let body = text;
   if (removeNonAlphabet) {
