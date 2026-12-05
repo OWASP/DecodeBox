@@ -5,6 +5,16 @@ All notable changes to OWASP DecodeBox are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.3.5](https://github.com/OWASP/DecodeBox/compare/v0.3.4...v0.3.5) (2026-12-05)
+
+### Fixed
+
+- **docs:** preserve portal routes and verify published operation pages ([`9d220ce`](https://github.com/OWASP/DecodeBox/commit/9d220cea24e6ad1e9ed79a8c97b72120f9a42f22), [#57](https://github.com/OWASP/DecodeBox/pull/57))
+- **network:** read IPv6 addresses that end in an IPv4 address ([`d9183fc`](https://github.com/OWASP/DecodeBox/commit/d9183fc796534cd63ae1e0a3f89147a4eee9d27b), [#63](https://github.com/OWASP/DecodeBox/pull/63))
+- **network:** refuse stray colons in IPv6 addresses ([`42465f8`](https://github.com/OWASP/DecodeBox/commit/42465f8f2f381f3307bce8b731e8b120702f10d2))
+- **network:** require :: to stand for at least one IPv6 group ([`4d9e9f9`](https://github.com/OWASP/DecodeBox/commit/4d9e9f91253acd740a68bdb77278571ac402131b))
+- **network:** validate embedded IPv4 the same way in both IPv6 parsers ([`f8b736e`](https://github.com/OWASP/DecodeBox/commit/f8b736e251fc47018b22e38be143a4a9831009dd))
+
 ## [0.3.4](https://github.com/OWASP/DecodeBox/compare/v0.3.3...v0.3.4) (2026-12-03)
 
 ### Fixed
