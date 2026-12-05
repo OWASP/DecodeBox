@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { rewrap } from '../../src/engine/core/rewrap';
+import { INVERSES, rewrap } from '../../src/engine/core/rewrap';
 import { codecDirections, codecModeArgument, type CodecDirection } from '../../src/sdk/codecMetadata';
 import catalogue from '../generated/operations.json';
 import { OperationRunner } from './OperationRunner';
@@ -20,26 +20,25 @@ export function CodecLab() {
   const [inverseArgs, setInverseArgs] = useState<OperationArg[]>();
   const choices = codecs.filter((item) => item.direction === mode).map((item) => item.operation);
   const operation = choices.find((item) => item.id === selectedId);
-  const inverseOf = (args: OperationArg[]) => operation && rewrap(
-    [{ uid: 'codec', opId: operation.id, args, disabled: false }], operations, () => 'inverse',
-  );
-  const inverse = operation && inverseOf(operation.args);
-  const partner = inverse && inverse.ok && getPartner(inverse.steps[0]?.opId ?? '', mode);
+  const inverseId = operation && INVERSES[operation.id]?.op;
+  const partner = inverseId && getPartner(inverseId, mode);
   const modeArgument = operation && codecModeArgument(operation);
-  const initialArgs = inverseArgs ?? operation?.args.map((argument) => {
-    if (argument !== modeArgument) return argument;
+  const initialArgs = (inverseArgs ?? operation?.args)?.map((argument) => {
+    if (argument.name !== modeArgument?.name) return argument;
     return { ...argument, value: argument.options?.find((option) => option.toLowerCase() === mode) ?? argument.value };
   });
 
   function swap(output: string, args: OperationArg[]) {
-    const inverse = inverseOf(args);
-    if (!inverse?.ok) return;
+    if (!operation || !partner) return;
+    const inverse = rewrap(
+      [{ uid: 'codec', opId: operation.id, args, disabled: false }], operations, () => 'inverse',
+    );
+    if (!inverse.ok) return;
     const step = inverse.steps[0];
-    const next = step && getPartner(step.opId, mode);
-    if (!next) return;
+    if (!step) return;
     setInput(output);
-    setMode(next.direction);
-    setSelectedId(next.operation.id);
+    setMode(partner.direction);
+    setSelectedId(step.opId);
     setInverseArgs(step.args);
   }
 
@@ -51,7 +50,11 @@ export function CodecLab() {
           {(['encode', 'decode'] as const).map((direction) => (
             <label key={direction}>
               <input type="radio" name={id + '-mode'} checked={mode === direction}
-                onChange={() => { setMode(direction); setSelectedId(''); setInverseArgs(undefined); }} />
+                onChange={() => {
+                  setMode(direction);
+                  if (!modeArgument) setSelectedId('');
+                  setInverseArgs(undefined);
+                }} />
               {direction === 'encode' ? 'Encode' : 'Decode'}
             </label>
           ))}
@@ -67,7 +70,8 @@ export function CodecLab() {
       </div>
       {operation && <>
         <p>{operation.description}</p>
-        <OperationRunner key={operation.id} operation={operation} input={input} onInputChange={setInput}
+        <OperationRunner key={mode + ':' + operation.id} operation={operation} input={input} onInputChange={setInput}
+          modeArgument={modeArgument?.name}
           runLabel={mode === 'encode' ? 'Encode' : 'Decode'} initialArgs={initialArgs}
           onSwap={partner ? swap : undefined} />
       </>}

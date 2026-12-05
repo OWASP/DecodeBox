@@ -2,7 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import type { Arguments } from '../../dist/sdk/decodebox.mjs';
 import { ArgumentField } from './ArgumentsForm';
 import { CopyButton } from './CopyButton';
-import { loadSdk, type Operation, type OperationArg } from './sdk';
+import { exampleInput, loadSdk, type Operation, type OperationArg } from './sdk';
 
 interface Props {
   operation: Operation;
@@ -10,6 +10,7 @@ interface Props {
   onInputChange: (value: string) => void;
   runLabel: string;
   initialArgs?: OperationArg[];
+  modeArgument?: string;
   onSwap?: (output: string, args: OperationArg[]) => void;
 }
 
@@ -19,7 +20,7 @@ interface RunResult {
   args: OperationArg[];
 }
 
-export function OperationRunner({ operation, input, onInputChange, runLabel, initialArgs, onSwap }: Props) {
+export function OperationRunner({ operation, input, onInputChange, runLabel, initialArgs, modeArgument, onSwap }: Props) {
   const id = useId();
   const [args, setArgs] = useState(initialArgs ?? operation.args);
   const [file, setFile] = useState<File>();
@@ -32,21 +33,28 @@ export function OperationRunner({ operation, input, onInputChange, runLabel, ini
     arg.name,
     arg.toggleValue === undefined ? arg.value : { value: String(arg.value), format: arg.toggleValue },
   ]));
-  const exampleInput = file ? 'new Uint8Array(await file.arrayBuffer())' : JSON.stringify(input);
+  const invalid = args.find(arg => arg.type === 'number' && (
+    typeof arg.value !== 'number' || !Number.isFinite(arg.value) ||
+    arg.value < (arg.min ?? -Infinity) || arg.value > (arg.max ?? Infinity)
+  ));
   const example = [
-    ...(file ? ['// file is the File selected by the user.'] : []),
     'await DecodeBox.ready;',
+    ...(file ? [
+      'const file = document.querySelector(\'input[type="file"]\')?.files?.[0];',
+      'if (!file) throw new Error("Select a file first.");',
+      'if (file.size > DecodeBox.capabilities().maxInputLength) throw new Error("File too large.");',
+    ] : []),
     'const output = await DecodeBox.executeOperation(',
     '  ' + JSON.stringify(operation.id) + ',',
-    '  ' + exampleInput + (args.length ? ',' : ''),
-    ...(args.length ? JSON.stringify(values, null, 2).split('\n').map((line) => '  ' + line) : []),
+    '  ' + (file ? 'new Uint8Array(await file.arrayBuffer())' : exampleInput(input)) + (args.length ? ',' : ''),
+    ...(args.length ? JSON.stringify(values, null, 2).replaceAll('<', '\\u003c').split('\n').map((line) => '  ' + line) : []),
     ');',
     'console.log(output);',
   ].join('\n');
 
   async function execute(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (running.current) return;
+    if (running.current || invalid || !event.currentTarget.reportValidity()) return;
     running.current = true;
     setBusy(true);
     setError('');
@@ -73,20 +81,18 @@ export function OperationRunner({ operation, input, onInputChange, runLabel, ini
         {!!args.length && <fieldset className="sdk-arguments">
           <legend>Arguments</legend>
           {args.map((arg, index) => (
-            <div key={arg.name}>
-              <ArgumentField argument={arg} onChange={(next) => {
+            <ArgumentField key={arg.name} argument={arg} fixed={arg.name === modeArgument}
+              defaultValue={operation.args[index]!.value} onChange={(next) => {
                 setArgs((current) => current.map((value, i) => i === index ? next : value));
                 setResult(undefined);
                 setError('');
               }} />
-              <small>Default <code>{JSON.stringify(operation.args[index]?.value)}</code></small>
-            </div>
           ))}
         </fieldset>}
         <div className="sdk-grid">
           <div className="sdk-panel">
             <label htmlFor={id + '-input'}>Input</label>
-            <textarea id={id + '-input'} value={input} rows={7} disabled={!!file}
+            <textarea id={id + '-input'} name="input" value={input} rows={7} disabled={!!file}
               onChange={(event) => { onInputChange(event.currentTarget.value); setResult(undefined); setError(''); }} />
             <div className="sdk-actions">
               {!file && <CopyButton text={input} label="Copy input" />}
@@ -125,8 +131,10 @@ export function OperationRunner({ operation, input, onInputChange, runLabel, ini
       {error && <p className="sdk-error" role="alert">{error}</p>}
       <details className="sdk-example">
         <summary>JavaScript example</summary>
-        <pre className="sdk-code">{example}</pre>
-        <CopyButton text={example} label="Copy JavaScript" />
+        {invalid ? <p>Enter a valid number for {invalid.name}.</p> : <>
+          <pre className="sdk-code">{example}</pre>
+          <CopyButton text={example} label="Copy JavaScript" />
+        </>}
       </details>
     </form>
   );

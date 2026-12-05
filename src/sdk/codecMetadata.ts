@@ -1,12 +1,14 @@
+import { INVERSES } from '../engine/core/rewrap';
 import type { OperationDef } from '../engine/types';
 
 export type CodecDirection = 'encode' | 'decode';
 type CodecOperation = Pick<OperationDef, 'id' | 'category' | 'args'>;
 
 export function codecModeArgument(operation: CodecOperation) {
-  return operation.args.find((arg) => arg.type === 'option' && arg.options?.some(
-    (option) => option.toLowerCase() === 'encode',
-  ) && arg.options.some((option) => option.toLowerCase() === 'decode'));
+  return operation.args.find((arg) =>
+    (arg.name === 'Mode' || arg.name === 'Direction') && arg.type === 'option' &&
+    arg.options?.some((option) => option.toLowerCase() === 'encode') &&
+    arg.options.some((option) => option.toLowerCase() === 'decode'));
 }
 
 // The catalogue uses To/From for format conversions and Encode/Decode for codecs.
@@ -14,7 +16,7 @@ export function codecModeArgument(operation: CodecOperation) {
 export function codecDirections(operation: CodecOperation): CodecDirection[] {
   const { id, category } = operation;
   if (codecModeArgument(operation)) return ['encode', 'decode'];
-  if (category === 'Data format') {
+  if (category === 'Data format' || Object.hasOwn(INVERSES, id)) {
     if (/^to-|(?:^|-)escape(?:-|$)/.test(id)) return ['encode'];
     if (/^from-|(?:^|-)unescape(?:-|$)/.test(id)) return ['decode'];
   }

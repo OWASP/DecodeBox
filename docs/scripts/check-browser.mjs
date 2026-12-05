@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import sdk from '../../dist/sdk/decodebox.mjs';
 
@@ -26,7 +27,8 @@ for (const query of ['', '?q=a%2Fb&tag=one&tag=two']) {
   assert.equal(direct.status, 200, target);
 }
 
-const sdkPath = args.includes('--local-dev') ? new URL('sdk-local.js', landing).pathname : '/api.js';
+const localDev = args.includes('--local-dev');
+const sdkPath = localDev ? new URL('sdk-local.js', landing).pathname : '/api.js';
 const launchOptions = args.includes('--single-process')
   ? { args: ['--single-process', '--no-zygote'] }
   : { channel: 'chrome' };
@@ -34,11 +36,15 @@ const browser = await chromium.launch(launchOptions);
 try {
   const page = await browser.newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
   const sdkResponses = [];
-  const external = [];
+  const unexpectedRequests = [];
   await page.route('**/*', route => {
-    const url = new URL(route.request().url());
-    if (url.origin === landing.origin) return route.continue();
-    external.push(url.href);
+    const request = route.request();
+    const url = new URL(request.url());
+    // Rspack requests compilation of route modules when first opened in development.
+    const compile = localDev && request.method() === 'POST' && url.pathname === '/_rspack/lazy/trigger' &&
+      request.postData()?.startsWith('lazy-compilation-proxy|');
+    if (url.origin === landing.origin && (request.method() === 'GET' || compile)) return route.continue();
+    unexpectedRequests.push(url.href);
     return route.abort();
   });
   const errors = [];
@@ -98,8 +104,12 @@ try {
 
   async function copy(name, expected) {
     await button(name).click();
-    await page.waitForFunction(async (value) => (await globalThis.navigator.clipboard.readText()).includes(value), expected);
+    await page.waitForFunction(async value => (await globalThis.navigator.clipboard.readText()) === value, expected);
   }
+
+  const input = page.getByLabel('Input', { exact: true });
+  const alert = page.getByRole('alert');
+  const example = page.locator('.sdk-example pre');
 
   await open('', 'DecodeBox Developer Portal');
   await page.getByRole('button', { name: /^Search/ }).click();
@@ -112,48 +122,211 @@ try {
   await reference.waitFor();
 
   await open('operations-explorer/', 'Operations Explorer');
-  await page.getByLabel('Search operations', { exact: true }).fill('base64');
+  const search = page.getByLabel('Search operations', { exact: true });
   const operation = page.getByRole('combobox', { name: 'Operation', exact: true });
+  const run = button('Run operation');
+  await search.fill('no-such-operation');
+  await page.getByText('0 operations', { exact: true }).waitFor();
+  await search.fill('atob base64');
   await operation.selectOption({ label: 'From Base64' });
-  await page.getByLabel('Input', { exact: true }).fill('SGVsbG8=');
-  await button('Run operation').click();
+  assert.equal(await operation.locator('optgroup').getAttribute('label'), 'Data format');
+  const link = page.getByRole('link', { name: 'Operation reference', exact: true });
+  assert.equal(await link.getAttribute('href'), new URL('operations/from-base64.html', landing).pathname);
+  await input.fill('SGVsbG8=');
+  const sdkUrl = new URL(sdkPath, landing).href;
+  const sdkScript = page.locator('script[src="' + sdkPath + '"]');
+  await page.route(sdkUrl, route => route.abort('aborted'), { times: 1 });
+  await run.click();
+  await alert.filter({ hasText: 'Could not load' }).waitFor();
+  await page.route(sdkUrl, route => route.fulfill({
+    contentType: 'application/javascript', body: 'globalThis.DecodeBox = {};',
+  }), { times: 1 });
+  await run.click();
+  await alert.filter({ hasText: 'did not initialize' }).waitFor();
+  assert.equal(await sdkScript.count(), 0);
+  await run.click();
   await expectOutput('Hello');
+  assert.equal(await page.evaluate(() => globalThis.DecodeBox.buildId), sdk.buildId);
   await copy('Copy input', 'SGVsbG8=');
   await copy('Copy output', 'Hello');
   await page.getByText('JavaScript example', { exact: true }).click();
-  await copy('Copy JavaScript', 'DecodeBox.executeOperation(');
+  assert.match(await example.textContent(), /DecodeBox\.executeOperation\(/);
+  await copy('Copy JavaScript', await example.textContent());
   await page.getByLabel('Remove non-alphabet chars', { exact: true }).uncheck();
-  await page.getByLabel('Input', { exact: true }).fill('%%%');
-  await button('Run operation').click();
-  await page.getByRole('alert').filter({ hasText: /not in this alphabet/ }).waitFor();
-  await page.getByLabel('Search operations', { exact: true }).fill('sha-256');
+  await input.fill('%%%');
+  await run.click();
+  await alert.filter({ hasText: /not in this alphabet/ }).waitFor();
+
+  await search.fill('');
+  await operation.selectOption('xor');
+  await input.fill('A');
+  await page.getByLabel('Key format').selectOption('Base64');
+  await page.getByLabel('Key', { exact: true }).fill('Aw==');
+  await run.click();
+  await expectOutput('B');
+  assert.match(await example.textContent(), /"format": "Base64"/);
+
+  await operation.selectOption('comment');
+  await page.getByText(/This operation controls a recipe/).waitFor();
+  const markup = '</script><img id="injected" src="x">';
+  await page.getByLabel('Text', { exact: true }).fill(markup);
+  await input.fill(markup);
+  await run.click();
+  await expectOutput(markup);
+  assert.equal(await page.locator('#injected').count(), 0);
+  assert.ok(!(await example.textContent()).includes('</script>'));
+
+  await search.fill('sha-256');
   await operation.selectOption('sha-256');
-  await page.getByLabel('Use a file', { exact: true }).setInputFiles({
-    name: 'example.txt', mimeType: 'text/plain', buffer: Buffer.from('abc'),
+  const upload = buffer => page.getByLabel('Use a file', { exact: true }).setInputFiles({
+    name: 'example.txt', mimeType: 'text/plain', buffer,
   });
-  await button('Run operation').click();
+  await upload(Buffer.from('abc'));
+  assert(await input.isDisabled());
+  assert.match(await example.textContent(), /const file = document\.querySelector/);
+  assert.match(await example.textContent(), /await file\.arrayBuffer\(\)/);
+  await run.click();
   await expectOutput('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  const limit = sdk.capabilities().maxInputLength;
+  const boundary = Buffer.alloc(limit, 97);
+  await upload(boundary);
+  await run.click();
+  await expectOutput(createHash('sha256').update(boundary).digest('hex'));
+  await upload(Buffer.alloc(limit + 1));
+  await run.click();
+  await alert.filter({ hasText: 'File exceeds the SDK input limit' }).waitFor();
+  await expectOutput('');
+  await button('Clear file').click();
+  assert(await input.isEnabled());
+  assert.equal(await input.inputValue(), markup);
+  assert.equal(await sdkScript.count(), 1);
 
   await open('detection/', 'Auto Detection Lab');
-  await page.getByLabel('Input', { exact: true }).fill('SGVsbG8=');
-  await button('Detect').click();
+  const detect = button('Detect');
+  assert(await detect.isDisabled());
+  await input.fill('SGVsbG8=');
+  await detect.click();
   const results = page.getByRole('region', { name: 'Detection results' });
-  await results.getByText(/Base64.*confidence/).waitFor();
-  await copy('Copy results', '"id": "from-base64"');
-  await copy('Copy JavaScript', 'DecodeBox.detect(');
+  await results.getByText(/Base64.*% confidence/).click();
+  await results.getByText('Hello', { exact: true }).waitFor();
+  await results.locator('li strong').first().waitFor();
+  await results.getByText('Raw SDK result').click();
+  const raw = await results.locator(':scope > details pre').textContent();
+  assert(JSON.parse(raw).some(candidate => candidate.id === 'from-base64'));
+  await copy('Copy input', 'SGVsbG8=');
+  await copy('Copy results', raw);
+  const detectExample = page.getByRole('region', { name: 'JavaScript example' }).locator('pre');
+  assert.match(await detectExample.textContent(), /DecodeBox\.detect\("SGVsbG8="\)/);
+  await copy('Copy JavaScript', await detectExample.textContent());
+  await input.fill('!');
+  assert.equal(await results.locator('li').count(), 0);
+  await detect.click();
+  await results.getByText('No formats detected.').waitFor();
+  await copy('Copy results', '[]');
+  await input.fill('41424344');
+  await detect.click();
+  await results.getByText(/candidates found/).waitFor();
+  assert(await results.locator('li summary').count() > 1);
+  await input.fill('x'.repeat(limit + 1));
+  assert.match(await detectExample.textContent(), /textarea\[name=input\]/);
+  await detect.click();
+  await alert.filter({ hasText: 'exceeds limit' }).waitFor();
 
   await open('encoding-decoding/', 'Encoding & Decoding Lab');
-  await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption({ label: 'To Base64' });
-  await page.getByLabel('Input', { exact: true }).fill('Hello');
-  await button('Encode').click();
+  const format = page.getByRole('combobox', { name: 'Format', exact: true });
+  const encode = button('Encode');
+  const decode = button('Decode');
+  const swap = button('Swap');
+  await format.selectOption({ label: 'To Base64' });
+  await input.fill('Hello');
+  await encode.click();
   await expectOutput('SGVsbG8=');
-  await button('Swap').click();
-  assert.equal(await page.getByLabel('Input', { exact: true }).inputValue(), 'SGVsbG8=');
-  await button('Decode').click();
+  await swap.click();
+  assert.equal(await input.inputValue(), 'SGVsbG8=');
+  await decode.click();
   await expectOutput('Hello');
+  await swap.click();
+
+  await format.selectOption('to-base');
+  const radix = page.getByLabel('Radix');
+  assert.equal(await radix.inputValue(), '36');
+  await input.fill('255');
+  for (const invalid of ['', '1', '37']) {
+    await radix.fill(invalid);
+    assert.equal(await radix.evaluate(field => field.checkValidity()), false);
+    await encode.click();
+    await expectOutput('');
+    assert.equal(await example.count(), 0);
+  }
+  await radix.fill('16');
+  await encode.click();
+  await expectOutput('ff');
+  await swap.click();
+  assert.equal(await format.inputValue(), 'from-base');
+  assert.equal(await radix.inputValue(), '16');
+  await decode.click();
+  await expectOutput('255');
+  await swap.click();
+
+  await format.selectOption('to-bech32');
+  await page.getByLabel('Input format').selectOption('Hex');
+  await input.fill('4142');
+  await encode.click();
+  await expectOutput('bc1g9pqpqva22');
+  await swap.click();
+  assert.equal(await page.getByLabel('Output format').inputValue(), 'Hex');
+  await decode.click();
+  await expectOutput('4142');
+  await swap.click();
+
+  await format.selectOption('to-nato');
+  await input.fill('A');
+  await encode.click();
+  await expectOutput('Alfa');
+  assert.equal(await swap.count(), 0);
+  await format.selectOption('parity-bit');
+  const direction = page.getByLabel('Direction');
+  assert(await direction.isDisabled());
+  assert.equal(await direction.inputValue(), 'Encode');
+  await encode.click();
+  await expectOutput('001000001');
+  await page.getByRole('radio', { name: 'Decode' }).check();
+  assert.equal(await format.inputValue(), 'parity-bit');
+  assert.equal(await input.inputValue(), 'A');
+  assert.equal(await direction.inputValue(), 'Decode');
+  await expectOutput('');
+  await input.fill('001000001');
+  await decode.click();
+  await expectOutput('OK: A');
+  assert.equal(await swap.count(), 0);
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open('operations-explorer/', 'Operations Explorer');
+  await page.locator('html.dark').waitFor();
+  await search.focus();
+  await page.keyboard.press('Tab');
+  assert(await operation.evaluate(field => field.matches(':focus-visible') &&
+    parseFloat(globalThis.getComputedStyle(field).outlineWidth) > 0));
+  await operation.selectOption('to-base64');
+  const longInput = 'X'.repeat(500);
+  await input.fill(longInput);
+  await run.click();
+  await expectOutput(Buffer.from(longInput).toString('base64'));
+  await page.getByText('JavaScript example', { exact: true }).click();
+  assert(await page.locator('.sdk-tool').evaluate(tool =>
+    [...tool.querySelectorAll('input, select, textarea, button, pre')].every(field => {
+      const { left, right } = field.getBoundingClientRect();
+      return left >= 0 && right <= globalThis.innerWidth;
+    })), 'Playground controls overflow the mobile viewport');
+  await page.evaluate(() => {
+    globalThis.navigator.clipboard.writeText = () => Promise.reject(new Error('Permission denied'));
+  });
+  await button('Copy output').click();
+  await page.getByText('Copy failed', { exact: true }).waitFor();
 
   assert.deepEqual(errors, [], 'Unexpected browser errors');
-  assert.deepEqual(external, [], 'Portal attempted to make an external request');
+  assert.deepEqual(unexpectedRequests, [], 'Portal attempted an external request or upload');
   assert.ok(sdkResponses.includes(200), `Browser did not load ${sdkPath}`);
   console.log(`Verified portal navigation, search, refresh and all three labs using ${sdkPath}.`);
 } finally {

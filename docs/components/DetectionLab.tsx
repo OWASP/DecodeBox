@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CopyButton } from './CopyButton';
-import { loadSdk } from './sdk';
+import { exampleInput, loadSdk } from './sdk';
 
 type Sdk = Awaited<ReturnType<typeof loadSdk>>;
 type DetectionResults = Awaited<ReturnType<Sdk['detect']>>;
@@ -15,13 +15,14 @@ export function DetectionLab() {
 
   const example = [
     'await DecodeBox.ready;',
-    `const candidates = await DecodeBox.detect(${JSON.stringify(input)});`,
+    `const candidates = await DecodeBox.detect(${exampleInput(input)});`,
     'console.log(candidates);',
   ].join('\n');
   const raw = result === null ? '' : JSON.stringify(result, null, 2);
 
   async function detect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || !input) return;
     setPending(true);
     setResult(null);
     setError('');
@@ -49,6 +50,7 @@ export function DetectionLab() {
           <label htmlFor={`${id}-input`}>Input</label>
           <textarea
             id={`${id}-input`}
+            name="input"
             value={input}
             onChange={(event) => updateInput(event.target.value)}
             placeholder="Paste encoded or unfamiliar text"
