@@ -580,26 +580,88 @@ test('Pages and milestone publication both require successful push CI and CodeQL
   } finally { fs.rmSync(bin, { recursive: true, force: true }); }
 });
 
-test('Pages verification enforces one budget for propagation and browser execution', () => {
+test('Pages verification enforces one budget for propagation and browser execution', t => {
   const { deploy } = YAML.parse(fs.readFileSync('.github/workflows/deploy-pages.yml', 'utf8')).jobs;
   const step = deploy.steps.at(-1);
   assert(step['timeout-minutes'] < deploy['timeout-minutes']);
-  assert.match(step.run, /timeout -k 5 "\$budget" bash/);
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'pages-verify-'));
-  try {
-    const script = (name, body) => fs.writeFileSync(path.join(bin, name), '#!/bin/bash\n' + body, { mode: 0o755 });
-    script('gh', 'echo \'{"source":{"branch":"gh-pages","path":"/"},"html_url":"https://example.test/"}\'');
-    script('npm', 'exit "$BYTE_STATUS"');
-    script('node', 'exit "$BROWSER_STATUS"');
-    const run = (bytes, browser, seconds) => spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
-      input: step.run, encoding: 'utf8', timeout: 5000,
-      env: { PATH: bin + ':/usr/bin:/bin', BYTE_STATUS: String(bytes), BROWSER_STATUS: String(browser),
-        RUNNER_TEMP: bin, GITHUB_REPOSITORY: 'fixture/repo', PAGES_DEADLINE: String(Math.floor(Date.now()/1000) + seconds) },
+  assert(step.run.includes('timeout -k 5 "$budget" bash'));
+
+  const bin = fs.mkdtempSync('/tmp/pages-verify-');
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const operations = path.join(bin, 'dist/docs/operations');
+  const log = path.join(bin, 'calls');
+  const propagated = path.join(bin, 'propagated');
+  fs.mkdirSync(operations, { recursive: true });
+  fs.writeFileSync(path.join(operations, '../index.html'), 'landing bytes');
+  fs.writeFileSync(path.join(operations, 'index.html'), 'catalogue bytes');
+  const script = (name, body) => fs.writeFileSync(path.join(bin, name), '#!/bin/bash\nset -eu\n' + body, { mode: 0o755 });
+  script('date', 'echo 1000');
+  script('gh', `printf '{"source":{"branch":"gh-pages","path":"/"},"html_url":"%s"}' "$SITE"`);
+  script('npm', `echo sdk >> calls
+[[ "$*" == "run check:sdk-dist -- --site $RUNNER_TEMP/published $SITE" ]]
+exit "$SDK_STATUS"`);
+  script('curl', `[[ $# == 8 && $1 == -fsS && $2 == --max-time && $3 == 30 && $4 == -o && $6 == -w && $7 == "%{http_code}" ]]
+case "$8" in
+  "$EXPECTED_BASE/docs/") echo landing >> calls; body=$LANDING ;;
+  "$EXPECTED_BASE/docs/operations/from-base64.html")
+    echo operation >> calls
+    body=$OPERATION
+    if [[ $RETRY == propagate && ! -e propagated ]]; then body=stale; fi ;;
+  *) echo "Unexpected URL: $8" >&2; exit 2 ;;
+esac
+[[ "$body" != missing ]] || exit 22
+printf '%s' "$body" > "$5"
+printf '%s' "$HTTP_STATUS"`);
+  script('node', `case "$1" in
+  scripts/check-sdk-browser.mjs) echo sdk-browser >> calls; [[ $# == 2 ]] ;;
+  docs/scripts/check-browser.mjs) echo portal-browser >> calls; [[ $# == 3 && $3 == from-base64.html ]] ;;
+  *) exit 2 ;;
+esac
+[[ "$2" == "$EXPECTED_BASE/" ]]
+if [[ "$1" == "$SLOW_BROWSER" ]]; then exec /bin/sleep 20; fi
+if [[ "$1" == "$FAIL_BROWSER" ]]; then exit 1; fi`);
+  script('sleep', `[[ "$1" == 20 ]]
+echo retry >> calls
+case "$RETRY" in
+  propagate) [[ ! -e propagated ]] && touch propagated ;;
+  timeout) exec /bin/sleep 20 ;;
+  *) exit 1 ;;
+esac`);
+
+  const project = 'https://example.test/DecodeBox';
+  function run(env, status, calls) {
+    fs.writeFileSync(log, '');
+    fs.rmSync(propagated, { force: true });
+    const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+      input: step.run, cwd: bin, encoding: 'utf8', timeout: 8000,
+      env: { PATH: bin + ':/usr/bin:/bin', RUNNER_TEMP: bin, GITHUB_REPOSITORY: 'fixture/repo',
+        SITE: project + '/', EXPECTED_BASE: project, SDK_STATUS: '0', HTTP_STATUS: '200', FAIL_BROWSER: '', SLOW_BROWSER: '',
+        LANDING: 'landing bytes', OPERATION: 'operation bytes', RETRY: 'stop', PAGES_DEADLINE: '1010', ...env },
     });
-    assert.equal(run(0, 0, 10).status, 0);
-    for (const result of [run(1, 0, 2), run(0, 1, 10), run(0, 0, -1)]) {
-      assert.equal(result.status, 1, result.stderr);
-      assert(!result.stdout.includes('is serving this build'));
-    }
-  } finally { fs.rmSync(bin, { recursive: true, force: true }); }
+    assert.ifError(result.error);
+    assert.equal(result.status, status, result.stderr + result.stdout);
+    assert.equal(result.stdout.includes('is serving this build'), status === 0);
+    assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split(/\n/).filter(Boolean), calls);
+    return result;
+  }
+
+  assert.match(run({}, 1, []).stdout, /No generated operation page/);
+  fs.writeFileSync(path.join(operations, 'from-base64.html'), 'operation bytes');
+  const pages = ['sdk', 'landing', 'operation'];
+  const success = [...pages, 'sdk-browser', 'portal-browser'];
+  run({}, 0, success);
+  run({ SITE: project }, 0, success);
+  run({ SITE: 'https://example.test/', EXPECTED_BASE: 'https://example.test' }, 0, success);
+  for (const body of ['missing', 'stale']) {
+    run({ LANDING: body }, 1, ['sdk', 'landing', 'retry']);
+    run({ OPERATION: body }, 1, [...pages, 'retry']);
+  }
+  run({ HTTP_STATUS: '302' }, 1, ['sdk', 'landing', 'retry']);
+  run({ RETRY: 'propagate' }, 0, [...pages, 'retry', ...success]);
+  run({ SDK_STATUS: '1' }, 1, ['sdk', 'retry']);
+  run({ FAIL_BROWSER: 'scripts/check-sdk-browser.mjs' }, 1, [...pages, 'sdk-browser']);
+  run({ FAIL_BROWSER: 'docs/scripts/check-browser.mjs' }, 1, success);
+  run({ PAGES_DEADLINE: '999' }, 1, []);
+  run({ OPERATION: 'stale', PAGES_DEADLINE: '1001', RETRY: 'timeout' }, 1, [...pages, 'retry']);
+  run({ SLOW_BROWSER: 'docs/scripts/check-browser.mjs', PAGES_DEADLINE: '1001' }, 1, success);
 });

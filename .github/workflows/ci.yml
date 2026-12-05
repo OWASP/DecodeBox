@@ -39,6 +39,9 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            docs/package-lock.json
 
       - name: Install clean packages
         run: npm clean-install
@@ -54,6 +57,28 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Build and verify the Developer Portal
+        if: matrix.node-version == '24'
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build:site
+          npm run typecheck
+
+      - name: Check portal redirects, navigation and direct refresh in Chrome
+        if: matrix.node-version == '24'
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort &
+          preview=$!
+          (cd docs && exec node node_modules/@rspress/core/bin/rspress.js dev --host 127.0.0.1 --port 3000) &
+          dev=$!
+          trap 'kill "$dev" "$preview" 2>/dev/null || true' EXIT
+          for port in 4173 3000; do
+            site="http://127.0.0.1:$port/"
+            curl -fsS --retry 20 --retry-delay 1 --retry-connrefused --max-time 10 "${site}docs/" -o /dev/null
+            node docs/scripts/check-browser.mjs "$site"
+          done
 
       - name: Verify SDK distribution
         run: npm run check:sdk-dist
@@ -167,3 +192,31 @@ jobs:
       # reported but do not block, to keep the signal actionable.
       - name: Audit
         run: npm audit --audit-level=high
+
+  docs-audit:
+    name: Docs dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use Node LTS
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: Install clean packages
+        run: npm clean-install --prefix docs
+
+      # TypeDoc 0.28.20 uses minimatch's matchOne method, removed in patched
+      # minimatch 11. An override passes the audit but breaks SDK reference
+      # generation. Keep reporting the moderate build-time findings for the
+      # trusted repository inputs and fail on high or critical findings.
+      - name: Audit
+        run: npm audit --prefix docs --audit-level=high

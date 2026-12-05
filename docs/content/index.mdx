@@ -1,0 +1,53 @@
+---
+pageType: custom
+head:
+  - [link, { rel: canonical, href: 'https://decodebox.owasp.org/docs/' }]
+---
+
+import { withBase } from "@rspress/core/runtime";
+
+<main className="portal-home">
+
+<div className="portal-intro">
+
+# DecodeBox Developer Portal
+
+Identify, decode and transform data in your own applications with the OWASP DecodeBox SDK.
+
+<div className="portal-actions">
+
+<a href={withBase("/guide/quick-start.html")}>Quick Start</a>
+<a href={withBase("/sdk-reference/")}>SDK Reference</a>
+
+</div>
+
+</div>
+
+<figure className="portal-sample">
+
+<figcaption>Decode Base64 in the browser</figcaption>
+
+```js
+await DecodeBox.ready;
+const output = await DecodeBox.executeOperation(
+  "from-base64",
+  "SGVsbG8="
+);
+console.log(output); // Hello
+```
+
+</figure>
+
+<div className="portal-destinations">
+
+### <a href={withBase("/guide/")}>Integration guides</a>
+
+Load the SDK in a browser or Node.js.
+
+### <a href={withBase("/operations/")}>Operation reference</a>
+
+Look up arguments, defaults and aliases.
+
+</div>
+
+</main>

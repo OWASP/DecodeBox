@@ -26,11 +26,14 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 - **Capture the flag (CTF).** Search decoded layers for flag patterns, review ranked hints for
   the next transformation, and copy the findings into a Markdown report.
 
-## JavaScript SDK
+## Documentation
 
-Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled GraalJS.
-Add this snippet to an HTML page
-and open the console to see `Hello`. The hosted SDK runs in the browser without a local build.
+[DecodeBox Developer Portal](https://decodebox.owasp.org/docs/) — integration guides, the generated
+SDK reference, and the full operation catalogue.
+
+Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled
+GraalJS. Add this snippet to an HTML page and open the console to see `Hello`. The hosted SDK runs
+in the browser without a local build.
 
 ```html
 <meta charset="utf-8">
@@ -43,15 +46,16 @@ and open the console to see `Hello`. The hosted SDK runs in the browser without 
 </script>
 ```
 
-The [SDK guide](docs/sdk/README.md) explains the distribution paths and versioning.
-To use the SDK before deployment, follow
-[local and offline setup](docs/sdk/README.md#local-development--offline-usage).
+The portal's integration guides explain the distribution paths, versioning, and offline setup.
 
 ## Development
 
-Use Node.js 24, run `npm ci`, then `npm run dev`. The [development guide](docs/development.md)
-covers regression tests and builds for the site, standalone application and SDK. See the
-[documentation index](docs/README.md) for the project layout and API reference.
+Use Node.js 24. Install dependencies and start the development server:
+
+```bash
+npm ci
+npm run dev
+```
 
 ## Standalone Edition
 
@@ -71,7 +75,7 @@ anyone with the link can read it. Report vulnerabilities privately through the
 
 For decoding errors, include a small, non-sensitive sample, your recipe, and the expected result.
 Contributions to operations should include test vectors. Follow the
-[OWASP contributing guidelines](https://github.com/OWASP/.github/blob/master/CONTRIBUTING.md)
+[OWASP contributing guidelines](https://raw.githubusercontent.com/OWASP/.github/master/CONTRIBUTING.md)
 and [Code of Conduct](https://policy.owasp.org/operational/code-of-conduct).
 
 ## Project Leader

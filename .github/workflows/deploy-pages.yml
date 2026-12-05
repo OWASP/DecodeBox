@@ -71,6 +71,9 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            docs/package-lock.json
 
       - name: Install clean packages
         run: npm clean-install
@@ -78,11 +81,19 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Build the Developer Portal
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build:site
+          npm run typecheck
+
       - name: Verify the build is static and complete
         run: |
           npm run check:sdk-dist -- --site
           test -s dist/index.html || { echo "::error::dist/index.html is missing"; exit 1; }
           test -s dist/decodebox.html || { echo "::error::dist/decodebox.html is missing - the download button would 404"; exit 1; }
+          test -s dist/docs/index.html || { echo "::error::dist/docs/index.html is missing"; exit 1; }
           node --experimental-vm-modules -e '
             const fs = require("node:fs");
             const vm = require("node:vm");
@@ -133,11 +144,21 @@ jobs:
           (( remaining > 0 ))
           budget=$((remaining < 1200 ? remaining : 1200))
           timeout -k 5 "$budget" bash -eu -o pipefail -c '
-            until npm run check:sdk-dist -- --site "$RUNNER_TEMP/published" "$1"; do
-              echo "Waiting for Pages to serve the complete verified build."
+            operation=$(find dist/docs/operations -maxdepth 1 -type f -name "*.html" ! -name index.html -print -quit)
+            [[ -n "$operation" ]] || { echo "::error::No generated operation page in dist/docs/operations/"; exit 1; }
+            verify_page() {
+              local status
+              status=$(curl -fsS --max-time 30 -o "$RUNNER_TEMP/docs.html" -w "%{http_code}" "$1") &&
+                [[ "$status" == 200 ]] && cmp -s "$2" "$RUNNER_TEMP/docs.html"
+            }
+            until npm run check:sdk-dist -- --site "$RUNNER_TEMP/published" "$1" &&
+              verify_page "${1%/}/docs/" dist/docs/index.html &&
+              verify_page "${1%/}/${operation#dist/}" "$operation"; do
+              echo "Waiting for Pages to serve the complete verified build, including /docs/."
               sleep 20
             done
             node scripts/check-sdk-browser.mjs "${1%/}/"
+            node docs/scripts/check-browser.mjs "${1%/}/" "${operation##*/}"
           ' verify-pages "$url" || {
             echo "::error::Pages did not serve and execute the verified build within the available time."
             exit 1
