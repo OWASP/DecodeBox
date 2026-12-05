@@ -235,3 +235,54 @@ describe('guessing by brute force', () => {
     expect(found.some((c) => c.id.startsWith('brute-rot')), 'claimed a rotation').toBe(false);
   });
 });
+
+describe('embedded detection candidate limits', () => {
+  for (const count of [63, 64, 65, 255, 256, 257]) {
+    it(`finds a valid Base64 payload after ${count} invalid candidates`, async () => {
+      const decoys = Array.from({ length: count }, () => 'AAAAAAAA').join('!');
+      const input = `${decoys}!token=dGhlIHNlY3JldA==`;
+
+      const result = await autoDecode(input);
+
+      expect(result.embedded?.map((item) => item.decoded)).toContain('the secret');
+    });
+  }
+
+  it('finds a valid payload after many long malformed Base64 candidates', async () => {
+    const decoys = Array.from({ length: 257 }, () => 'A'.repeat(64)).join('!');
+    const input = `${decoys}!token=dGhlIHNlY3JldA==`;
+
+    const result = await autoDecode(input);
+
+    expect(result.embedded?.map((item) => item.decoded)).toContain('the secret');
+  });
+
+  it('finds a valid payload after 513 long malformed Base64 candidates', async () => {
+    const decoys = Array.from({ length: 513 }, () => 'A'.repeat(64)).join('!');
+    const input = `${decoys}!token=dGhlIHNlY3JldA==`;
+
+    const result = await autoDecode(input);
+
+    expect(result.embedded?.map((item) => item.decoded)).toContain('the secret');
+  });
+
+  it('finds Hex after 64 invalid Base64 candidates', () => {
+    const decoys = Array.from({ length: 64 }, () => '////////').join('!');
+    const result = findEmbedded(`${decoys}!hex=74686520736563726574`);
+
+    expect(result.some((item) => item.format === 'Hex' && item.decoded === 'the secret')).toBe(true);
+  });
+
+  it('finds URL encoding after 64 invalid Base64 candidates', () => {
+    const decoys = Array.from({ length: 64 }, () => 'AAAAAAAA').join('!');
+    const result = findEmbedded(`${decoys}!token=%74%68%65%20%73%65%63%72%65%74`);
+
+    expect(result.some((item) => item.format === 'URL encoding' && item.decoded === 'the secret')).toBe(true);
+  });
+
+  it('handles a 64 KiB input containing many malformed candidates', () => {
+    const input = ('AAAAAAAA!').repeat(8192).slice(0, 64 * 1024);
+
+    expect(findEmbedded(input)).toEqual([]);
+  });
+});
