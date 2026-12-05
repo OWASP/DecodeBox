@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Application } from 'typedoc';
+import { argumentCells } from './operation-arguments.mjs';
 
 const site = new URL('../content/', import.meta.url);
 const dist = new URL('../../dist/', import.meta.url);
@@ -15,10 +16,14 @@ for (const directory of [...destinations, generated]) {
 const sdk = await import(new URL('sdk/decodebox.mjs', dist));
 await sdk.ready;
 
-const field = (value) => String(value)
-  .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  .replaceAll('{', '&#123;').replaceAll('}', '&#125;').replaceAll('|', '&#124;')
-  .replaceAll('`', '&#96;').replace(/\r?\n/g, ' ');
+// Encode literal metadata before MDX interprets Markdown, HTML or table delimiters.
+const field = (value) => String(value).replace(
+  /[&<>{}|`\\*_~[\]#\r\n-]/g, (char) => {
+    const entity = `&#${char.charCodeAt(0)};`;
+    // MDX trims spaces adjacent to a newline inside a single text node.
+    return char === '\n' || char === '\r' ? `<span>${entity}</span>` : entity;
+  },
+);
 
 const [operationsDir, referenceDir, publicDir] = destinations;
 const operations = sdk.listOperations().sort((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -50,18 +55,7 @@ for (const operation of operations) {
       if (!arg.name || !arg.type || arg.value === undefined) {
         throw new Error('Incomplete argument metadata: ' + id);
       }
-      const constraints = [
-        arg.options?.map((option) => {
-          const label = arg.optionLabels?.[option];
-          return label && label !== option ? label + ' (' + option + ')' : option;
-        }).join(', '),
-        arg.toggleValues && 'Formats: ' + arg.toggleValues.join(', '),
-        arg.toggleValue && 'Default format: ' + arg.toggleValue,
-        arg.min !== undefined && 'Minimum: ' + arg.min,
-        arg.max !== undefined && 'Maximum: ' + arg.max,
-        arg.hint,
-      ].filter(Boolean).join('. ');
-      lines.push('| ' + [arg.name, arg.type, JSON.stringify(arg.value), constraints].map(field).join(' | ') + ' |');
+      lines.push('| ' + argumentCells(arg).map(field).join(' | ') + ' |');
     }
   }
   await writeFile(new URL(id + '.md', operationsDir), lines.join('\n') + '\n');
@@ -79,7 +73,7 @@ await writeFile(new URL('operations.json', generated), JSON.stringify(operations
 
 const typedoc = await Application.bootstrapWithPlugins({
   plugin: ['typedoc-plugin-markdown'],
-  entryPoints: [fileURLToPath(new URL('sdk/decodebox.d.mts', dist))],
+  entryPoints: [fileURLToPath(new URL('sdk/decodebox.d.mts', dist)).replaceAll('\\', '/')],
   tsconfig: fileURLToPath(new URL('../typedoc.tsconfig.json', import.meta.url)),
   name: 'DecodeBox SDK reference',
   readme: 'none',

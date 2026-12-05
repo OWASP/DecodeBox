@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@rspress/core';
+import { redirectPortal } from './scripts/portal-redirect.ts';
 
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const base = '/docs/';
@@ -10,7 +11,8 @@ export default defineConfig({
   root: fromHere('./content'),
   outDir: fromHere(process.env.NODE_ENV === 'development' ? './.rspress-dev' : '../dist/docs'),
   base,
-  route: { cleanUrls: false },
+  // Keep the directory URL after hydration while emitting .html operation pages.
+  route: { cleanUrls: false, cleanUrlsRedirect: false },
   siteOrigin: 'https://decodebox.owasp.org',
   title: 'DecodeBox Developer Portal',
   description: 'Guides and SDK reference for OWASP DecodeBox.',
@@ -24,6 +26,7 @@ export default defineConfig({
     output: { cleanDistPath: true },
     server: {
       setup({ action, server }) {
+        server.middlewares.use(redirectPortal);
         if (action !== 'dev') return;
         const sdk = readFileSync(fromHere('../dist/api.js'));
         server.middlewares.use((request, response, next) => {

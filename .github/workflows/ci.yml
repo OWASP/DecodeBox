@@ -66,6 +66,20 @@ jobs:
           npm run build:site
           npm run typecheck
 
+      - name: Check portal redirects, navigation and direct refresh in Chrome
+        if: matrix.node-version == '24'
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort &
+          preview=$!
+          (cd docs && exec node node_modules/@rspress/core/bin/rspress.js dev --host 127.0.0.1 --port 3000) &
+          dev=$!
+          trap 'kill "$dev" "$preview" 2>/dev/null || true' EXIT
+          for port in 4173 3000; do
+            site="http://127.0.0.1:$port/"
+            curl -fsS --retry 20 --retry-delay 1 --retry-connrefused --max-time 10 "${site}docs/" -o /dev/null
+            node docs/scripts/check-browser.mjs "$site"
+          done
+
       - name: Verify SDK distribution
         run: npm run check:sdk-dist
 

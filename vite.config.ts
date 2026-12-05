@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { redirectPortal } from './docs/scripts/portal-redirect.ts';
 
 /**
  * Injects the Content Security Policy into the built index.html.
@@ -212,7 +213,13 @@ export default defineConfig(({ mode }) => {
   const standalone = mode === 'standalone';
 
   return {
-    plugins: [react(), standalone ? standalonePlugin() : cleanSiteOutput(), cspPlugin()],
+    plugins: [
+      react(), standalone ? standalonePlugin() : cleanSiteOutput(), cspPlugin(),
+      {
+        name: 'decodebox-portal-preview',
+        configurePreviewServer(server) { server.middlewares.use(redirectPortal); },
+      },
+    ],
 
     // Shown in the download dialog, so somebody holding a copy can tell which
     // one it is. A standalone build never updates itself, which makes "when is
