@@ -73,26 +73,33 @@ const KINDS: Kind[] = [
 ];
 
 const MAX_SCAN = 64 * 1024;
-const MAX_RUNS = 64;
+const MAX_DECODE_ATTEMPTS_PER_KIND = 8192;
+
+interface DecodeBudget {
+  remaining: number;
+}
+
 /** How far into a run the payload is allowed to start. */
 const MAX_SHIFT = 16;
 const MIN_WINDOW = 8;
 const MIN_DECODED_BYTES = 4;
 
-function decodeWith(kind: Kind, text: string): { decoded: string; step: RecipeStep } | null {
-  const step = stepById(kind.opId, kind.args ?? {});
+function decodeCandidate(kind: Kind, text: string): { decoded: string } | null {
   const operation = getOperation(kind.opId);
-  if (!step || !operation) return null;
+  if (!operation) return null;
 
   try {
-    const out = operation.run(text, step.args);
-    if (typeof out !== 'string') return null;
-    return { decoded: out, step };
+    const args = operation.args.map((item) => {
+      const override = kind.args?.[item.name];
+      return override === undefined ? { ...item } : { ...item, value: override };
+    });
+
+    const out = operation.run(text, args);
+    return typeof out === 'string' ? { decoded: out } : null;
   } catch {
     return null;
   }
 }
-
 /*
  * What counts as having decoded something.
  *
@@ -103,8 +110,12 @@ function decodeWith(kind: Kind, text: string): { decoded: string; step: RecipeSt
  * the things worth finding.
  */
 function acceptable(decoded: string): boolean {
-  if (byteLength(decoded) < MIN_DECODED_BYTES) return false;
-  if (isCleanText(decoded) && /[A-Za-z]/.test(decoded)) return true;
+  if (
+    decoded.length < MIN_DECODED_BYTES &&
+    byteLength(decoded) < MIN_DECODED_BYTES
+  ) return false;
+
+  if (/[A-Za-z]/.test(decoded) && isCleanText(decoded)) return true;
 
   const bytes = asBytes(decoded);
   return utf16leRatio(bytes) > 0.8 || matchSignature(bytes) !== null;
@@ -126,11 +137,16 @@ function bestWindow(
   kind: Kind,
   run: string,
   whole: string,
+  budget: DecodeBudget,
 ): { start: number; text: string; decoded: string; step: RecipeStep } | null {
-  const full = decodeWith(kind, run);
+  if (budget.remaining <= 0) return null;
+  budget.remaining--;
+  const full = decodeCandidate(kind, run);
   if (full && acceptable(full.decoded)) {
     if (run === whole) return null;
-    return { start: 0, text: run, decoded: full.decoded, step: full.step };
+    const step = stepById(kind.opId, kind.args ?? {});
+    if (!step) return null;
+    return { start: 0, text: run, decoded: full.decoded, step };
   }
 
   let best: { start: number; text: string; decoded: string; step: RecipeStep } | null = null;
@@ -145,11 +161,15 @@ function bestWindow(
 
       const text = run.slice(start, end);
       if (text === whole) continue;
+      if (budget.remaining <= 0) return best;
+      budget.remaining--;
 
-      const result = decodeWith(kind, text);
+      const result = decodeCandidate(kind, text);
       if (!result || !acceptable(result.decoded)) continue;
 
-      best = { start, text, decoded: result.decoded, step: result.step };
+      const step = stepById(kind.opId, kind.args ?? {});
+      if (!step) continue;
+      best = { start, text, decoded: result.decoded, step };
     }
   }
 
@@ -176,12 +196,11 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
 
   const found: Embedded[] = [];
   const claimed: Array<[number, number]> = [];
-  let runs = 0;
 
   for (const kind of KINDS) {
-    for (const hit of text.matchAll(kind.pattern)) {
-      if (runs++ >= MAX_RUNS) break;
+    const budget: DecodeBudget = { remaining: MAX_DECODE_ATTEMPTS_PER_KIND };
 
+    for (const hit of text.matchAll(kind.pattern)) {
       const run = hit[0];
       const runOffset = hit.index ?? 0;
       if (run.length < MIN_WINDOW) continue;
@@ -194,7 +213,7 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
        * inside it.
        */
 
-      const window = bestWindow(kind, run, whole);
+      const window = bestWindow(kind, run, whole, budget);
       if (!window) continue;
 
       const offset = runOffset + window.start;
