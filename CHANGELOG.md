@@ -5,6 +5,25 @@ All notable changes to OWASP DecodeBox are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/).
 
+## [0.4.0](https://github.com/OWASP/DecodeBox/compare/v0.3.5...v0.4.0) (2026-12-05)
+
+### Added
+
+- add documentation access and mobile header navigation ([`5adaa7e`](https://github.com/OWASP/DecodeBox/commit/5adaa7e8e32fc921685d7d630da4b843ef898e7f), [#72](https://github.com/OWASP/DecodeBox/pull/72))
+- improve documentation access, mobile UX, and security ([`c0038d6`](https://github.com/OWASP/DecodeBox/commit/c0038d66e0b07f4f8ca352f68637325399845f90))
+
+### Fixed
+
+- restore mobile menu trigger focus on Shift+Tab ([`3cec283`](https://github.com/OWASP/DecodeBox/commit/3cec2830580c3941f6d4569fd4c84ae624155f98))
+
+### SDK Distribution
+
+- Official archive path: `/sdk/v1/0.4.0/`
+- [Classic SDK](https://decodebox.owasp.org/sdk/v1/0.4.0/decodebox.js)
+- [ES module](https://decodebox.owasp.org/sdk/v1/0.4.0/decodebox.mjs)
+- [TypeScript declarations](https://decodebox.owasp.org/sdk/v1/0.4.0/decodebox.d.mts)
+- [SHA-256 manifest](https://decodebox.owasp.org/sdk/v1/0.4.0/SHA256SUMS)
+
 ## [0.3.5](https://github.com/OWASP/DecodeBox/compare/v0.3.4...v0.3.5) (2026-12-05)
 
 ### Fixed
