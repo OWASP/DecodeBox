@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operation reference - DecodeBox Developer Portal</title>
+<script>{;const saved = localStorage.getItem('rspress-theme-appearance');const preferDark = window.matchMedia('(prefers-color-scheme: dark)').matches;const defaultTheme = 'auto';const theme = saved === 'light' || saved === 'dark' || saved === 'auto' ? saved : defaultTheme;const isDark = theme === 'auto' ? preferDark : theme === 'dark';document.documentElement.classList.toggle('dark', isDark);document.documentElement.classList.toggle('rp-dark', isDark);document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';}</script>
+<link href="/docs/static/css/styles.c3214e9299.css" rel="stylesheet">
+<link rel="preload" href="/docs/static/js/async/route-5520c696e05d.4ab023256c.js" as="script">
+<script defer src="/docs/static/js/styles.448dfc234f.js"></script>
+<script defer src="/docs/static/js/lib-react.82f76f2244.js"></script>
+<script defer src="/docs/static/js/lib-router.991fd95c56.js"></script>
+<script defer src="/docs/static/js/0f.0300902a5a.js"></script>
+<script defer src="/docs/static/js/index.20dfb7f48b.js"></script>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="generator" content="Rspress v2.1.5">
+<link rel="icon" href="/docs/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Operation reference - DecodeBox Developer Portal">
+<meta name="description" content="Browse the catalogue by category or search by operation name, ID or alias.">
+<meta property="og:description" content="Browse the catalogue by category or search by operation name, ID or alias."></head>
+
+  <body>
+    <div id="__rspress_root"><link rel="preload" as="image" href="/docs/favicon.svg"/><header class="rp-nav"><div class="rp-nav__left"><div class="rp-nav__title"><a href="/docs/" class="rp-nav__title__link rp-link"><div class="rp-nav__title__logo"><img src="/docs/favicon.svg" alt="" id="logo" width="28" height="28" class="rspress-logo rp-nav__title__logo-image rp-nav__title__logo-image--light"/><img src="/docs/favicon.svg" alt="" width="28" height="28" class="rspress-logo rp-nav__title__logo-image rp-nav__title__logo-image--dark"/></div><span>DecodeBox</span></a></div></div><div class="rp-nav__right"><button class="rp-search-button"><div class="rp-search-button__content"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" viewBox="0 0 20 21" class="rp-search-button__icon"><path fill="currentColor" d="M8.333 1.913A6.667 6.667 0 0 1 15 8.58c0 1.54-.525 2.957-1.402 4.085l4.49 4.492a.834.834 0 0 1-1.177 1.178l-4.491-4.49a6.64 6.64 0 0 1-4.087 1.402 6.667 6.667 0 0 1 0-13.334m0 1.667a5 5 0 1 0 0 10 5 5 0 0 0 0-10"></path></svg><span class="rp-search-button__word">Search</span></div><div class="rp-search-button__hotkey" style="opacity:0"><span></span><span>K</span></div></button><div class="rp-search-button--mobile"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" viewBox="0 0 20 21"><path fill="currentColor" d="M8.333 1.913A6.667 6.667 0 0 1 15 8.58c0 1.54-.525 2.957-1.402 4.085l4.49 4.492a.834.834 0 0 1-1.177 1.178l-4.491-4.49a6.64 6.64 0 0 1-4.087 1.402 6.667 6.667 0 0 1 0-13.334m0 1.667a5 5 0 1 0 0 10 5 5 0 0 0 0-10"></path></svg></div><!--$!--><template data-dgst=""></template><!--/$--><ul class="rp-nav-menu rp-nav-menu--right"><li class="rp-nav-menu__item"><a href="/docs/guide/index.html" class="rp-nav-menu__item__container rp-link">Guides</a></li><li class="rp-nav-menu__item"><a href="/docs/sdk-reference/index.html" class="rp-nav-menu__item__container rp-link">SDK Reference</a></li><li class="rp-nav-menu__item rp-nav-menu__item--active"><a href="/docs/operations/index.html" class="rp-nav-menu__item__container rp-link">Operations</a></li><li class="rp-nav-menu__item"><div class="rp-nav-menu__item__container">Playgrounds<svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-nav-menu__item__icon"><path fill="currentColor" d="M16 22 6 12l1.4-1.4 8.6 8.6 8.6-8.6L26 12z"></path></svg></div><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--center"><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="/docs/operations-explorer/index.html" class="rp-hover-group__item__link rp-link" aria-label="Operations Explorer">Operations Explorer</a></li><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="/docs/detection/index.html" class="rp-hover-group__item__link rp-link" aria-label="Auto Detection Lab">Auto Detection Lab</a></li><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="/docs/encoding-decoding/index.html" class="rp-hover-group__item__link rp-link" aria-label="Encoding &amp; Decoding Lab">Encoding &amp; Decoding Lab</a></li></ul></li><li class="rp-nav-menu__item"><a href="https://decodebox.owasp.org/" target="_blank" class="rp-nav-menu__item__container rp-link">Open DecodeBox</a></li></ul><div class="rp-nav__others"><div class="rp-nav-menu__divider"></div><div class="rp-switch-appearance"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24" class="rp-switch-appearance__icon rp-switch-appearance__icon--sun"><path fill="currentColor" d="m7.001 15.848-1.226 1.226a.58.58 0 0 0 0 .818.58.58 0 0 0 .818 0l1.226-1.226a.58.58 0 0 0 0-.818.58.58 0 0 0-.818 0m-.352-8.735a.584.584 0 0 0 .825-.825L6.237 5.051a.584.584 0 0 0-.825.825zM5.011 11.07h-1.75a.584.584 0 0 0 0 1.167h1.75c.324 0 .584-.26.584-.583a.585.585 0 0 0-.584-.584m7.003-5.835c.324 0 .584-.26.584-.584V2.9a.58.58 0 0 0-.584-.584.58.58 0 0 0-.583.583V4.65c0 .323.262.584.583.584m5.616 1.621 1.226-1.225a.58.58 0 0 0 0-.818.58.58 0 0 0-.818 0l-1.226 1.225a.58.58 0 0 0 0 .818.576.576 0 0 0 .818 0m3.138 4.214h-1.75a.58.58 0 0 0-.584.584c0 .324.26.584.583.584h1.751a.584.584 0 1 0 0-1.167m-3.389 5.124a.584.584 0 0 0-.825.825l1.238 1.238a.584.584 0 0 0 .825-.826zm-5.365-9.795a5.256 5.256 0 0 0-5.257 5.258 5.256 5.256 0 0 0 5.257 5.257 5.256 5.256 0 0 0 5.257-5.257 5.256 5.256 0 0 0-5.257-5.258m0 11.675a.58.58 0 0 0-.583.583v1.751a.582.582 0 1 0 1.167 0v-1.75a.584.584 0 0 0-.584-.584"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" viewBox="0 0 19 19" class="rp-switch-appearance__icon rp-switch-appearance__icon--moon"><path fill="currentColor" d="M9.166 0a9.2 9.2 0 0 1 1.857.188.834.834 0 0 1 .042 1.623 4.47 4.47 0 1 0 5.457 5.457l.048-.135a.834.834 0 0 1 1.575.177q.186.902.188 1.856A9.168 9.168 0 1 1 9.166 0"></path></svg></div><div class="rp-social-links"><a href="https://github.com/OWASP/DecodeBox" target="_blank" rel="noopener noreferrer" class="rp-social-links__item"><div class="rp-social-links__icon"><div class="rp-social-links__icon"><svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></div></div></a><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"></ul></div></div><button aria-label="mobile hamburger" class="rp-nav-hamburger rp-nav-hamburger__sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 21 21"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.667" d="M3.645 5.225h13.333M3.645 10.225h13.333M3.645 15.225h13.333"></path></svg></button><button aria-label="mobile hamburger" class="rp-nav-hamburger rp-nav-hamburger__md"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" fill="none" viewBox="0 0 21 21"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.667" d="M3.645 5.225h13.333M3.645 10.225h13.333M3.645 15.225h13.333"></path></svg><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"><div class="rp-nav-menu__others-mobile__container"><div class="rp-nav-hamburger__md__hover-group"><div class="rp-nav-screen-appearance"><div class="rp-nav-screen-appearance__left">Theme</div><div class="rp-nav-screen-appearance__right"><!--$!--><template data-dgst=""></template><!--/$--></div></div><div class="rp-nav-screen-divider"></div><div class="rp-social-links"><a href="https://github.com/OWASP/DecodeBox" target="_blank" rel="noopener noreferrer" class="rp-social-links__item"><div class="rp-social-links__icon"><div class="rp-social-links__icon"><svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></div></div></a><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"></ul></div></div></div></ul></button></div></header><div class="rp-doc-layout__menu"><div class="rp-sidebar-menu"><button type="button" class="rp-sidebar-menu__left"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M4 6h24v2H4zm0 18h24v2H4zm0-12h24v2H4zm0 6h24v2H4z"></path></svg><span>Menu</span></button><button type="button" disabled="" class="rp-sidebar-menu__right"><span class="rp-sidebar-menu__right__text">ON THIS PAGE</span><svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg></button></div></div><div class="rp-doc-layout__container"><aside class="rp-doc-layout__sidebar rp-scrollbar"><a href="/docs/operations/index.html" class="rp-sidebar-item rp-sidebar-item--active rp-link" style="margin-left:0" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">Operation Reference</span></div><div class="rp-sidebar-item__right"></div></a></aside><div class="rp-doc-layout__doc"><main class="rp-doc-layout__doc-container"><div class="rp-doc rspress-doc"><!--$--><h1 class="rp-toc-include" id="operation-reference"><a href="#operation-reference" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Operation reference<!-- --> </h1>
+<p>Browse the catalogue by category or search by operation name, ID or alias.</p>
+<details>
+<summary>Arithmetic / Logic</summary>
+<ul>
+<li><a href="/docs/operations/add.html" class="rp-link">ADD</a></li>
+<li><a href="/docs/operations/and.html" class="rp-link">AND</a></li>
+<li><a href="/docs/operations/cartesian-product.html" class="rp-link">Cartesian Product</a></li>
+<li><a href="/docs/operations/divide.html" class="rp-link">Divide</a></li>
+<li><a href="/docs/operations/extended-gcd.html" class="rp-link">Extended GCD</a></li>
+<li><a href="/docs/operations/mean.html" class="rp-link">Mean</a></li>
+<li><a href="/docs/operations/median.html" class="rp-link">Median</a></li>
+<li><a href="/docs/operations/mod.html" class="rp-link">MOD</a></li>
+<li><a href="/docs/operations/modular-exponentiation.html" class="rp-link">Modular Exponentiation</a></li>
+<li><a href="/docs/operations/modular-inverse.html" class="rp-link">Modular Inverse</a></li>
+<li><a href="/docs/operations/multiply.html" class="rp-link">Multiply</a></li>
+<li><a href="/docs/operations/not.html" class="rp-link">NOT</a></li>
+<li><a href="/docs/operations/or.html" class="rp-link">OR</a></li>
+<li><a href="/docs/operations/power-set.html" class="rp-link">Power Set</a></li>
+<li><a href="/docs/operations/primality-test.html" class="rp-link">Primality test</a></li>
+<li><a href="/docs/operations/bit-rotate.html" class="rp-link">Rotate bits</a></li>
+<li><a href="/docs/operations/set-difference.html" class="rp-link">Set Difference</a></li>
+<li><a href="/docs/operations/set-intersection.html" class="rp-link">Set Intersection</a></li>
+<li><a href="/docs/operations/set-union.html" class="rp-link">Set Union</a></li>
+<li><a href="/docs/operations/bit-shift.html" class="rp-link">Shift bits</a></li>
+<li><a href="/docs/operations/standard-deviation.html" class="rp-link">Standard Deviation</a></li>
+<li><a href="/docs/operations/sub.html" class="rp-link">SUB</a></li>
+<li><a href="/docs/operations/subtract.html" class="rp-link">Subtract</a></li>
+<li><a href="/docs/operations/sum.html" class="rp-link">Sum</a></li>
+<li><a href="/docs/operations/symmetric-difference.html" class="rp-link">Symmetric Difference</a></li>
+</ul>
+</details>
+<details>
+<summary>Code tidy</summary>
+<ul>
+<li><a href="/docs/operations/bson-deserialise.html" class="rp-link">BSON deserialise</a></li>
+<li><a href="/docs/operations/bson-serialise.html" class="rp-link">BSON serialise</a></li>
+<li><a href="/docs/operations/css-beautify.html" class="rp-link">CSS Beautify</a></li>
+<li><a href="/docs/operations/css-minify.html" class="rp-link">CSS Minify</a></li>
+<li><a href="/docs/operations/generic-code-beautify.html" class="rp-link">Generic Code Beautify</a></li>
+<li><a href="/docs/operations/javascript-beautify.html" class="rp-link">JavaScript Beautify</a></li>
+<li><a href="/docs/operations/javascript-minify.html" class="rp-link">JavaScript Minify</a></li>
+<li><a href="/docs/operations/json-beautify.html" class="rp-link">JSON Beautify</a></li>
+<li><a href="/docs/operations/json-minify.html" class="rp-link">JSON Minify</a></li>
+<li><a href="/docs/operations/microsoft-script-decoder.html" class="rp-link">Microsoft Script Decoder</a></li>
+<li><a href="/docs/operations/php-deserialize.html" class="rp-link">PHP Deserialize</a></li>
+<li><a href="/docs/operations/php-serialize.html" class="rp-link">PHP Serialize</a></li>
+<li><a href="/docs/operations/render-markdown.html" class="rp-link">Render Markdown</a></li>
+<li><a href="/docs/operations/sort-json-keys.html" class="rp-link">Sort JSON keys</a></li>
+<li><a href="/docs/operations/sql-beautify.html" class="rp-link">SQL Beautify</a></li>
+<li><a href="/docs/operations/sql-minify.html" class="rp-link">SQL Minify</a></li>
+<li><a href="/docs/operations/strip-comments.html" class="rp-link">Strip comments</a></li>
+<li><a href="/docs/operations/to-camel-case.html" class="rp-link">To Camel case</a></li>
+<li><a href="/docs/operations/to-kebab-case.html" class="rp-link">To Kebab case</a></li>
+<li><a href="/docs/operations/to-snake-case.html" class="rp-link">To Snake case</a></li>
+<li><a href="/docs/operations/xml-beautify.html" class="rp-link">XML Beautify</a></li>
+<li><a href="/docs/operations/xml-minify.html" class="rp-link">XML Minify</a></li>
+</ul>
+</details>
+<details>
+<summary>Compression</summary>
+<ul>
+<li><a href="/docs/operations/bzip2-compress.html" class="rp-link">Bzip2 Compress</a></li>
+<li><a href="/docs/operations/bzip2-decompress.html" class="rp-link">Bzip2 Decompress</a></li>
+<li><a href="/docs/operations/extract-from-zip.html" class="rp-link">Extract from ZIP</a></li>
+<li><a href="/docs/operations/gunzip.html" class="rp-link">Gunzip</a></li>
+<li><a href="/docs/operations/gzip.html" class="rp-link">Gzip</a></li>
+<li><a href="/docs/operations/list-zip.html" class="rp-link">List ZIP contents</a></li>
+<li><a href="/docs/operations/lz4-compress.html" class="rp-link">LZ4 Compress</a></li>
+<li><a href="/docs/operations/lz4-decompress.html" class="rp-link">LZ4 Decompress</a></li>
+<li><a href="/docs/operations/lzma-compress.html" class="rp-link">LZMA Compress</a></li>
+<li><a href="/docs/operations/lzma-decompress.html" class="rp-link">LZMA Decompress</a></li>
+<li><a href="/docs/operations/lznt1-decompress.html" class="rp-link">LZNT1 Decompress</a></li>
+<li><a href="/docs/operations/lzstring-compress.html" class="rp-link">LZString Compress</a></li>
+<li><a href="/docs/operations/lzstring-decompress.html" class="rp-link">LZString Decompress</a></li>
+<li><a href="/docs/operations/raw-deflate.html" class="rp-link">Raw Deflate</a></li>
+<li><a href="/docs/operations/raw-inflate.html" class="rp-link">Raw Inflate</a></li>
+<li><a href="/docs/operations/tar.html" class="rp-link">Tar</a></li>
+<li><a href="/docs/operations/untar.html" class="rp-link">Untar</a></li>
+<li><a href="/docs/operations/xpress-decompress.html" class="rp-link">XPRESS Decompress</a></li>
+<li><a href="/docs/operations/xpress-huffman-decompress.html" class="rp-link">XPRESS LZ77+Huffman Decompress</a></li>
+<li><a href="/docs/operations/zip.html" class="rp-link">Zip</a></li>
+<li><a href="/docs/operations/zlib-deflate.html" class="rp-link">Zlib Deflate</a></li>
+<li><a href="/docs/operations/zlib-inflate.html" class="rp-link">Zlib Inflate</a></li>
+</ul>
+</details>
+<details>
+<summary>Data format</summary>
+<ul>
+<li><a href="/docs/operations/amf-decode.html" class="rp-link">AMF Decode</a></li>
+<li><a href="/docs/operations/amf-encode.html" class="rp-link">AMF Encode</a></li>
+<li><a href="/docs/operations/avro-to-json.html" class="rp-link">Avro to JSON</a></li>
+<li><a href="/docs/operations/caret-m-decode.html" class="rp-link">Caret/M-decode</a></li>
+<li><a href="/docs/operations/cbor-decode.html" class="rp-link">CBOR Decode</a></li>
+<li><a href="/docs/operations/cbor-encode.html" class="rp-link">CBOR Encode</a></li>
+<li><a href="/docs/operations/csv-to-json.html" class="rp-link">CSV to JSON</a></li>
+<li><a href="/docs/operations/decode-text.html" class="rp-link">Decode text</a></li>
+<li><a href="/docs/operations/encode-text.html" class="rp-link">Encode text</a></li>
+<li><a href="/docs/operations/escape-smart-characters.html" class="rp-link">Escape Smart Characters</a></li>
+<li><a href="/docs/operations/escape-unicode.html" class="rp-link">Escape Unicode Characters</a></li>
+<li><a href="/docs/operations/from-base.html" class="rp-link">From Base</a></li>
+<li><a href="/docs/operations/from-base32.html" class="rp-link">From Base32</a></li>
+<li><a href="/docs/operations/from-base45.html" class="rp-link">From Base45</a></li>
+<li><a href="/docs/operations/from-base58.html" class="rp-link">From Base58</a></li>
+<li><a href="/docs/operations/from-base62.html" class="rp-link">From Base62</a></li>
+<li><a href="/docs/operations/from-base64.html" class="rp-link">From Base64</a></li>
+<li><a href="/docs/operations/from-base85.html" class="rp-link">From Base85</a></li>
+<li><a href="/docs/operations/from-base92.html" class="rp-link">From Base92</a></li>
+<li><a href="/docs/operations/from-bcd.html" class="rp-link">From BCD</a></li>
+<li><a href="/docs/operations/from-bech32.html" class="rp-link">From Bech32</a></li>
+<li><a href="/docs/operations/from-binary.html" class="rp-link">From Binary</a></li>
+<li><a href="/docs/operations/from-braille.html" class="rp-link">From Braille</a></li>
+<li><a href="/docs/operations/from-charcode.html" class="rp-link">From Charcode</a></li>
+<li><a href="/docs/operations/from-cobs.html" class="rp-link">From COBS</a></li>
+<li><a href="/docs/operations/from-data-uri.html" class="rp-link">From Data URI</a></li>
+<li><a href="/docs/operations/from-decimal.html" class="rp-link">From Decimal</a></li>
+<li><a href="/docs/operations/from-float.html" class="rp-link">From Float</a></li>
+<li><a href="/docs/operations/from-hex.html" class="rp-link">From Hex</a></li>
+<li><a href="/docs/operations/from-hex-content.html" class="rp-link">From Hex Content</a></li>
+<li><a href="/docs/operations/from-hexdump.html" class="rp-link">From Hexdump</a></li>
+<li><a href="/docs/operations/from-html-entity.html" class="rp-link">From HTML Entity</a></li>
+<li><a href="/docs/operations/from-messagepack.html" class="rp-link">From MessagePack</a></li>
+<li><a href="/docs/operations/from-modhex.html" class="rp-link">From Modhex</a></li>
+<li><a href="/docs/operations/from-morse.html" class="rp-link">From Morse Code</a></li>
+<li><a href="/docs/operations/from-octal.html" class="rp-link">From Octal</a></li>
+<li><a href="/docs/operations/from-punycode.html" class="rp-link">From Punycode</a></li>
+<li><a href="/docs/operations/from-quoted-printable.html" class="rp-link">From Quoted Printable</a></li>
+<li><a href="/docs/operations/from-utf16le.html" class="rp-link">From UTF-16LE</a></li>
+<li><a href="/docs/operations/from-uuencode.html" class="rp-link">From UUEncode</a></li>
+<li><a href="/docs/operations/hex-to-pem.html" class="rp-link">Hex to PEM</a></li>
+<li><a href="/docs/operations/json-escape.html" class="rp-link">JSON Escape</a></li>
+<li><a href="/docs/operations/json-to-csv.html" class="rp-link">JSON to CSV</a></li>
+<li><a href="/docs/operations/json-to-yaml.html" class="rp-link">JSON to YAML</a></li>
+<li><a href="/docs/operations/json-unescape.html" class="rp-link">JSON Unescape</a></li>
+<li><a href="/docs/operations/mime-decoding.html" class="rp-link">MIME Decoding</a></li>
+<li><a href="/docs/operations/normalise-unicode.html" class="rp-link">Normalise Unicode</a></li>
+<li><a href="/docs/operations/parse-tlv.html" class="rp-link">Parse TLV</a></li>
+<li><a href="/docs/operations/pem-to-hex.html" class="rp-link">PEM to Hex</a></li>
+<li><a href="/docs/operations/rison-decode.html" class="rp-link">Rison Decode</a></li>
+<li><a href="/docs/operations/rison-encode.html" class="rp-link">Rison Encode</a></li>
+<li><a href="/docs/operations/show-base64-offsets.html" class="rp-link">Show Base64 offsets</a></li>
+<li><a href="/docs/operations/swap-endianness.html" class="rp-link">Swap endianness</a></li>
+<li><a href="/docs/operations/text-encoding-brute-force.html" class="rp-link">Text Encoding Brute Force</a></li>
+<li><a href="/docs/operations/text-integer.html" class="rp-link">Text-Integer Conversion</a></li>
+<li><a href="/docs/operations/to-base.html" class="rp-link">To Base</a></li>
+<li><a href="/docs/operations/to-base32.html" class="rp-link">To Base32</a></li>
+<li><a href="/docs/operations/to-base45.html" class="rp-link">To Base45</a></li>
+<li><a href="/docs/operations/to-base58.html" class="rp-link">To Base58</a></li>
+<li><a href="/docs/operations/to-base62.html" class="rp-link">To Base62</a></li>
+<li><a href="/docs/operations/to-base64.html" class="rp-link">To Base64</a></li>
+<li><a href="/docs/operations/to-base85.html" class="rp-link">To Base85</a></li>
+<li><a href="/docs/operations/to-base92.html" class="rp-link">To Base92</a></li>
+<li><a href="/docs/operations/to-bcd.html" class="rp-link">To BCD</a></li>
+<li><a href="/docs/operations/to-bech32.html" class="rp-link">To Bech32</a></li>
+<li><a href="/docs/operations/to-binary.html" class="rp-link">To Binary</a></li>
+<li><a href="/docs/operations/to-braille.html" class="rp-link">To Braille</a></li>
+<li><a href="/docs/operations/to-charcode.html" class="rp-link">To Charcode</a></li>
+<li><a href="/docs/operations/to-cobs.html" class="rp-link">To COBS</a></li>
+<li><a href="/docs/operations/to-data-uri.html" class="rp-link">To Data URI</a></li>
+<li><a href="/docs/operations/to-decimal.html" class="rp-link">To Decimal</a></li>
+<li><a href="/docs/operations/to-float.html" class="rp-link">To Float</a></li>
+<li><a href="/docs/operations/to-hex.html" class="rp-link">To Hex</a></li>
+<li><a href="/docs/operations/to-hex-latin1.html" class="rp-link">To Hex (bytes)</a></li>
+<li><a href="/docs/operations/to-hex-content.html" class="rp-link">To Hex Content</a></li>
+<li><a href="/docs/operations/to-hexdump.html" class="rp-link">To Hexdump</a></li>
+<li><a href="/docs/operations/to-html-entity.html" class="rp-link">To HTML Entity</a></li>
+<li><a href="/docs/operations/to-html-entity-all.html" class="rp-link">To HTML Entity (all)</a></li>
+<li><a href="/docs/operations/to-messagepack.html" class="rp-link">To MessagePack</a></li>
+<li><a href="/docs/operations/to-modhex.html" class="rp-link">To Modhex</a></li>
+<li><a href="/docs/operations/to-morse.html" class="rp-link">To Morse Code</a></li>
+<li><a href="/docs/operations/to-nato.html" class="rp-link">To NATO alphabet</a></li>
+<li><a href="/docs/operations/to-octal.html" class="rp-link">To Octal</a></li>
+<li><a href="/docs/operations/to-punycode.html" class="rp-link">To Punycode</a></li>
+<li><a href="/docs/operations/to-quoted-printable.html" class="rp-link">To Quoted Printable</a></li>
+<li><a href="/docs/operations/to-uuencode.html" class="rp-link">To UUEncode</a></li>
+<li><a href="/docs/operations/unescape-unicode.html" class="rp-link">Unescape Unicode Characters</a></li>
+<li><a href="/docs/operations/url-decode.html" class="rp-link">URL Decode</a></li>
+<li><a href="/docs/operations/url-encode.html" class="rp-link">URL Encode</a></li>
+<li><a href="/docs/operations/yaml-to-json.html" class="rp-link">YAML to JSON</a></li>
+</ul>
+</details>
+<details>
+<summary>Date / Time</summary>
+<ul>
+<li><a href="/docs/operations/now.html" class="rp-link">Current time</a></li>
+<li><a href="/docs/operations/datetime-delta.html" class="rp-link">DateTime Delta</a></li>
+<li><a href="/docs/operations/from-unix-timestamp.html" class="rp-link">From UNIX Timestamp</a></li>
+<li><a href="/docs/operations/from-filetime.html" class="rp-link">From Windows FILETIME</a></li>
+<li><a href="/docs/operations/parse-datetime.html" class="rp-link">Parse date and time</a></li>
+<li><a href="/docs/operations/parse-timestamp.html" class="rp-link">Parse Timestamp</a></li>
+<li><a href="/docs/operations/to-unix-timestamp.html" class="rp-link">To UNIX Timestamp</a></li>
+<li><a href="/docs/operations/to-filetime.html" class="rp-link">To Windows FILETIME</a></li>
+<li><a href="/docs/operations/translate-datetime-format.html" class="rp-link">Translate DateTime Format</a></li>
+</ul>
+</details>
+<details>
+<summary>Encryption / Encoding</summary>
+<ul>
+<li><a href="/docs/operations/a1z26-decode.html" class="rp-link">A1Z26 Decode</a></li>
+<li><a href="/docs/operations/a1z26-encode.html" class="rp-link">A1Z26 Encode</a></li>
+<li><a href="/docs/operations/aes-decrypt.html" class="rp-link">AES Decrypt</a></li>
+<li><a href="/docs/operations/aes-encrypt.html" class="rp-link">AES Encrypt</a></li>
+<li><a href="/docs/operations/aes-key-unwrap.html" class="rp-link">AES Key Unwrap</a></li>
+<li><a href="/docs/operations/aes-key-wrap.html" class="rp-link">AES Key Wrap</a></li>
+<li><a href="/docs/operations/affine-decode.html" class="rp-link">Affine Decode</a></li>
+<li><a href="/docs/operations/affine-encode.html" class="rp-link">Affine Encode</a></li>
+<li><a href="/docs/operations/ascon-decrypt.html" class="rp-link">Ascon Decrypt</a></li>
+<li><a href="/docs/operations/ascon-encrypt.html" class="rp-link">Ascon Encrypt</a></li>
+<li><a href="/docs/operations/atbash.html" class="rp-link">Atbash Cipher</a></li>
+<li><a href="/docs/operations/bacon-decode.html" class="rp-link">Bacon Cipher Decode</a></li>
+<li><a href="/docs/operations/bacon-encode.html" class="rp-link">Bacon Cipher Encode</a></li>
+<li><a href="/docs/operations/bifid-decode.html" class="rp-link">Bifid Cipher Decode</a></li>
+<li><a href="/docs/operations/bifid-encode.html" class="rp-link">Bifid Cipher Encode</a></li>
+<li><a href="/docs/operations/blowfish-decrypt.html" class="rp-link">Blowfish Decrypt</a></li>
+<li><a href="/docs/operations/blowfish-encrypt.html" class="rp-link">Blowfish Encrypt</a></li>
+<li><a href="/docs/operations/bombe.html" class="rp-link">Bombe</a></li>
+<li><a href="/docs/operations/caesar-box-cipher.html" class="rp-link">Caesar Box Cipher</a></li>
+<li><a href="/docs/operations/cetacean-decode.html" class="rp-link">Cetacean Cipher Decode</a></li>
+<li><a href="/docs/operations/cetacean-encode.html" class="rp-link">Cetacean Cipher Encode</a></li>
+<li><a href="/docs/operations/chacha.html" class="rp-link">ChaCha</a></li>
+<li><a href="/docs/operations/ciphersaber2-decrypt.html" class="rp-link">CipherSaber2 Decrypt</a></li>
+<li><a href="/docs/operations/ciphersaber2-encrypt.html" class="rp-link">CipherSaber2 Encrypt</a></li>
+<li><a href="/docs/operations/citrix-ctx1-decode.html" class="rp-link">Citrix CTX1 Decode</a></li>
+<li><a href="/docs/operations/citrix-ctx1-encode.html" class="rp-link">Citrix CTX1 Encode</a></li>
+<li><a href="/docs/operations/colossus.html" class="rp-link">Colossus</a></li>
+<li><a href="/docs/operations/derive-evp-key.html" class="rp-link">Derive EVP key</a></li>
+<li><a href="/docs/operations/derive-hkdf-key.html" class="rp-link">Derive HKDF key</a></li>
+<li><a href="/docs/operations/des-decrypt.html" class="rp-link">DES Decrypt</a></li>
+<li><a href="/docs/operations/des-encrypt.html" class="rp-link">DES Encrypt</a></li>
+<li><a href="/docs/operations/enigma.html" class="rp-link">Enigma</a></li>
+<li><a href="/docs/operations/fernet-decrypt.html" class="rp-link">Fernet Decrypt</a></li>
+<li><a href="/docs/operations/fernet-encrypt.html" class="rp-link">Fernet Encrypt</a></li>
+<li><a href="/docs/operations/flask-session-decode.html" class="rp-link">Flask Session Decode</a></li>
+<li><a href="/docs/operations/flask-session-sign.html" class="rp-link">Flask Session Sign</a></li>
+<li><a href="/docs/operations/flask-session-verify.html" class="rp-link">Flask Session Verify</a></li>
+<li><a href="/docs/operations/generate-key.html" class="rp-link">Generate AES key</a></li>
+<li><a href="/docs/operations/generate-iv.html" class="rp-link">Generate IV</a></li>
+<li><a href="/docs/operations/gost-decrypt.html" class="rp-link">GOST Decrypt</a></li>
+<li><a href="/docs/operations/gost-encrypt.html" class="rp-link">GOST Encrypt</a></li>
+<li><a href="/docs/operations/gost-key-unwrap.html" class="rp-link">GOST Key Unwrap</a></li>
+<li><a href="/docs/operations/gost-key-wrap.html" class="rp-link">GOST Key Wrap</a></li>
+<li><a href="/docs/operations/jwt-sign.html" class="rp-link">JWT Sign</a></li>
+<li><a href="/docs/operations/jwt-verify.html" class="rp-link">JWT Verify</a></li>
+<li><a href="/docs/operations/lorenz.html" class="rp-link">Lorenz</a></li>
+<li><a href="/docs/operations/multiple-bombe.html" class="rp-link">Multiple Bombe</a></li>
+<li><a href="/docs/operations/present-decrypt.html" class="rp-link">PRESENT Decrypt</a></li>
+<li><a href="/docs/operations/present-encrypt.html" class="rp-link">PRESENT Encrypt</a></li>
+<li><a href="/docs/operations/pseudo-random-prime-generator.html" class="rp-link">Pseudo-Random Prime Generator</a></li>
+<li><a href="/docs/operations/rabbit.html" class="rp-link">Rabbit</a></li>
+<li><a href="/docs/operations/rail-fence-decode.html" class="rp-link">Rail Fence Decode</a></li>
+<li><a href="/docs/operations/rail-fence-encode.html" class="rp-link">Rail Fence Encode</a></li>
+<li><a href="/docs/operations/rc2-decrypt.html" class="rp-link">RC2 Decrypt</a></li>
+<li><a href="/docs/operations/rc2-encrypt.html" class="rp-link">RC2 Encrypt</a></li>
+<li><a href="/docs/operations/rc4.html" class="rp-link">RC4</a></li>
+<li><a href="/docs/operations/rc4-drop.html" class="rp-link">RC4 Drop</a></li>
+<li><a href="/docs/operations/rc6-decrypt.html" class="rp-link">RC6 Decrypt</a></li>
+<li><a href="/docs/operations/rc6-encrypt.html" class="rp-link">RC6 Encrypt</a></li>
+<li><a href="/docs/operations/ror13.html" class="rp-link">ROR13</a></li>
+<li><a href="/docs/operations/rot.html" class="rp-link">ROT</a></li>
+<li><a href="/docs/operations/rot13.html" class="rp-link">ROT13</a></li>
+<li><a href="/docs/operations/rot-n.html" class="rp-link">ROT13 Brute Force</a></li>
+<li><a href="/docs/operations/rot47.html" class="rp-link">ROT47</a></li>
+<li><a href="/docs/operations/rot47-brute-force.html" class="rp-link">ROT47 Brute Force</a></li>
+<li><a href="/docs/operations/rot8000.html" class="rp-link">ROT8000</a></li>
+<li><a href="/docs/operations/salsa20.html" class="rp-link">Salsa20</a></li>
+<li><a href="/docs/operations/sm4-decrypt.html" class="rp-link">SM4 Decrypt</a></li>
+<li><a href="/docs/operations/sm4-encrypt.html" class="rp-link">SM4 Encrypt</a></li>
+<li><a href="/docs/operations/substitution.html" class="rp-link">Substitution Cipher</a></li>
+<li><a href="/docs/operations/tea-decrypt.html" class="rp-link">TEA Decrypt</a></li>
+<li><a href="/docs/operations/tea-encrypt.html" class="rp-link">TEA Encrypt</a></li>
+<li><a href="/docs/operations/triple-des-decrypt.html" class="rp-link">Triple DES Decrypt</a></li>
+<li><a href="/docs/operations/triple-des-encrypt.html" class="rp-link">Triple DES Encrypt</a></li>
+<li><a href="/docs/operations/twofish-decrypt.html" class="rp-link">Twofish Decrypt</a></li>
+<li><a href="/docs/operations/twofish-encrypt.html" class="rp-link">Twofish Encrypt</a></li>
+<li><a href="/docs/operations/typex.html" class="rp-link">Typex</a></li>
+<li><a href="/docs/operations/vigenere-decode.html" class="rp-link">Vigenère Decode</a></li>
+<li><a href="/docs/operations/vigenere-encode.html" class="rp-link">Vigenère Encode</a></li>
+<li><a href="/docs/operations/xor.html" class="rp-link">XOR</a></li>
+<li><a href="/docs/operations/xor-brute-force.html" class="rp-link">XOR Brute Force</a></li>
+<li><a href="/docs/operations/xsalsa20.html" class="rp-link">XSalsa20</a></li>
+<li><a href="/docs/operations/xtea-decrypt.html" class="rp-link">XTEA Decrypt</a></li>
+<li><a href="/docs/operations/xtea-encrypt.html" class="rp-link">XTEA Encrypt</a></li>
+<li><a href="/docs/operations/xxtea-decrypt.html" class="rp-link">XXTEA Decrypt</a></li>
+<li><a href="/docs/operations/xxtea-encrypt.html" class="rp-link">XXTEA Encrypt</a></li>
+</ul>
+</details>
+<details>
+<summary>Extractors</summary>
+<ul>
+<li><a href="/docs/operations/css-selector.html" class="rp-link">CSS selector</a></li>
+<li><a href="/docs/operations/defang.html" class="rp-link">Defang IOCs</a></li>
+<li><a href="/docs/operations/extract-dates.html" class="rp-link">Extract dates</a></li>
+<li><a href="/docs/operations/extract-domains.html" class="rp-link">Extract domains</a></li>
+<li><a href="/docs/operations/extract-emails.html" class="rp-link">Extract email addresses</a></li>
+<li><a href="/docs/operations/extract-file-paths.html" class="rp-link">Extract file paths</a></li>
+<li><a href="/docs/operations/extract-hashes.html" class="rp-link">Extract hashes</a></li>
+<li><a href="/docs/operations/extract-ips.html" class="rp-link">Extract IP addresses</a></li>
+<li><a href="/docs/operations/extract-ipv6.html" class="rp-link">Extract IPv6 addresses</a></li>
+<li><a href="/docs/operations/extract-mac.html" class="rp-link">Extract MAC addresses</a></li>
+<li><a href="/docs/operations/extract-urls.html" class="rp-link">Extract URLs</a></li>
+<li><a href="/docs/operations/jpath-expression.html" class="rp-link">JPath expression</a></li>
+<li><a href="/docs/operations/rake.html" class="rp-link">RAKE</a></li>
+<li><a href="/docs/operations/refang.html" class="rp-link">Refang IOCs</a></li>
+<li><a href="/docs/operations/regular-expression.html" class="rp-link">Regular expression</a></li>
+<li><a href="/docs/operations/template.html" class="rp-link">Template</a></li>
+<li><a href="/docs/operations/xpath-expression.html" class="rp-link">XPath expression</a></li>
+</ul>
+</details>
+<details>
+<summary>Flow control</summary>
+<ul>
+<li><a href="/docs/operations/comment.html" class="rp-link">Comment</a></li>
+<li><a href="/docs/operations/conditional-jump.html" class="rp-link">Conditional Jump</a></li>
+<li><a href="/docs/operations/fork.html" class="rp-link">Fork</a></li>
+<li><a href="/docs/operations/jump.html" class="rp-link">Jump</a></li>
+<li><a href="/docs/operations/label.html" class="rp-link">Label</a></li>
+<li><a href="/docs/operations/magic.html" class="rp-link">Magic</a></li>
+<li><a href="/docs/operations/merge.html" class="rp-link">Merge</a></li>
+<li><a href="/docs/operations/register.html" class="rp-link">Register</a></li>
+<li><a href="/docs/operations/return.html" class="rp-link">Return</a></li>
+<li><a href="/docs/operations/subsection.html" class="rp-link">Subsection</a></li>
+</ul>
+</details>
+<details>
+<summary>Forensics</summary>
+<ul>
+<li><a href="/docs/operations/chi-square.html" class="rp-link">Chi-square against English</a></li>
+<li><a href="/docs/operations/detect-file-type.html" class="rp-link">Detect file type</a></li>
+<li><a href="/docs/operations/elf-info.html" class="rp-link">ELF Info</a></li>
+<li><a href="/docs/operations/entropy.html" class="rp-link">Entropy</a></li>
+<li><a href="/docs/operations/extract-audio-metadata.html" class="rp-link">Extract Audio Metadata</a></li>
+<li><a href="/docs/operations/extract-exif.html" class="rp-link">Extract EXIF</a></li>
+<li><a href="/docs/operations/extract-id3.html" class="rp-link">Extract ID3</a></li>
+<li><a href="/docs/operations/extract-lsb.html" class="rp-link">Extract LSB</a></li>
+<li><a href="/docs/operations/extract-rgba.html" class="rp-link">Extract RGBA</a></li>
+<li><a href="/docs/operations/strings.html" class="rp-link">Extract strings</a></li>
+<li><a href="/docs/operations/file-hashes.html" class="rp-link">File hashes</a></li>
+<li><a href="/docs/operations/frequency-distribution.html" class="rp-link">Frequency distribution</a></li>
+<li><a href="/docs/operations/index-of-coincidence.html" class="rp-link">Index of coincidence</a></li>
+<li><a href="/docs/operations/parse-elf.html" class="rp-link">Parse ELF header</a></li>
+<li><a href="/docs/operations/parse-pe.html" class="rp-link">Parse PE header</a></li>
+<li><a href="/docs/operations/randomize-colour-palette.html" class="rp-link">Randomize Colour Palette</a></li>
+<li><a href="/docs/operations/scan-embedded-files.html" class="rp-link">Scan for embedded files</a></li>
+<li><a href="/docs/operations/strip-exif.html" class="rp-link">Strip EXIF</a></li>
+<li><a href="/docs/operations/view-bit-plane.html" class="rp-link">View Bit Plane</a></li>
+<li><a href="/docs/operations/yara-rules.html" class="rp-link">YARA Rules</a></li>
+</ul>
+</details>
+<details>
+<summary>Hashing</summary>
+<ul>
+<li><a href="/docs/operations/adler-32.html" class="rp-link">Adler-32 Checksum</a></li>
+<li><a href="/docs/operations/identify-hash.html" class="rp-link">Analyse Hash</a></li>
+<li><a href="/docs/operations/argon2.html" class="rp-link">Argon2</a></li>
+<li><a href="/docs/operations/argon2-compare.html" class="rp-link">Argon2 compare</a></li>
+<li><a href="/docs/operations/ascon-hash.html" class="rp-link">Ascon Hash</a></li>
+<li><a href="/docs/operations/ascon-mac.html" class="rp-link">Ascon MAC</a></li>
+<li><a href="/docs/operations/bcrypt.html" class="rp-link">Bcrypt</a></li>
+<li><a href="/docs/operations/bcrypt-compare.html" class="rp-link">Bcrypt compare</a></li>
+<li><a href="/docs/operations/bcrypt-parse.html" class="rp-link">Bcrypt parse</a></li>
+<li><a href="/docs/operations/blake2b.html" class="rp-link">BLAKE2b</a></li>
+<li><a href="/docs/operations/blake2s.html" class="rp-link">BLAKE2s</a></li>
+<li><a href="/docs/operations/blake3.html" class="rp-link">BLAKE3</a></li>
+<li><a href="/docs/operations/cmac.html" class="rp-link">CMAC</a></li>
+<li><a href="/docs/operations/compare-ctph-hashes.html" class="rp-link">Compare CTPH hashes</a></li>
+<li><a href="/docs/operations/compare-ssdeep-hashes.html" class="rp-link">Compare SSDEEP hashes</a></li>
+<li><a href="/docs/operations/compare-hash.html" class="rp-link">Compare to hash</a></li>
+<li><a href="/docs/operations/crc-checksum.html" class="rp-link">CRC Checksum</a></li>
+<li><a href="/docs/operations/crc-16.html" class="rp-link">CRC-16 Checksum</a></li>
+<li><a href="/docs/operations/crc-32.html" class="rp-link">CRC-32 Checksum</a></li>
+<li><a href="/docs/operations/ctph.html" class="rp-link">CTPH</a></li>
+<li><a href="/docs/operations/pbkdf2.html" class="rp-link">Derive PBKDF2 key</a></li>
+<li><a href="/docs/operations/fletcher-16.html" class="rp-link">Fletcher-16 Checksum</a></li>
+<li><a href="/docs/operations/fletcher-32.html" class="rp-link">Fletcher-32 Checksum</a></li>
+<li><a href="/docs/operations/fletcher-64.html" class="rp-link">Fletcher-64 Checksum</a></li>
+<li><a href="/docs/operations/fletcher-8.html" class="rp-link">Fletcher-8 Checksum</a></li>
+<li><a href="/docs/operations/all-checksums.html" class="rp-link">Generate all checksums</a></li>
+<li><a href="/docs/operations/generate-all-hashes.html" class="rp-link">Generate all hashes</a></li>
+<li><a href="/docs/operations/has-160.html" class="rp-link">HAS-160</a></li>
+<li><a href="/docs/operations/hmac.html" class="rp-link">HMAC</a></li>
+<li><a href="/docs/operations/keccak.html" class="rp-link">Keccak</a></li>
+<li><a href="/docs/operations/lm-hash.html" class="rp-link">LM Hash</a></li>
+<li><a href="/docs/operations/luhn-checksum.html" class="rp-link">Luhn Checksum</a></li>
+<li><a href="/docs/operations/md2.html" class="rp-link">MD2</a></li>
+<li><a href="/docs/operations/md4.html" class="rp-link">MD4</a></li>
+<li><a href="/docs/operations/md5.html" class="rp-link">MD5</a></li>
+<li><a href="/docs/operations/murmurhash3.html" class="rp-link">MurmurHash3</a></li>
+<li><a href="/docs/operations/nt-hash.html" class="rp-link">NT Hash</a></li>
+<li><a href="/docs/operations/parity-bit.html" class="rp-link">Parity Bit</a></li>
+<li><a href="/docs/operations/ripemd.html" class="rp-link">RIPEMD</a></li>
+<li><a href="/docs/operations/scrypt.html" class="rp-link">Scrypt</a></li>
+<li><a href="/docs/operations/sha-1.html" class="rp-link">SHA-1</a></li>
+<li><a href="/docs/operations/sha-256.html" class="rp-link">SHA-256</a></li>
+<li><a href="/docs/operations/sha-384.html" class="rp-link">SHA-384</a></li>
+<li><a href="/docs/operations/sha-512.html" class="rp-link">SHA-512</a></li>
+<li><a href="/docs/operations/sha-0.html" class="rp-link">SHA0</a></li>
+<li><a href="/docs/operations/sha3.html" class="rp-link">SHA3</a></li>
+<li><a href="/docs/operations/shake.html" class="rp-link">Shake</a></li>
+<li><a href="/docs/operations/sm3.html" class="rp-link">SM3</a></li>
+<li><a href="/docs/operations/ssdeep.html" class="rp-link">SSDEEP</a></li>
+<li><a href="/docs/operations/tcp-ip-checksum.html" class="rp-link">TCP/IP Checksum</a></li>
+<li><a href="/docs/operations/whirlpool.html" class="rp-link">Whirlpool</a></li>
+<li><a href="/docs/operations/xor-checksum.html" class="rp-link">XOR Checksum</a></li>
+</ul>
+</details>
+<details>
+<summary>Language</summary>
+<ul>
+<li><a href="/docs/operations/convert-leet-speak.html" class="rp-link">Convert Leet Speak</a></li>
+<li><a href="/docs/operations/unicode-text-format.html" class="rp-link">Unicode Text Format</a></li>
+</ul>
+</details>
+<details>
+<summary>Multimedia</summary>
+<ul>
+<li><a href="/docs/operations/add-text-to-image.html" class="rp-link">Add Text To Image</a></li>
+<li><a href="/docs/operations/blur-image.html" class="rp-link">Blur Image</a></li>
+<li><a href="/docs/operations/contain-image.html" class="rp-link">Contain Image</a></li>
+<li><a href="/docs/operations/convert-image-format.html" class="rp-link">Convert Image Format</a></li>
+<li><a href="/docs/operations/cover-image.html" class="rp-link">Cover Image</a></li>
+<li><a href="/docs/operations/crop-image.html" class="rp-link">Crop Image</a></li>
+<li><a href="/docs/operations/dither-image.html" class="rp-link">Dither Image</a></li>
+<li><a href="/docs/operations/flip-image.html" class="rp-link">Flip Image</a></li>
+<li><a href="/docs/operations/generate-image.html" class="rp-link">Generate Image</a></li>
+<li><a href="/docs/operations/heatmap-chart.html" class="rp-link">Heatmap chart</a></li>
+<li><a href="/docs/operations/hex-density-chart.html" class="rp-link">Hex Density chart</a></li>
+<li><a href="/docs/operations/image-brightness-contrast.html" class="rp-link">Image Brightness / Contrast</a></li>
+<li><a href="/docs/operations/image-filter.html" class="rp-link">Image Filter</a></li>
+<li><a href="/docs/operations/image-hsl.html" class="rp-link">Image Hue/Saturation/Lightness</a></li>
+<li><a href="/docs/operations/image-opacity.html" class="rp-link">Image Opacity</a></li>
+<li><a href="/docs/operations/invert-image.html" class="rp-link">Invert Image</a></li>
+<li><a href="/docs/operations/normalise-image.html" class="rp-link">Normalise Image</a></li>
+<li><a href="/docs/operations/image-info.html" class="rp-link">Parse image</a></li>
+<li><a href="/docs/operations/render-image.html" class="rp-link">Render image</a></li>
+<li><a href="/docs/operations/resize-image.html" class="rp-link">Resize Image</a></li>
+<li><a href="/docs/operations/rotate-image.html" class="rp-link">Rotate Image</a></li>
+<li><a href="/docs/operations/scatter-chart.html" class="rp-link">Scatter chart</a></li>
+<li><a href="/docs/operations/series-chart.html" class="rp-link">Series chart</a></li>
+<li><a href="/docs/operations/sharpen-image.html" class="rp-link">Sharpen Image</a></li>
+<li><a href="/docs/operations/split-colour-channels.html" class="rp-link">Split Colour Channels</a></li>
+</ul>
+</details>
+<details>
+<summary>Networking</summary>
+<ul>
+<li><a href="/docs/operations/change-ip-format.html" class="rp-link">Change IP format</a></li>
+<li><a href="/docs/operations/compress-ipv6.html" class="rp-link">Compress IPv6</a></li>
+<li><a href="/docs/operations/dechunk-http-response.html" class="rp-link">Dechunk HTTP response</a></li>
+<li><a href="/docs/operations/decode-netbios-name.html" class="rp-link">Decode NetBIOS Name</a></li>
+<li><a href="/docs/operations/encode-netbios-name.html" class="rp-link">Encode NetBIOS Name</a></li>
+<li><a href="/docs/operations/expand-ipv6.html" class="rp-link">Expand IPv6</a></li>
+<li><a href="/docs/operations/format-mac-addresses.html" class="rp-link">Format MAC addresses</a></li>
+<li><a href="/docs/operations/group-ip-addresses.html" class="rp-link">Group IP addresses</a></li>
+<li><a href="/docs/operations/hassh-client-fingerprint.html" class="rp-link">HASSH Client Fingerprint</a></li>
+<li><a href="/docs/operations/hassh-server-fingerprint.html" class="rp-link">HASSH Server Fingerprint</a></li>
+<li><a href="/docs/operations/ipv6-transition-addresses.html" class="rp-link">IPv6 Transition Addresses</a></li>
+<li><a href="/docs/operations/ja3-fingerprint.html" class="rp-link">JA3 Fingerprint</a></li>
+<li><a href="/docs/operations/ja3s-fingerprint.html" class="rp-link">JA3S Fingerprint</a></li>
+<li><a href="/docs/operations/ja4-fingerprint.html" class="rp-link">JA4 Fingerprint</a></li>
+<li><a href="/docs/operations/ja4server-fingerprint.html" class="rp-link">JA4Server Fingerprint</a></li>
+<li><a href="/docs/operations/cidr-range.html" class="rp-link">Parse CIDR</a></li>
+<li><a href="/docs/operations/parse-ethernet-frame.html" class="rp-link">Parse Ethernet frame</a></li>
+<li><a href="/docs/operations/parse-ip-range.html" class="rp-link">Parse IP range</a></li>
+<li><a href="/docs/operations/parse-ipv4-header.html" class="rp-link">Parse IPv4 header</a></li>
+<li><a href="/docs/operations/parse-ipv6-address.html" class="rp-link">Parse IPv6 address</a></li>
+<li><a href="/docs/operations/parse-query-string.html" class="rp-link">Parse query string</a></li>
+<li><a href="/docs/operations/parse-tcp.html" class="rp-link">Parse TCP</a></li>
+<li><a href="/docs/operations/parse-tls-record.html" class="rp-link">Parse TLS record</a></li>
+<li><a href="/docs/operations/parse-udp.html" class="rp-link">Parse UDP</a></li>
+<li><a href="/docs/operations/parse-uri.html" class="rp-link">Parse URI</a></li>
+<li><a href="/docs/operations/parse-user-agent.html" class="rp-link">Parse User Agent</a></li>
+<li><a href="/docs/operations/protobuf-decode.html" class="rp-link">Protobuf Decode</a></li>
+<li><a href="/docs/operations/protobuf-encode.html" class="rp-link">Protobuf Encode</a></li>
+<li><a href="/docs/operations/strip-http-headers.html" class="rp-link">Strip HTTP headers</a></li>
+<li><a href="/docs/operations/strip-ipv4-header.html" class="rp-link">Strip IPv4 header</a></li>
+<li><a href="/docs/operations/strip-tcp-header.html" class="rp-link">Strip TCP header</a></li>
+<li><a href="/docs/operations/strip-udp-header.html" class="rp-link">Strip UDP header</a></li>
+<li><a href="/docs/operations/varint-decode.html" class="rp-link">VarInt Decode</a></li>
+<li><a href="/docs/operations/varint-encode.html" class="rp-link">VarInt Encode</a></li>
+</ul>
+</details>
+<details>
+<summary>Other</summary>
+<ul>
+<li><a href="/docs/operations/analyse-uuid.html" class="rp-link">Analyse UUID</a></li>
+<li><a href="/docs/operations/convert-coordinate-format.html" class="rp-link">Convert co-ordinate format</a></li>
+<li><a href="/docs/operations/generate-de-bruijn-sequence.html" class="rp-link">Generate De Bruijn Sequence</a></li>
+<li><a href="/docs/operations/generate-hotp.html" class="rp-link">Generate HOTP</a></li>
+<li><a href="/docs/operations/generate-lorem-ipsum.html" class="rp-link">Generate Lorem Ipsum</a></li>
+<li><a href="/docs/operations/generate-totp.html" class="rp-link">Generate TOTP</a></li>
+<li><a href="/docs/operations/haversine-distance.html" class="rp-link">Haversine distance</a></li>
+<li><a href="/docs/operations/numberwang.html" class="rp-link">Numberwang</a></li>
+<li><a href="/docs/operations/plist-viewer.html" class="rp-link">P-list Viewer</a></li>
+<li><a href="/docs/operations/pseudo-random-integer-generator.html" class="rp-link">Pseudo-Random Integer Generator</a></li>
+<li><a href="/docs/operations/xkcd-random-number.html" class="rp-link">XKCD Random Number</a></li>
+</ul>
+</details>
+<details>
+<summary>Public Key</summary>
+<ul>
+<li><a href="/docs/operations/ecdsa-sign.html" class="rp-link">ECDSA Sign</a></li>
+<li><a href="/docs/operations/ecdsa-signature-conversion.html" class="rp-link">ECDSA Signature Conversion</a></li>
+<li><a href="/docs/operations/ecdsa-verify.html" class="rp-link">ECDSA Verify</a></li>
+<li><a href="/docs/operations/generate-ecdsa-key-pair.html" class="rp-link">Generate ECDSA Key Pair</a></li>
+<li><a href="/docs/operations/generate-rsa-key-pair.html" class="rp-link">Generate RSA Key Pair</a></li>
+<li><a href="/docs/operations/hex-to-object-identifier.html" class="rp-link">Hex to Object Identifier</a></li>
+<li><a href="/docs/operations/jwk-to-pem.html" class="rp-link">JWK to PEM</a></li>
+<li><a href="/docs/operations/object-identifier-to-hex.html" class="rp-link">Object Identifier to Hex</a></li>
+<li><a href="/docs/operations/parse-asn1.html" class="rp-link">Parse ASN.1 hex string</a></li>
+<li><a href="/docs/operations/parse-csr.html" class="rp-link">Parse CSR</a></li>
+<li><a href="/docs/operations/parse-pgp-key.html" class="rp-link">Parse PGP Key</a></li>
+<li><a href="/docs/operations/parse-ssh-host-key.html" class="rp-link">Parse SSH Host Key</a></li>
+<li><a href="/docs/operations/parse-x509-certificate.html" class="rp-link">Parse X.509 certificate</a></li>
+<li><a href="/docs/operations/parse-x509-crl.html" class="rp-link">Parse X.509 CRL</a></li>
+<li><a href="/docs/operations/pem-to-jwk.html" class="rp-link">PEM to JWK</a></li>
+<li><a href="/docs/operations/public-key-from-certificate.html" class="rp-link">Public Key from Certificate</a></li>
+<li><a href="/docs/operations/public-key-from-private-key.html" class="rp-link">Public Key from Private Key</a></li>
+<li><a href="/docs/operations/rsa-decrypt.html" class="rp-link">RSA Decrypt</a></li>
+<li><a href="/docs/operations/rsa-encrypt.html" class="rp-link">RSA Encrypt</a></li>
+<li><a href="/docs/operations/rsa-sign.html" class="rp-link">RSA Sign</a></li>
+<li><a href="/docs/operations/rsa-verify.html" class="rp-link">RSA Verify</a></li>
+</ul>
+</details>
+<details>
+<summary>Utils</summary>
+<ul>
+<li><a href="/docs/operations/add-line-numbers.html" class="rp-link">Add line numbers</a></li>
+<li><a href="/docs/operations/alternating-caps.html" class="rp-link">Alternating Caps</a></li>
+<li><a href="/docs/operations/to-case.html" class="rp-link">Change case</a></li>
+<li><a href="/docs/operations/convert-area.html" class="rp-link">Convert area</a></li>
+<li><a href="/docs/operations/convert-data-units.html" class="rp-link">Convert data units</a></li>
+<li><a href="/docs/operations/convert-distance.html" class="rp-link">Convert distance</a></li>
+<li><a href="/docs/operations/convert-mass.html" class="rp-link">Convert mass</a></li>
+<li><a href="/docs/operations/convert-speed.html" class="rp-link">Convert speed</a></li>
+<li><a href="/docs/operations/count-occurrences.html" class="rp-link">Count occurrences</a></li>
+<li><a href="/docs/operations/diff.html" class="rp-link">Diff</a></li>
+<li><a href="/docs/operations/drop-bytes.html" class="rp-link">Drop bytes</a></li>
+<li><a href="/docs/operations/drop-nth-bytes.html" class="rp-link">Drop nth bytes</a></li>
+<li><a href="/docs/operations/escape-string.html" class="rp-link">Escape string</a></li>
+<li><a href="/docs/operations/expand-alphabet-range.html" class="rp-link">Expand alphabet range</a></li>
+<li><a href="/docs/operations/file-tree.html" class="rp-link">File Tree</a></li>
+<li><a href="/docs/operations/filter.html" class="rp-link">Filter</a></li>
+<li><a href="/docs/operations/filter-lines.html" class="rp-link">Filter lines</a></li>
+<li><a href="/docs/operations/find-replace.html" class="rp-link">Find / Replace</a></li>
+<li><a href="/docs/operations/from-case-insensitive-regex.html" class="rp-link">From Case Insensitive Regex</a></li>
+<li><a href="/docs/operations/fuzzy-match.html" class="rp-link">Fuzzy Match</a></li>
+<li><a href="/docs/operations/generate-password.html" class="rp-link">Generate password</a></li>
+<li><a href="/docs/operations/random-bytes.html" class="rp-link">Generate random bytes</a></li>
+<li><a href="/docs/operations/generate-uuid.html" class="rp-link">Generate UUID</a></li>
+<li><a href="/docs/operations/get-all-casings.html" class="rp-link">Get All Casings</a></li>
+<li><a href="/docs/operations/hamming-distance.html" class="rp-link">Hamming Distance</a></li>
+<li><a href="/docs/operations/head.html" class="rp-link">Head</a></li>
+<li><a href="/docs/operations/jwt-decode.html" class="rp-link">JWT Decode</a></li>
+<li><a href="/docs/operations/jwt-verify-shape.html" class="rp-link">JWT Inspect</a></li>
+<li><a href="/docs/operations/levenshtein-distance.html" class="rp-link">Levenshtein Distance</a></li>
+<li><a href="/docs/operations/offset-checker.html" class="rp-link">Offset checker</a></li>
+<li><a href="/docs/operations/pad-lines.html" class="rp-link">Pad lines</a></li>
+<li><a href="/docs/operations/parse-colour-code.html" class="rp-link">Parse colour code</a></li>
+<li><a href="/docs/operations/parse-objectid-timestamp.html" class="rp-link">Parse ObjectID timestamp</a></li>
+<li><a href="/docs/operations/parse-unix-file-permissions.html" class="rp-link">Parse UNIX file permissions</a></li>
+<li><a href="/docs/operations/pseudo-random-number-generator.html" class="rp-link">Pseudo-Random Number Generator</a></li>
+<li><a href="/docs/operations/remove-ansi-escape-codes.html" class="rp-link">Remove ANSI Escape Codes</a></li>
+<li><a href="/docs/operations/remove-diacritics.html" class="rp-link">Remove diacritics</a></li>
+<li><a href="/docs/operations/remove-line-numbers.html" class="rp-link">Remove line numbers</a></li>
+<li><a href="/docs/operations/remove-null-bytes.html" class="rp-link">Remove null bytes</a></li>
+<li><a href="/docs/operations/remove-whitespace.html" class="rp-link">Remove whitespace</a></li>
+<li><a href="/docs/operations/reverse.html" class="rp-link">Reverse</a></li>
+<li><a href="/docs/operations/shuffle.html" class="rp-link">Shuffle</a></li>
+<li><a href="/docs/operations/sleep.html" class="rp-link">Sleep</a></li>
+<li><a href="/docs/operations/sort.html" class="rp-link">Sort</a></li>
+<li><a href="/docs/operations/split.html" class="rp-link">Split</a></li>
+<li><a href="/docs/operations/strip-html.html" class="rp-link">Strip HTML tags</a></li>
+<li><a href="/docs/operations/swap-case.html" class="rp-link">Swap case</a></li>
+<li><a href="/docs/operations/tail.html" class="rp-link">Tail</a></li>
+<li><a href="/docs/operations/take-bytes.html" class="rp-link">Take bytes</a></li>
+<li><a href="/docs/operations/take-nth-bytes.html" class="rp-link">Take nth bytes</a></li>
+<li><a href="/docs/operations/to-case-insensitive-regex.html" class="rp-link">To Case Insensitive Regex</a></li>
+<li><a href="/docs/operations/to-lower-case.html" class="rp-link">To Lower case</a></li>
+<li><a href="/docs/operations/to-table.html" class="rp-link">To table</a></li>
+<li><a href="/docs/operations/to-upper-case.html" class="rp-link">To Upper case</a></li>
+<li><a href="/docs/operations/trim-lines.html" class="rp-link">Trim lines</a></li>
+<li><a href="/docs/operations/unescape-string.html" class="rp-link">Unescape string</a></li>
+<li><a href="/docs/operations/unique.html" class="rp-link">Unique</a></li>
+<li><a href="/docs/operations/wrap-lines.html" class="rp-link">Wrap lines</a></li>
+</ul>
+</details><!--/$--></div><footer class="rp-doc-footer"><div class="rp-doc-footer__edit"></div><div class="rp-doc-footer__divider"></div><div class="rp-prev-next-page"><div class="rp-prev-next-page__placeholder"></div><div class="rp-prev-next-page__placeholder"></div></div></footer></main></div><aside class="rp-doc-layout__outline rp-scrollbar"><div class="rp-outline"><div class="rp-outline__title">ON THIS PAGE<svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg></div><nav class="rp-outline__toc rp-scrollbar"></nav><div class="rp-outline__divider"></div><div class="rp-outline__bottom"></div></div></aside></div></div>
+    <div id="__rspress_modal_container"></div>
+  </body>
+</html>
