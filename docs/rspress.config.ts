@@ -45,6 +45,11 @@ export default defineConfig({
       { text: 'Guides', link: '/guide/' },
       { text: 'SDK Reference', link: '/sdk-reference/' },
       { text: 'Operations', link: '/operations/' },
+      { text: 'Playgrounds', items: [
+        { text: 'Operations Explorer', link: '/operations-explorer/' },
+        { text: 'Auto Detection Lab', link: '/detection/' },
+        { text: 'Encoding & Decoding Lab', link: '/encoding-decoding/' },
+      ] },
       { text: 'Open DecodeBox', link: 'https://decodebox.owasp.org/' },
     ],
     sidebar: {

@@ -36,9 +36,25 @@ preview the complete artifact with the SDK served from the same origin.
 Edit the authored pages in `content/`. The build recreates the reference pages
 and navigation, so changes to those belong in the SDK or generator.
 
+## Browser verification
+
+With the complete build served on port 4173 and Google Chrome installed, run
+this smoke check from the repository root:
+
+```bash
+node docs/scripts/check-browser.mjs http://127.0.0.1:4173
+```
+
+Pass the documentation dev server's URL and add `--local-dev` to test the
+locally built SDK. The check covers navigation, search, SDK execution, and
+clipboard actions.
+
 ## Dependency audit
 
-CI audits this package independently. The three moderate advisories reported on
-install all trace to typedoc's `minimatch` dependency; typedoc applies it only to
-trusted repository paths while generating the reference, and no typedoc release
-avoids the advisory yet, so they are reported but do not block.
+CI audits this package independently and blocks high and critical findings.
+Two moderate advisories ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4))
+affect `minimatch` and are also reported against TypeDoc and its Markdown plugin.
+TypeDoc only matches trusted repository paths during reference generation.
+Patched minimatch 11 releases lack `matchOne`, which TypeDoc 0.28.20 uses to
+discover declarations. Recheck compatibility when updating TypeDoc.

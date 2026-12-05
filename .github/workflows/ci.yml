@@ -66,7 +66,7 @@ jobs:
           npm run build:site
           npm run typecheck
 
-      - name: Check portal redirects, navigation and direct refresh in Chrome
+      - name: Check portal routes and SDK playgrounds in Chrome
         if: matrix.node-version == '24'
         run: |
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort &
@@ -77,8 +77,9 @@ jobs:
           for port in 4173 3000; do
             site="http://127.0.0.1:$port/"
             curl -fsS --retry 20 --retry-delay 1 --retry-connrefused --max-time 10 "${site}docs/" -o /dev/null
-            node docs/scripts/check-browser.mjs "$site"
           done
+          node docs/scripts/check-browser.mjs http://127.0.0.1:4173/
+          node docs/scripts/check-browser.mjs http://127.0.0.1:3000/ --local-dev
 
       - name: Verify SDK distribution
         run: npm run check:sdk-dist
@@ -89,6 +90,9 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           node scripts/check-sdk-browser.mjs http://127.0.0.1:8765/
+          if [[ "${{ matrix.node-version }}" == "24" ]]; then
+            node docs/scripts/check-browser.mjs http://127.0.0.1:8765
+          fi
           node --test .github/scripts/verify-sdk-browser.mjs
 
       - name: Exercise the Java runtime provider
