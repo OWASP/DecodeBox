@@ -26,31 +26,13 @@ evidence you can inspect, and the steps that reach a layer can become an editabl
 - **Capture the flag (CTF).** Search decoded layers for flag patterns, review ranked hints for
   the next transformation, and copy the findings into a Markdown report.
 
-## Documentation
+## Documentation and development
 
-[DecodeBox Developer Portal](https://decodebox.owasp.org/docs/) — integration guides, the generated
-SDK reference, and the full operation catalogue.
+The [Developer Portal](https://decodebox.owasp.org/docs/) includes integration guides,
+the SDK reference and the operation catalogue. The [browser SDK](https://decodebox.owasp.org/api)
+is also available directly.
 
-Use the workbench’s operations, recipes and multilayer analysis in browsers or Java-enabled
-GraalJS. Add this snippet to an HTML page and open the console to see `Hello`. The hosted SDK runs
-in the browser without a local build.
-
-```html
-<meta charset="utf-8">
-<script src="https://decodebox.owasp.org/api.js"></script>
-<script>
-  DecodeBox.ready.then(async () => {
-    const result = await DecodeBox.executeOperation("from-base64", "SGVsbG8=");
-    console.log(result); // Hello
-  });
-</script>
-```
-
-The portal's integration guides explain the distribution paths, versioning, and offline setup.
-
-## Development
-
-Use Node.js 24. Install dependencies and start the development server:
+To run the workbench locally, use these commands from the repository root.
 
 ```bash
 npm ci
