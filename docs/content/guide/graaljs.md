@@ -1,4 +1,4 @@
-# GraalJS and ZAP integration
+# GraalJS Integration {#graaljs-and-zap-integration}
 
 ## GraalJS
 

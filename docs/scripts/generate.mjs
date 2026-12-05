@@ -63,7 +63,7 @@ for (const operation of operations) {
 
 const groups = Array.from(categories, ([text, items]) => ({ text, items, collapsed: true, collapsible: true }))
   .sort((a, b) => a.text.localeCompare(b.text, 'en'));
-const catalogue = ['# Operation reference', '', 'Browse the catalogue by category or search by operation name, ID or alias.'];
+const catalogue = ['# Operation Catalogue {#operation-reference}', '', 'Browse the catalogue by category or search by operation name, ID or alias.'];
 for (const { text, items } of groups) {
   catalogue.push('', '<details>', '<summary>' + field(text) + '</summary>', '', ...items.map((item) =>
     '- [' + field(item.text) + '](./' + item.link.split('/').at(-1) + '.md)'), '', '</details>');
