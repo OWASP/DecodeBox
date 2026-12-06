@@ -135,7 +135,6 @@ async function testPublication(options) {
 
 // Use the pinned node strategy and its actual package and changelog updaters.
 async function testSdkReleaseLifecycle() {
-  const { aliases } = await import('../../scripts/sdk-paths.mjs');
   const github = {
     repository: { owner: 'OWASP', repo: 'DecodeBox', defaultBranch: 'main' },
     getFileJson: async file => JSON.parse(fs.readFileSync(file, 'utf8')),
@@ -167,13 +166,18 @@ async function testSdkReleaseLifecycle() {
     assert(changelog.includes('[' + version + ']') && changelog.includes('### ' + section));
     assert(changelog.includes(message.split(': ')[1]) && changelog.endsWith(base.slice(base.indexOf('##'))));
     assert.equal(changelog.split('### SDK Distribution').length - 1, Number(milestone));
-    assert.equal(changelog.includes('/sdk/v1/'), milestone);
     if (milestone) {
-      const path = '/sdk/v1/' + version + '/';
-      assert(changelog.includes('`' + path + '`'));
-      for (const file of [...Object.keys(aliases), 'SHA256SUMS']) {
-        assert.equal(changelog.split('(https://decodebox.owasp.org' + path + file + ')').length, 2);
-      }
+      const section = changelog.slice(changelog.indexOf('### SDK Distribution')).split('\n## ')[0];
+      // One entry: the released version and the stable directory, never a
+      // version-specific archive path or an individual asset link.
+      assert.equal(section.trim(), '### SDK Distribution\n\n- SDK archive for version `' + version +
+        '` is available in the [SDK v1 directory](https://github.com/OWASP/DecodeBox/tree/gh-pages/sdk/v1).');
+      assert.equal(section.trim().split('\n\n').length, 2);
+      assert.equal(section.split('\n- ').length, 2);
+      assert(!changelog.includes('/sdk/v1/' + version + '/'));
+      assert(!/decodebox\.(?:js|mjs|d\.mts)|SHA256SUMS/.test(changelog));
+    } else {
+      assert(!changelog.includes('SDK archive for version') && !changelog.includes('/sdk/v1/'));
     }
   }
   assert.equal(await propose('0.3.3', 'chore(release): OWASP DecodeBox v0.4.0'), undefined);
