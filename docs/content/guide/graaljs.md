@@ -46,4 +46,5 @@ P-256, P-384, or P-521 EC keys. For RSA, choose the matching hash in the JWK to 
 
 ## Tool integrations {#zap}
 
-See [Extensions](../extensions/index.md#available-now) for tool-specific setup and trust settings.
+For ZAP installation, SDK trust settings, and a Script Console example, see the
+[ZAP Add-on guide](../extensions/zap/index.md).

@@ -83,7 +83,10 @@ export default defineConfig({
       '/detection/': playgroundSidebar,
       '/encoding-decoding/': playgroundSidebar,
       '/extensions/': [
-        { text: 'Extensions', items: [{ text: 'Overview', link: '/extensions/' }] },
+        { text: 'Extensions', items: [
+          { text: 'Overview', link: '/extensions/' },
+          { text: 'ZAP Add-on', link: '/extensions/zap/' },
+        ] },
       ],
     },
     socialLinks: [{ icon: 'github', mode: 'link', content: 'https://github.com/OWASP/DecodeBox' }],

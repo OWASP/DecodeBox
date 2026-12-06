@@ -1,7 +1,7 @@
 # DecodeBox documentation progress
 
-Current handoff — Phase 3 is complete on `docs/developer-portal-overhaul` in
-[draft PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 4 awaits instructions.
+Current handoff — Phase 4 is complete on `docs/developer-portal-overhaul` in
+[draft PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 5 awaits instructions.
 
 ## Phase 1 — Information architecture
 
@@ -137,3 +137,54 @@ GitHub checks passed.
 
 **Next phase — Phase 4, Extensions and ZAP.** Await its instructions and continue on the same
 branch and draft PR. Phase 5 covers Playgrounds and Final QA.
+
+## Phase 4 — Extensions and ZAP
+
+Started at the clean, pushed Phase 3 commit `ced8d9c`. All ten Phase 3 PR checks passed.
+
+### Completed pages and modified files
+
+- `docs/content/extensions/index.md` lists ZAP as available. Burp Suite, Chrome, and Firefox
+  remain unlinked possibilities. `docs/content/extensions/zap/index.md` covers installation,
+  configuration, workbench usage, SDK trust, runtime compatibility, and troubleshooting.
+- `docs/rspress.config.ts` adds the guide to the Extensions sidebar. `docs/content/guide/graaljs.md`
+  and `docs/sdk/integrations.md` retain their ZAP bookmarks and point to the guide. The existing
+  Script Console example now lives with the ZAP-specific instructions.
+- `docs/scripts/check-browser.mjs` covers the new route, overview, sidebar, and GraalJS bookmark.
+  This file records the evidence and handoff.
+
+### Verified release and limitations
+
+- Inspected the independent [v0.1.2 alpha release][zap-release], tagged source `8d2e1e1`,
+  both READMEs (tag and current main), CI, and the downloaded package's `ZapAddOn.xml`.
+  The 513,801-byte `.zap` matched the release asset SHA-256
+  `922f4ead8dfab8eccccc3e17ee7ff23a1e024ef0e7b31a0b1bb1ff4476c45de3`.
+- The package declares ZAP >= 2.16.0 and ZAP add-on `graaljs` >= 0.9.0. Upstream CI for
+  the tag passed on ZAP 2.16.0 and 2.17.0 with Java 17. Runtime results below qualify those
+  minimum declarations for the published SDK.
+- Hosted and Self-hosted load the classic SDK. The exact official HTTPS origin uses JVM TLS and
+  skips pin enforcement. A custom source requires a matching pin or explicit digest approval.
+  The cache needs a server response. Signed-manifest support has no settings or startup path.
+  A bundled offline SDK is proposed in [external PR #6][zap-offline], outside v0.1.2.
+
+### Verification
+
+- Cross-checked the File menu and dependency installation with ZAP's desktop manual. ZAP's
+  local-file installer registered the downloaded package in an isolated 2.17.0 process.
+- ZAP 2.17.0 with GraalJS add-on 0.12.0 loaded the official `/api` and a pinned loopback copy.
+  With 0.14.0, the loopback test also passed. Both ran the packaged engine and the standalone
+  script, decoded `Hello ZAP`, rejected a bad pin, and kept the active runtime. The published
+  bundle reported API 1.0.0, engine 0.3.5, and 504 operations.
+- At the declared minimum (ZAP 2.16.0 and GraalJS 0.9.0), the same SDK failed initialization
+  with `ReferenceError: "Symbol" is not defined`. The guide records the affected combination.
+- Docs build, docs typecheck, root lint, and Markdown lint passed. The portal check covered 543
+  HTML pages and 504 operations. All 538 published routes, 1,030 published heading IDs, and
+  1,636 current internal fragment links resolved. All nine external guide links returned HTTP 200.
+- Chrome smoke tests passed on Rspress dev, Vite preview, and plain static hosting. Verified
+  mobile sidebar navigation and guide layout at 360, 768, 1024, and 1440 pixels.
+
+**Next phase — Phase 5, Playgrounds and Final QA.** Await instructions and continue on the
+same branch and draft PR.
+
+[zap-release]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases/tag/v0.1.2
+[zap-offline]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/pull/6
