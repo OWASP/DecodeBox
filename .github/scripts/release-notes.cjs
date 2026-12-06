@@ -3,6 +3,10 @@ const { DefaultChangelogNotes } = require('release-please/build/src/changelog-no
 const { githubApi } = require('./publish-release-notes.cjs');
 const conventionalPreset = require('conventional-changelog-conventionalcommits');
 
+// Every milestone archive lives in the same gh-pages directory; only the
+// released version quoted in the note changes.
+const SDK_V1_DIRECTORY = 'https://github.com/OWASP/DecodeBox/tree/gh-pages/sdk/v1';
+
 // GitHub associates both the merge and its source commits with the same PR.
 // Prefer the source link for a repeated note. Other PRs, scopes, breaking
 // changes and issue references keep their own entries.
@@ -75,18 +79,12 @@ async function buildNotes(commits, options, lookupPull) {
       linked.add(number);
       return `${citation}, [#${number}](${repo}/pull/${number})`;
     });
-  const { archivePathFor, isArchiveReleaseVersion } = await import('../../scripts/sdk-paths.mjs');
+  const { isArchiveReleaseVersion } = await import('../../scripts/sdk-paths.mjs');
   // Release Please treats a header-only entry as empty. Keep that decision intact.
   if (!isArchiveReleaseVersion(options.version) || !entry.trim().includes('\n')) return entry;
-  const path = archivePathFor(options.version) + '/';
-  const url = 'https://decodebox.owasp.org' + path;
   return [
     entry.trimEnd(), '', '### SDK Distribution', '',
-    `- Official archive path: \`${path}\``,
-    `- [Classic SDK](${url}decodebox.js)`,
-    `- [ES module](${url}decodebox.mjs)`,
-    `- [TypeScript declarations](${url}decodebox.d.mts)`,
-    `- [SHA-256 manifest](${url}SHA256SUMS)`,
+    `- SDK archive for version \`${options.version}\` is available in the [SDK v1 directory](${SDK_V1_DIRECTORY}).`,
   ].join('\n');
 }
 

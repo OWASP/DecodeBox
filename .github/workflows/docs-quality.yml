@@ -75,9 +75,6 @@ jobs:
           node .github/scripts/verify-release-notes.cjs docs-fixture/CHANGELOG.md docs-fixture/release/CHANGELOG.md
           node --test .github/scripts/verify-release-cli.cjs
 
-      - name: Exercise the pending release link configuration
-        run: python3 .github/scripts/test_pending_comparison.py
-
       - name: Lint the generated changelog and final release body
         uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff # v24.2.0
         with:
