@@ -170,9 +170,7 @@ async function testSdkReleaseLifecycle() {
     assert.equal(changelog.includes('/sdk/v1/'), milestone);
     if (milestone) {
       const path = '/sdk/v1/' + version + '/';
-      // The displayed archive path is the stable base; only the asset links are versioned.
-      assert(changelog.includes('- Official archive base path: `/sdk/v1/`'));
-      assert(!changelog.includes('Official archive path:'));
+      assert(changelog.includes('`' + path + '`'));
       for (const file of [...Object.keys(aliases), 'SHA256SUMS']) {
         assert.equal(changelog.split('(https://decodebox.owasp.org' + path + file + ')').length, 2);
       }

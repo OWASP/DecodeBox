@@ -79,12 +79,10 @@ async function buildNotes(commits, options, lookupPull) {
   // Release Please treats a header-only entry as empty. Keep that decision intact.
   if (!isArchiveReleaseVersion(options.version) || !entry.trim().includes('\n')) return entry;
   const path = archivePathFor(options.version) + '/';
-  // The archive directory is stable across releases; only the asset URLs carry the version.
-  const base = path.replace(/[^/]+\/$/, '');
   const url = 'https://decodebox.owasp.org' + path;
   return [
     entry.trimEnd(), '', '### SDK Distribution', '',
-    `- Official archive base path: \`${base}\``,
+    `- Official archive path: \`${path}\``,
     `- [Classic SDK](${url}decodebox.js)`,
     `- [ES module](${url}decodebox.mjs)`,
     `- [TypeScript declarations](${url}decodebox.d.mts)`,
