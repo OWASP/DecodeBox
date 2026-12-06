@@ -168,10 +168,14 @@ async function testSdkReleaseLifecycle() {
     assert.equal(changelog.split('### SDK Distribution').length - 1, Number(milestone));
     if (milestone) {
       const section = changelog.slice(changelog.indexOf('### SDK Distribution')).split('\n## ')[0];
+      // One entry: the released version and the stable directory, never a
+      // version-specific archive path or an individual asset link.
       assert.equal(section.trim(), '### SDK Distribution\n\n- SDK archive for version `' + version +
         '` is available in the [SDK v1 directory](https://github.com/OWASP/DecodeBox/tree/gh-pages/sdk/v1).');
+      assert.equal(section.trim().split('\n\n').length, 2);
+      assert.equal(section.split('\n- ').length, 2);
       assert(!changelog.includes('/sdk/v1/' + version + '/'));
-      assert(!changelog.includes('decodebox.owasp.org'));
+      assert(!/decodebox\.(?:js|mjs|d\.mts)|SHA256SUMS/.test(changelog));
     } else {
       assert(!changelog.includes('SDK archive for version') && !changelog.includes('/sdk/v1/'));
     }
