@@ -7,9 +7,9 @@ the page; nothing is sent to a remote service.
 
 | If you have | Start with |
 | --- | --- |
-| An operation you already know | [Operations Explorer](../operations-explorer/index.md) |
-| Input in an unknown format | [Format Detection Lab](../detection/index.md) |
-| Data to convert between known formats | [Encoding & Decoding Lab](../encoding-decoding/index.md) |
+| An operation you already know | [Operations Explorer](../operations-explorer/index.mdx) |
+| Input in an unknown format | [Format Detection Lab](../detection/index.mdx) |
+| Data to convert between known formats | [Encoding & Decoding Lab](../encoding-decoding/index.mdx) |
 
 ## Operations Explorer
 
@@ -41,9 +41,9 @@ successful run when the lab has a matching inverse.
 ## Suggested workflow
 
 1. Follow the [quick start](../guide/quick-start.md) to load the SDK and run a first operation.
-2. Explore a known operation in the [Operations Explorer](../operations-explorer/index.md).
-3. Compare candidates in the [Format Detection Lab](../detection/index.md).
+2. Explore a known operation in the [Operations Explorer](../operations-explorer/index.mdx).
+3. Compare candidates in the [Format Detection Lab](../detection/index.mdx).
 4. Experiment with supported reversible transformations in the
-   [Encoding & Decoding Lab](../encoding-decoding/index.md).
+   [Encoding & Decoding Lab](../encoding-decoding/index.mdx).
 5. Consult the [SDK API Reference](../sdk-reference/index.md) before integrating the same
    functionality.
