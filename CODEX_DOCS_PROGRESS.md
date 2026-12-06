@@ -1,7 +1,7 @@
 # DecodeBox documentation progress
 
-Current handoff — Phase 4 is complete on `docs/developer-portal-overhaul` in
-[PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 5 awaits instructions.
+All five documentation phases are complete on `docs/developer-portal-overhaul` in
+[PR #74](https://github.com/OWASP/DecodeBox/pull/74), ready for review.
 
 ## Phase 1 — Information architecture
 
@@ -197,3 +197,18 @@ same branch and draft PR.
   invites developers to submit independently maintained integrations through DecodeBox Issues.
 - Reviewed both pages and the final diff. The only local check was `git diff --check` (passed).
   Phase 5 awaits instructions on the same branch and PR.
+
+## Phase 5 — Developer Portal Playgrounds
+
+Started at `352ba41` with all ten PR checks green. Under `docs/content/`, the existing
+`operations-explorer/index.mdx`, `encoding-decoding/index.mdx`, and `detection/index.mdx`
+now explain their inputs, controls, and results below the interactive tools. The overview in
+`playgrounds/index.md` and the SDK guide in `guide/examples.md` link the workflows together.
+
+- Checked the instructions against the playground components, shared operation runner, SDK
+  reference, and sample input. The static-site Chrome smoke check passed for all three labs,
+  including Base64 decoding, detection evidence, file input, and the radix-16 round trip.
+- The docs build verified 543 pages and 504 operations. All 538 published routes and 1,030
+  published heading IDs were retained. All 1,645 internal fragment links resolved.
+
+The five-phase overhaul is ready for PR review. There is no further phase scheduled.

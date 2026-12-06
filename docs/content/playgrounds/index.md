@@ -8,4 +8,9 @@ about your input.
 - [Format Detection Lab](../detection/index.mdx) — Paste text in an unknown format to see
   candidate formats, confidence scores, and the evidence behind each suggestion.
 - [Encoding & Decoding Lab](../encoding-decoding/index.mdx) — Choose a format and transform
-  text or a local file. For formats that support both directions, you can swap input and output.
+  text or a local file. When the lab offers an inverse, **Swap** prepares the reverse conversion.
+
+If you start with detection, compare the candidates, then copy your original input into the
+Explorer to run the decoder you chose. Each playground provides a JavaScript example of its
+SDK call. Use the [Quick Start](../guide/quick-start.md) to load the SDK in your own page.
+Examples for files or long text read from the page’s input controls.

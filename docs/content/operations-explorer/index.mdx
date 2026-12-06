@@ -9,3 +9,18 @@ import { OperationsExplorer } from "../../components/OperationsExplorer";
 Search the catalogue and run an operation with the official browser SDK.
 
 <OperationsExplorer />
+
+## Run a single operation
+
+1. Search by name, ID, alias, or description, then select an **Operation** from the matches.
+   The **Operation reference** link opens its catalogue entry with argument names and defaults.
+2. Select **From Base64**, keep its default arguments, and enter `SGVsbG8=` in **Input**.
+   Choose **Run operation**. **Output** shows `Hello`, and the time beside the button is the
+   SDK execution time in milliseconds.
+3. To see how an argument affects the result, turn off **Remove non-alphabet chars**, enter
+   `%%%`, and run again. The error identifies the invalid input.
+
+For binary input, choose **Use a file**. The Explorer checks the SDK input limit before
+reading the file’s bytes locally. **Clear file** restores the text input. To reuse a run, copy the
+output or expand the JavaScript example for the selected operation, input, and arguments.
+See the [`executeOperation()` reference](../sdk-reference/functions/executeOperation.md).

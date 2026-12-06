@@ -10,3 +10,18 @@ Paste text to identify possible formats using the DecodeBox SDK. Inspect the con
 preview, and supporting evidence for each candidate. Input is processed in your browser.
 
 <DetectionLab />
+
+## Interpret a detection
+
+Choose **Load sample**, then **Detect**. Expand the **Base64** candidate to see the decoded
+preview `Hello, world!` and the evidence behind the match. You can also paste your own text.
+Editing the input clears the results until you run detection again.
+
+Several formats can fit the same text. Candidates appear in descending confidence order.
+Compare their previews and evidence before choosing a decoder. **Raw SDK result** shows the
+candidate array, including suggested steps, and **Copy results** copies it as JSON. An empty
+array (`[]`) means the SDK found no matching format.
+
+Try a candidate’s decoder in the [Operations Explorer](../operations-explorer/index.mdx).
+The [`detect()` reference](../sdk-reference/functions/detect.md) shows how to use a candidate’s
+steps to produce the full output.

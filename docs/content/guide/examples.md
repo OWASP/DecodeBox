@@ -5,6 +5,9 @@ Load the [browser SDK](./browser.md) or import the [ES module in Node.js](./node
 an ES module or browser console. Use the [SDK API Reference](../sdk-reference/index.md)
 for full signatures.
 
+To try an operation, a format conversion, or detection interactively, use the
+[Playgrounds](../playgrounds/index.md).
+
 ## Run one operation
 
 Pass the operation ID, input, and optional arguments to `executeOperation`. It returns a
