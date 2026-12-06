@@ -79,6 +79,65 @@ const MAX_SHIFT = 16;
 const MIN_WINDOW = 8;
 const MIN_DECODED_BYTES = 4;
 
+/**
+ * Tracks occupied input ranges using a bounded lazy segment tree.
+ */
+class OccupancyTree {
+  private readonly occupied: Uint8Array;
+  private readonly covered: Uint8Array;
+
+  constructor(private readonly size: number) {
+    this.occupied = new Uint8Array(size * 4);
+    this.covered = new Uint8Array(size * 4);
+  }
+
+  hasOverlap(start: number, end: number): boolean {
+    return this.query(1, 0, this.size, start, end);
+  }
+
+  claim(start: number, end: number): void {
+    this.update(1, 0, this.size, start, end);
+  }
+
+  private query(node: number, left: number, right: number,
+    start: number, end: number): boolean {
+    if (end <= left || right <= start || !this.occupied[node]) return false;
+    if (this.covered[node]) return true;
+
+    const mid = (left + right) >>> 1;
+    return this.query(node * 2, left, mid, start, end) ||
+      this.query(node * 2 + 1, mid, right, start, end);
+  }
+
+  private update(node: number, left: number, right: number,
+    start: number, end: number): void {
+    if (end <= left || right <= start) return;
+
+    if (start <= left && right <= end) {
+      this.occupied[node] = 1;
+      this.covered[node] = 1;
+      return;
+    }
+
+    if (this.covered[node]) {
+      this.occupied[node * 2] = 1;
+      this.occupied[node * 2 + 1] = 1;
+      this.covered[node * 2] = 1;
+      this.covered[node * 2 + 1] = 1;
+      this.covered[node] = 0;
+    }
+
+    const mid = (left + right) >>> 1;
+    this.update(node * 2, left, mid, start, end);
+    this.update(node * 2 + 1, mid, right, start, end);
+
+    this.occupied[node] =
+      (this.occupied[node * 2] ?? 0) | (this.occupied[node * 2 + 1] ?? 0);
+    this.covered[node] =
+      (this.covered[node * 2] ?? 0) & (this.covered[node * 2 + 1] ?? 0);
+  }
+}
+
 function decodeCandidate(kind: Kind, text: string): { decoded: string } | null {
   const operation = getOperation(kind.opId);
   if (!operation) return null;
@@ -301,7 +360,7 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
   if (whole.length < MIN_WINDOW + 1) return [];
 
   const found: Embedded[] = [];
-  const claimed: Array<[number, number]> = [];
+  const claimed = new OccupancyTree(text.length);
 
   for (const kind of KINDS) {
     const candidates = findBestCandidates(kind, text, whole);
@@ -311,7 +370,7 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
       const offset = candidate.runOffset + window.start;
       const end = offset + window.text.length;
 
-      if (claimed.some(([s, e]) => offset < e && end > s)) continue;
+      if (claimed.hasOverlap(offset, end)) continue;
 
       const cut = stepById('take-bytes', {
         Start: offset,
@@ -319,7 +378,7 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
       });
       if (!cut) continue;
 
-      claimed.push([offset, end]);
+      claimed.claim(offset, end);
       found.push({
         format: kind.format,
         offset,
