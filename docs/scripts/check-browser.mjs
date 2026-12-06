@@ -74,6 +74,31 @@ try {
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://decodebox.owasp.org/docs/');
   await page.getByRole('link', { name: 'Quick Start', exact: true }).first().click();
   await page.getByRole('heading', { name: 'Quick start', exact: true }).waitFor();
+  const sidebar = page.locator('.rp-doc-layout__sidebar');
+  await sidebar.getByRole('link', { name: 'SDK Distribution & Versioning' }).click();
+  await page.getByRole('heading', { name: 'SDK Distribution & Versioning', level: 1 }).waitFor();
+  await page.getByRole('link', { name: 'Reference', exact: true }).click();
+  const article = page.getByRole('main');
+  await article.getByRole('link', { name: 'executeOperation', exact: true }).click();
+  await article.getByRole('heading', { name: 'Example', exact: true }).waitFor();
+  await article.getByRole('link', { name: 'DecodeBoxError', exact: true }).click();
+  await article.getByRole('cell', { name: 'OPERATION_FAILED', exact: true }).waitFor();
+  await sidebar.getByRole('link', { name: 'Operation Catalogue' }).click();
+  await page.getByRole('heading', { name: 'Operation Catalogue', level: 1 }).waitFor();
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('heading', { name: 'Extensions', level: 1 }).waitFor();
+  await article.getByRole('link', { name: 'ZAP Add-on', exact: true }).click();
+  await article.getByRole('heading', { name: 'Installation', exact: true }).waitFor();
+  await sidebar.getByRole('link', { name: 'Overview', exact: true }).click();
+  await sidebar.getByRole('link', { name: 'ZAP Add-on', exact: true }).click();
+  await article.getByRole('heading', { name: 'ZAP Add-on', level: 1 }).waitFor();
+  assert.equal((await page.goto(new URL('extensions/zap/', landing).href)).status(), 200);
+  await article.getByRole('heading', { name: 'ZAP Add-on', level: 1 }).waitFor();
+  // Keep the published GraalJS bookmark useful after moving the tool-specific notes.
+  await page.goto(new URL('guide/graaljs.html#zap', landing).href);
+  await page.locator('h2#zap').waitFor();
+  await article.getByRole('link', { name: 'ZAP Add-on guide', exact: true }).click();
+  await article.getByRole('heading', { name: 'Script Console', exact: true }).waitFor();
   assert.equal((await page.goto(operationPage.href)).status(), 200);
   const heading = page.getByRole('heading', { name, level: 1, exact: true });
   await heading.waitFor();
@@ -201,7 +226,7 @@ try {
   assert.equal(await input.inputValue(), markup);
   assert.equal(await sdkScript.count(), 1);
 
-  await open('detection/', 'Auto Detection Lab');
+  await open('detection/', 'Format Detection Lab');
   const detect = button('Detect');
   assert(await detect.isDisabled());
   await input.fill('SGVsbG8=');
@@ -302,7 +327,12 @@ try {
 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await open('operations-explorer/', 'Operations Explorer');
+  await page.getByRole('button', { name: 'mobile hamburger' }).click();
+  await page.getByRole('link', { name: 'Playgrounds', exact: true }).click();
+  await page.getByRole('heading', { name: 'Playgrounds', level: 1 }).waitFor();
+  await button('Menu').click();
+  await sidebar.getByRole('link', { name: 'Operations Explorer' }).click();
+  await page.getByRole('heading', { name: 'Operations Explorer', level: 1 }).waitFor();
   await page.locator('html.dark').waitFor();
   await search.focus();
   await page.keyboard.press('Tab');

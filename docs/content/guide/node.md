@@ -1,58 +1,62 @@
 # Node.js integration
 
-Use Node.js 22.12 or later in the 22.x series, or Node.js 24 or later. Save the SDK's ES module as
-`sdk/decodebox.mjs` beside your script and import it from an ES module.
+Use Node.js 22.12.0 or later within 22.x, or Node.js 24.0.0 and later. The repository declares
+`^22.12.0 || >=24.0.0` and runs CI on Node 22 and 24.
+
+## Run an ES module
+
+Download `decodebox.mjs` into an `sdk/` subdirectory of your application. For a pinned release,
+use the [archive download and verification instructions](./sdk-distribution.md#verify-an-archive).
+Save the following as `decode.mjs` beside the `sdk/` directory. The `.mjs` extension selects ES
+modules even in a project whose other files use CommonJS.
 
 ```js
-// example.mjs
-import DecodeBox from "./sdk/decodebox.mjs";
+import DecodeBox, { DecodeBoxError } from "./sdk/decodebox.mjs";
 
-await DecodeBox.ready;
-console.log(await DecodeBox.executeOperation("to-base64", "Hello")); // SGVsbG8=
+try {
+  await DecodeBox.ready;
+  const input = process.argv[2] ?? "SGVsbG8=";
+  const output = await DecodeBox.executeOperation("from-base64", input, {
+    "Remove non-alphabet chars": false,
+  });
+  console.log(output);
+} catch (error) {
+  if (!(error instanceof DecodeBoxError)) throw error;
+  console.error(error.code, error.message);
+  process.exitCode = 1;
+}
 ```
 
-Run the example with `node example.mjs`.
+Run `node decode.mjs SGVsbG8=` to print `Hello`. Run `node decode.mjs "%!"` to exercise the
+failure path. The default import provides the SDK object. Named imports such as `ready`,
+`executeOperation`, and `DecodeBoxError` are also available.
 
-## Versioned files and checksums
+## Error handling
 
-Official milestone archives are published from exact Git tags for stable releases whose `PATCH`
-component is zero, such as `0.3.0` or `0.4.0`. Choose one and substitute its version for `X.Y.Z`
-in the following URLs. The `v1` segment is the SDK API major.
+An unknown operation rejects with `UNKNOWN_OPERATION`. Invalid arguments can reject with
+`INVALID_INPUT`, and inputs above the SDK size limit reject with `LIMIT_EXCEEDED`. In the
+example, invalid Base64 reaches the operation and rejects with `OPERATION_FAILED`.
 
-| File | Path on `decodebox.owasp.org` |
-| --- | --- |
-| Classic script | `/sdk/v1/X.Y.Z/decodebox.js` |
-| ES module | `/sdk/v1/X.Y.Z/decodebox.mjs` |
-| TypeScript declarations | `/sdk/v1/X.Y.Z/decodebox.d.mts` |
-| Checksums | `/sdk/v1/X.Y.Z/SHA256SUMS` |
-
-Save the three SDK files and the manifest from the same version in one directory and verify them
-with `sha256sum -c SHA256SUMS`. Compare the digest against a trusted pin when your integration
-requires independent verification.
-
-To build the files locally, check out a release tag and run the following commands from the
-DecodeBox repository root. The build writes the SDK aliases under `dist/sdk/`, the classic browser
-alias to `dist/api.js`, and the staging manifest to `build/sdk/`.
-
-```sh
-npm ci
-npm run build:sdk
-npm run check:sdk-dist
-```
+For a recipe, handle both validation errors and the optional `error` field on a resolved
+[`bake` result](./examples.md#run-a-recipe).
 
 ## TypeScript
 
-Put `decodebox.d.mts` next to `decodebox.mjs` and use a compatible module resolver such as
-`NodeNext` or `Bundler`.
+Keep `sdk/decodebox.d.mts` beside the matching `sdk/decodebox.mjs`. Import the JavaScript
+filename in your code. With TypeScript's `module` and `moduleResolution` set to `NodeNext`,
+a `.mts` source file resolves the runtime module and its declarations together.
 
 ```ts
 import DecodeBox, { type Step } from "./sdk/decodebox.mjs";
 
 await DecodeBox.ready;
-
 const steps: Step[] = [{ opId: "from-base64" }];
 const result = await DecodeBox.bake("SGVsbG8=", steps);
-
 if (result.error) throw new Error(result.error.message);
 console.log(result.output); // Hello
 ```
+
+## Versioned files and checksums
+
+See [SDK Distribution & Versioning](./sdk-distribution.md#verify-an-archive) to choose a
+milestone and verify the module and its declarations before adding them to your application.

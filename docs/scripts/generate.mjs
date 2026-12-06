@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Application } from 'typedoc';
 import { argumentCells } from './operation-arguments.mjs';
@@ -63,7 +63,7 @@ for (const operation of operations) {
 
 const groups = Array.from(categories, ([text, items]) => ({ text, items, collapsed: true, collapsible: true }))
   .sort((a, b) => a.text.localeCompare(b.text, 'en'));
-const catalogue = ['# Operation reference', '', 'Browse the catalogue by category or search by operation name, ID or alias.'];
+const catalogue = ['# Operation Catalogue {#operation-reference}', '', 'Browse the catalogue by category or search by operation name, ID or alias.'];
 for (const { text, items } of groups) {
   catalogue.push('', '<details>', '<summary>' + field(text) + '</summary>', '', ...items.map((item) =>
     '- [' + field(item.text) + '](./' + item.link.split('/').at(-1) + '.md)'), '', '</details>');
@@ -76,7 +76,16 @@ const typedoc = await Application.bootstrapWithPlugins({
   entryPoints: [fileURLToPath(new URL('sdk/decodebox.d.mts', dist)).replaceAll('\\', '/')],
   tsconfig: fileURLToPath(new URL('../typedoc.tsconfig.json', import.meta.url)),
   name: 'DecodeBox SDK reference',
-  readme: 'none',
+  readme: fileURLToPath(new URL('../sdk/api-reference.md', import.meta.url)),
+  mergeReadme: true,
+  indexFormat: 'table',
+  groupOrder: [
+    'Functions', 'Variables', 'Type Aliases', 'Interfaces', 'Classes',
+    'Constructors', 'Properties', 'Methods', '*',
+  ],
+  categorizeByGroup: true,
+  categoryOrder: ['Operations and recipes', 'Detection and analysis', 'Runtime and catalogue'],
+  sort: ['kind', 'external-last', 'instance-first', 'alphabetical'],
   outputs: [{ name: 'markdown', path: fileURLToPath(referenceDir) }],
   entryFileName: 'index',
   hideBreadcrumbs: true,
@@ -88,19 +97,22 @@ if (!project?.children?.length) throw new Error('TypeDoc did not discover any SD
 const documented = new Set(project.children.map((declaration) => declaration.name));
 const missing = Object.keys(sdk).filter((name) => name !== 'default' && !documented.has(name));
 if (missing.length) throw new Error('Undocumented SDK exports: ' + missing.join(', '));
+
+function sidebarItem({ title, path, children }) {
+  return {
+    text: title,
+    ...(path && { link: '/sdk-reference/' + path.replace(/\.md$/, '') }),
+    ...(children?.length && {
+      items: children.map(sidebarItem),
+      collapsed: children.every(child => !child.children?.length),
+    }),
+  };
+}
+typedoc.renderer.postMarkdownRenderAsyncJobs.push(async ({ navigation }) => {
+  await writeFile(new URL('reference.json', generated), JSON.stringify(navigation.map(sidebarItem)));
+});
 await typedoc.generateOutputs(project);
 if (typedoc.logger.hasErrors()) throw new Error('TypeDoc generation failed.');
-const reference = [];
-for (const directory of await readdir(referenceDir, { withFileTypes: true })) {
-  if (!directory.isDirectory()) continue;
-  const items = (await readdir(new URL(directory.name + '/', referenceDir)))
-    .filter((name) => name.endsWith('.md')).sort().map((file) => {
-      const name = file.slice(0, -3);
-      return { text: name, link: '/sdk-reference/' + directory.name + '/' + name };
-    });
-  if (items.length) reference.push({ text: directory.name, items, collapsed: true });
-}
-await writeFile(new URL('reference.json', generated), JSON.stringify(reference));
 
 const brand = new URL('../../public/', import.meta.url);
 await copyFile(new URL('favicon.svg', brand), new URL('favicon.svg', publicDir));
