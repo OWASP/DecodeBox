@@ -7,6 +7,18 @@ const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const base = '/docs/';
 const generated = (file: string) => JSON.parse(readFileSync(fromHere('./generated/' + file), 'utf8'));
 
+const reference = [
+  { text: 'SDK API Reference', link: '/sdk-reference/' },
+  { text: 'Operation Catalogue', link: '/operations/' },
+];
+const playgrounds = [
+  { text: 'Overview', link: '/playgrounds/' },
+  { text: 'Operations Explorer', link: '/operations-explorer/' },
+  { text: 'Format Detection Lab', link: '/detection/' },
+  { text: 'Encoding & Decoding Lab', link: '/encoding-decoding/' },
+];
+const playgroundSidebar = [{ text: 'Playgrounds', items: playgrounds }];
+
 export default defineConfig({
   root: fromHere('./content'),
   outDir: fromHere(process.env.NODE_ENV === 'development' ? './.rspress-dev' : '../dist/docs'),
@@ -43,13 +55,9 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Guides', link: '/guide/' },
-      { text: 'SDK Reference', link: '/sdk-reference/' },
-      { text: 'Operations', link: '/operations/' },
-      { text: 'Playgrounds', items: [
-        { text: 'Operations Explorer', link: '/operations-explorer/' },
-        { text: 'Auto Detection Lab', link: '/detection/' },
-        { text: 'Encoding & Decoding Lab', link: '/encoding-decoding/' },
-      ] },
+      { text: 'Reference', link: '/sdk-reference/', items: reference },
+      { text: 'Playgrounds', link: '/playgrounds/', items: playgrounds },
+      { text: 'Extensions', link: '/extensions/' },
       { text: 'Open DecodeBox', link: 'https://decodebox.owasp.org/' },
     ],
     sidebar: {
@@ -58,16 +66,27 @@ export default defineConfig({
         { text: 'Quick Start', link: '/guide/quick-start' },
         { text: 'Browser Integration', link: '/guide/browser' },
         { text: 'Node.js Integration', link: '/guide/node' },
-        { text: 'GraalJS and ZAP', link: '/guide/graaljs' },
+        { text: 'GraalJS Integration', link: '/guide/graaljs' },
+        { text: 'SDK Distribution & Versioning', link: '/guide/sdk-distribution' },
         { text: 'Examples', link: '/guide/examples' },
-        { text: 'Changelog', link: '/guide/changelog' },
+        { text: 'Development', link: '/guide/development' },
       ],
       '/sdk-reference/': [
-        { text: 'SDK Reference', link: '/sdk-reference/' },
+        { text: 'Reference', items: reference },
         ...generated('reference.json'),
       ],
       '/operations/': [
-        { text: 'Operation Reference', link: '/operations/' },
+        { text: 'Reference', items: reference },
+      ],
+      '/playgrounds/': playgroundSidebar,
+      '/operations-explorer/': playgroundSidebar,
+      '/detection/': playgroundSidebar,
+      '/encoding-decoding/': playgroundSidebar,
+      '/extensions/': [
+        { text: 'Extensions', items: [
+          { text: 'Overview', link: '/extensions/' },
+          { text: 'ZAP Add-on', link: '/extensions/zap/' },
+        ] },
       ],
     },
     socialLinks: [{ icon: 'github', mode: 'link', content: 'https://github.com/OWASP/DecodeBox' }],

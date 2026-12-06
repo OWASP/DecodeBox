@@ -9,3 +9,17 @@ import { CodecLab } from "../../components/CodecLab";
 Choose a format, adjust its options, and transform text or a local file.
 
 <CodecLab />
+
+## Try a round trip
+
+1. Choose **Encode**, select **To Base** under **Format**, and set **Radix** to `16`.
+   Enter `255` and click **Encode**. The hexadecimal output is `ff`.
+2. Click **Swap**. The lab copies `ff` into **Input**, selects **From Base**, and carries the
+   radix into the inverse operation. Click **Decode** to get `255` back.
+
+The mode filters the available formats and sets the direction for formats with a direction
+argument. Adjust any options shown for the selected format, or choose **Use a file** for file input.
+**Swap** appears after a successful run when the lab has a matching inverse. You can also copy
+the output or the JavaScript example. See the [same conversion in the SDK guide][example].
+
+[example]: ../guide/examples.md#run-one-operation

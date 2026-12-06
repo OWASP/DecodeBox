@@ -5,49 +5,18 @@ The portal uses Rspress and is published under
 
 ## Local development
 
-Use Node.js 24. From the repository root, install the application dependencies,
-then start the documentation development server:
-
-```bash
-npm ci
-cd docs
-npm ci
-npm run dev
-```
-
-Open the URL printed by Rspress at the `/docs/` path. Restart the server after
-changing the SDK to regenerate the references and refresh the local SDK bundle.
+Follow the [development guide](./content/guide/development.md#set-up-the-checkout) to install
+the locked dependencies and run the workbench or portal.
 
 ## Production build
 
-From the repository root:
-
-```bash
-npm run build
-npm --prefix docs run build:site
-npm run preview
-```
-
-The root build creates the application, standalone edition and official SDK.
-The portal build generates SDK and operation Markdown from that SDK and places
-the website under `dist/docs/`. Open `/docs/` on the Vite preview server to
-preview the complete artifact with the SDK served from the same origin.
-
-Edit the authored pages in `content/`. The build recreates the reference pages
-and navigation, so changes to those belong in the SDK or generator.
+See [production build](./content/guide/development.md#production-build) to generate and check
+the complete site.
 
 ## Browser verification
 
-With the complete build served on port 4173 and Google Chrome installed, run
-this smoke check from the repository root:
-
-```bash
-node docs/scripts/check-browser.mjs http://127.0.0.1:4173
-```
-
-Pass the documentation dev server's URL and add `--local-dev` to test the
-locally built SDK. The check covers navigation, search, SDK execution, and
-clipboard actions.
+See [browser verification](./content/guide/development.md#browser-verification) for the
+Chrome smoke check against preview or the local dev server.
 
 ## Dependency audit
 
