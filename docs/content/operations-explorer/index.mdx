@@ -6,13 +6,15 @@ import { OperationsExplorer } from "../../components/OperationsExplorer";
 
 # Operations Explorer
 
-Search the catalogue and run an operation with the official browser SDK.
+Use the Explorer to run an operation on your input with the browser SDK. The
+[Operation Catalogue](../operations/index.md) is a read-only reference for operation details.
 
 <OperationsExplorer />
 
 ## Run a single operation
 
-1. Search by name, ID, alias, or description, then select an **Operation** from the matches.
+1. Search by name, ID, alias, or description. The **Operation** menu groups matches by category.
+   Select an operation, then adjust any **Arguments** or use their defaults.
    The **Operation reference** link opens its catalogue entry with argument names and defaults.
 2. Select **From Base64**, keep its default arguments, and enter `SGVsbG8=` in **Input**.
    Choose **Run operation**. **Output** shows `Hello`, and the time beside the button is the

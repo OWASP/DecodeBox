@@ -13,4 +13,5 @@ about your input.
 If you start with detection, compare the candidates, then copy your original input into the
 Explorer to run the decoder you chose. Each playground provides a JavaScript example of its
 SDK call. Use the [Quick Start](../guide/quick-start.md) to load the SDK in your own page.
-Examples for files or long text read from the page’s input controls.
+If you copy an example that uses a file or long text, update its selector to read from the
+file input or text area on your page.
