@@ -73,12 +73,6 @@ const KINDS: Kind[] = [
 ];
 
 const MAX_SCAN = 64 * 1024;
-const MAX_FULL_DECODE_ATTEMPTS_PER_KIND = 4096;
-const MAX_WINDOW_DECODE_ATTEMPTS_PER_KIND = 4096;
-
-interface DecodeBudget {
-  remaining: number;
-}
 
 /** How far into a run the payload is allowed to start. */
 const MAX_SHIFT = 16;
@@ -137,30 +131,24 @@ interface CandidateWindow {
 
 interface CandidateState {
   runOffset: number;
-  run: string;
   best: {
     start: number;
     text: string;
     decoded: string;
     step: RecipeStep;
   } | null;
-  windows: CandidateWindow[];
-  nextWindow: number;
+  windows: Generator<CandidateWindow> | null;
 }
 
-function shiftedWindows(
+function* shiftedWindows(
   kind: Kind,
   run: string,
   whole: string,
-): CandidateWindow[] {
-  const windows: CandidateWindow[] = [];
+): Generator<CandidateWindow> {
   const maxTrim = kind.unit - 1;
+  const maxStart = Math.min(MAX_SHIFT, run.length - MIN_WINDOW);
 
-  for (
-    let start = 1;
-    start <= Math.min(MAX_SHIFT, run.length - MIN_WINDOW);
-    start++
-  ) {
+  for (let start = 1; start <= maxStart; start++) {
     for (let end = run.length; end >= run.length - maxTrim; end--) {
       const length = end - start;
 
@@ -170,11 +158,9 @@ function shiftedWindows(
       const candidate = run.slice(start, end);
       if (candidate === whole) continue;
 
-      windows.push({ start, text: candidate });
+      yield { start, text: candidate };
     }
   }
-
-  return windows;
 }
 
 function findBestCandidates(
@@ -185,25 +171,25 @@ function findBestCandidates(
   runOffset: number;
   best: NonNullable<CandidateState['best']>;
 }> {
-  const fullBudget: DecodeBudget = {
-    remaining: MAX_FULL_DECODE_ATTEMPTS_PER_KIND,
-  };
-  const windowBudget: DecodeBudget = {
-    remaining: MAX_WINDOW_DECODE_ATTEMPTS_PER_KIND,
-  };
-
   const candidates: CandidateState[] = [];
 
-  // Pass 1: Give every candidate an opportunity to decode in full.
+  /*
+   * Regex matches are non-overlapping and each candidate is at least
+   * MIN_WINDOW characters long. MAX_SCAN therefore bounds the number
+   * of full candidates for each encoding kind.
+   *
+   * For shifted windows, each starting offset can produce at most one
+   * length aligned to the encoding's group size. MAX_SHIFT therefore
+   * bounds the number of shifted-window decode attempts per candidate.
+   */
+
+  // Pass 1: Examine every full candidate within the bounded scan.
   for (const hit of text.matchAll(kind.pattern)) {
     const run = hit[0];
     const runOffset = hit.index ?? 0;
 
     if (run.length < MIN_WINDOW) continue;
     if (kind.requires && !kind.requires.test(run)) continue;
-    if (fullBudget.remaining <= 0) break;
-
-    fullBudget.remaining--;
 
     const full = decodeCandidate(kind, run);
     const fullAccepted = full !== null && acceptable(full.decoded);
@@ -223,30 +209,37 @@ function findBestCandidates(
       }
     }
 
-    const needsWindows = !fullAccepted;
     candidates.push({
       runOffset,
-      run,
       best,
-      windows: needsWindows ? shiftedWindows(kind, run, whole) : [],
-      nextWindow: 0,
+      windows: fullAccepted
+        ? null
+        : shiftedWindows(kind, run, whole),
     });
   }
 
-  // Pass 2: Examine shifted windows fairly across candidates.
+  // Pass 2: Give each candidate one shifted-window decode opportunity
+  // per round. Windows are generated lazily, avoiding large eager arrays.
   let remainingCandidates = candidates.filter(
-    (candidate) => candidate.windows.length > 0,
+    (candidate) => candidate.windows !== null,
   );
 
-  while (windowBudget.remaining > 0 && remainingCandidates.length > 0) {
+  while (remainingCandidates.length > 0) {
     const nextRound: CandidateState[] = [];
 
     for (const candidate of remainingCandidates) {
-      let attempted = false;
+      const windows = candidate.windows;
+      if (!windows) continue;
 
-      while (candidate.nextWindow < candidate.windows.length) {
-        const window = candidate.windows[candidate.nextWindow++];
-        if (!window) break;
+      while (true) {
+        const next = windows.next();
+
+        if (next.done) {
+          candidate.windows = null;
+          break;
+        }
+
+        const window = next.value;
 
         if (
           candidate.best &&
@@ -254,9 +247,6 @@ function findBestCandidates(
         ) {
           continue;
         }
-
-        windowBudget.remaining--;
-        attempted = true;
 
         const result = decodeCandidate(kind, window.text);
 
@@ -273,16 +263,12 @@ function findBestCandidates(
           }
         }
 
+        // One actual decode attempt per candidate per round.
         break;
       }
 
-      if (candidate.nextWindow < candidate.windows.length) {
+      if (candidate.windows !== null) {
         nextRound.push(candidate);
-      }
-
-      if (windowBudget.remaining <= 0) break;
-      if (!attempted && candidate.nextWindow >= candidate.windows.length) {
-        continue;
       }
     }
 
