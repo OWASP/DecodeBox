@@ -248,6 +248,30 @@ describe('embedded detection candidate limits', () => {
     });
   }
 
+  for (const count of [4095, 4096, 4097]) {
+    it(`finds a valid Base64 payload after ${count} invalid candidates`, () => {
+      const decoys = Array.from({ length: count }, () => 'AAAAAAAA').join('!');
+      const input = `${decoys}!token=dGhlIHNlY3JldA==`;
+
+      expect(input.length).toBeLessThanOrEqual(64 * 1024);
+
+      const result = findEmbedded(input);
+
+      expect(result.some((item) => item.decoded === 'the secret')).toBe(true);
+    });
+  }
+
+  it('finds a valid Base64 payload near the end of the 64 KiB scan window', () => {
+    const valid = 'dGhlIHNlY3JldA==';
+    const input = '!'.repeat(64 * 1024 - valid.length) + valid;
+
+    expect(input.length).toBe(64 * 1024);
+
+    const result = findEmbedded(input);
+
+    expect(result.some((item) => item.decoded === 'the secret')).toBe(true);
+  });
+
   it('finds a valid payload after many long malformed Base64 candidates', async () => {
     const decoys = Array.from({ length: 257 }, () => 'A'.repeat(64)).join('!');
     const input = `${decoys}!token=dGhlIHNlY3JldA==`;
