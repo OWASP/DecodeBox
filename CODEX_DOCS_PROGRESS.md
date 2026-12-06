@@ -1,5 +1,8 @@
 # DecodeBox documentation progress
 
+Current handoff — Phase 2 is complete on `docs/developer-portal-overhaul` in
+[draft PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 3 awaits instructions.
+
 ## Phase 1 — Information architecture
 
 Branch `docs/developer-portal-overhaul` starts at the merge of
@@ -49,3 +52,49 @@ chain. The existing Vite chunk-size warning also appeared during the root build.
 **Phase 2 — Guides and SDK Distribution** is next. Await its instructions, then continue on
 this branch and the same draft PR. Phase 3 covers SDK API Reference, Phase 4 covers Extensions
 and ZAP, and Phase 5 covers Playgrounds and Final QA.
+
+## Phase 2 — Guides and SDK Distribution
+
+Started from the clean, pushed Phase 1 head `91c1bc5`. All ten Phase 1 GitHub checks passed.
+
+### Completed pages and modified files
+
+- Changes under `docs/content/guide/` cover `quick-start.md`, `browser.md`, `node.md`,
+  `graaljs.md`, `sdk-distribution.md`, `examples.md`, and `development.md`.
+- `docs/README.md` points contributors to Development for checkout, build, and verification.
+  `docs/sdk/README.md` points SDK consumers to the distribution guide.
+- Moved the existing ZAP notes to `docs/sdk/integrations.md` and linked them from
+  `docs/content/extensions/index.md`. The published GraalJS `#zap` bookmark leads readers to
+  Extensions. `docs/scripts/check-browser.mjs` exercises that path. Phase history is in this file.
+
+### Published SDK and examples
+
+- Fetched all seven latest paths over HTTPS and matched the bytes to the published tree.
+  The classic aliases are `/api`, `/api.js`, `/sdk/decodebox.js`, and `/sdk/v1/decodebox.js`.
+  The ESM aliases are `/sdk/decodebox.mjs` and `/sdk/v1/decodebox.esm.js`.
+  The declarations are at `/sdk/decodebox.d.mts`. All returned HTTP 200.
+- Checked the alias map, build script, SDK source and declarations, Pages deployment, and
+  release workflows. The live bundle reported API `1.0.0`, engine `0.3.5`, build `c0038d66e0b0`.
+  Ran the guide's archive commands for `0.3.0`. All three SHA-256 digests matched.
+  That archive predates `buildId`.
+- Ran the authored examples for all eight requested methods and the argument lookup on Node
+  24.18.0 against the published ESM bundle. Verified recipe and operation failure handling.
+  The CLI printed `Hello` for valid input and exited 1 with `OPERATION_FAILED` for invalid input.
+- In Chrome, verified the hosted quick start, its unknown-operation message, hosted classic and
+  ESM imports, the local classic and self-hosted ESM examples, and the invalid-radix error.
+  Both TypeScript snippets compiled under strict checking and ran with the published module.
+  GraalJS 25.0.2 on the JVM returned the expected SHA-256 digest of `abc`.
+
+### Verification and next phase
+
+- Root build and lint, docs build and typecheck, Markdown lint on 21 files, and all 17 SDK
+  tests passed. The portal check verified 542 HTML pages and 504 operations. All 538 published
+  HTML paths, 1,030 heading IDs, and 1,567 current internal fragment links resolved.
+- Chrome portal smoke tests passed on Rspress dev, Vite preview, and plain static hosting.
+  SDK distribution checks passed locally and for the live archive. Chrome executed all six
+  latest script URLs and both archived bundles.
+- The docs audit passed the high-severity threshold with three existing moderate findings.
+  The root build still emits the existing Vite chunk-size warning.
+
+**Next phase — Phase 3, SDK API Reference.** Continue on this branch and draft PR after
+receiving instructions. Phase 4 covers Extensions and ZAP. Phase 5 covers Playgrounds and Final QA.

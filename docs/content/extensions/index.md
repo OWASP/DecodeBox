@@ -5,8 +5,10 @@ DecodeBox extensions bring SDK operations into the tools where you inspect data.
 ## Available now
 
 The [ZAP Add-on](https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon) brings DecodeBox to ZAP.
-See the [existing ZAP integration notes](../guide/graaljs.md#zap) for details about loading
-the SDK and verifying the bundle.
+See the existing [ZAP integration notes][zap-notes] for the Script Console example and the add-on’s
+SDK trust settings.
+
+[zap-notes]: https://github.com/OWASP/DecodeBox/blob/main/docs/sdk/integrations.md#zap
 
 ## Possible future integrations
 

@@ -81,9 +81,13 @@ try {
   await sidebar.getByRole('link', { name: 'Operation Catalogue' }).click();
   await page.getByRole('heading', { name: 'Operation Catalogue', level: 1 }).waitFor();
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('link', { name: 'existing ZAP integration notes' }).click();
+  await page.getByRole('heading', { name: 'Extensions', level: 1 }).waitFor();
+  // Keep the published GraalJS bookmark useful after moving the tool-specific notes.
+  await page.goto(new URL('guide/graaljs.html#zap', landing).href);
   await page.locator('h2#zap').waitFor();
-  assert.equal(new URL(page.url()).hash, '#zap');
+  await page.getByRole('main').getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.locator('h2#available-now').waitFor();
+  assert.equal(new URL(page.url()).hash, '#available-now');
   assert.equal((await page.goto(operationPage.href)).status(), 200);
   const heading = page.getByRole('heading', { name, level: 1, exact: true });
   await heading.waitFor();
