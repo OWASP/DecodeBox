@@ -12,12 +12,14 @@ import { withBase } from "@rspress/core/runtime";
 
 # DecodeBox Developer Portal
 
-Identify, decode and transform data in your own applications with the OWASP DecodeBox SDK.
+Identify, decode and transform data in your own applications with the OWASP DecodeBox SDK,
+or <a href="https://decodebox.owasp.org/">open DecodeBox</a> to use the workbench.
 
 <div className="portal-actions">
 
 <a href={withBase("/guide/quick-start.html")}>Quick Start</a>
 <a href={withBase("/sdk-reference/")}>SDK API Reference</a>
+<a href={withBase("/playgrounds/")}>Playgrounds</a>
 
 </div>
 
@@ -47,6 +49,20 @@ Load the SDK in a browser, Node.js, or GraalJS.
 ### <a href={withBase("/operations/")}>Operation Catalogue</a>
 
 Look up arguments, defaults and aliases.
+
+</div>
+
+<div className="portal-destinations">
+
+### <a href={withBase("/extensions/")}>Extensions</a>
+
+Install the ZAP Add-on to inspect requests and responses in ZAP.
+
+### <a href={withBase("/guide/sdk-distribution.html")}>Hosted SDK</a>
+
+Load the classic script from <a href="https://decodebox.owasp.org/api.js">/api.js</a>
+or its alias <a href="https://decodebox.owasp.org/api">/api</a>. Import the ES module from
+<a href="https://decodebox.owasp.org/sdk/decodebox.mjs">/sdk/decodebox.mjs</a>.
 
 </div>
 
