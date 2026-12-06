@@ -242,6 +242,58 @@ try {
         globalThis.document.documentElement.clientWidth + 1), `Homepage scrolls horizontally at ${width}px`);
     }
     await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Each homepage fragment must resolve to one visible element that stays in the document flow.
+    const fragments = [
+      ['-1', 'Operation Catalogue'],
+      ['-2', 'Extensions'],
+      ['-3', 'Hosted SDK'],
+      ['-4', 'Operations Explorer'],
+      ['-5', 'Format Detection Lab'],
+      ['-6', 'Encoding & Decoding Lab'],
+      ['documentation', 'Documentation'],
+      ['interactive-playgrounds', 'Interactive Playgrounds'],
+      ['extensions', 'Extensions'],
+      ['hosted-sdk', 'Hosted SDK'],
+    ];
+    for (const [id, destination] of fragments) {
+      const target = page.locator(`[id="${id}"]`);
+      assert.equal(await target.count(), 1, `Expected exactly one homepage anchor #${id}`);
+      assert(await target.evaluate((node, text) => {
+        const heading = node.matches('h1, h2, h3, h4') ? node : node.querySelector('h1, h2, h3, h4');
+        // Generated headings start with their own permalink, which renders as a leading '#'.
+        return heading?.textContent.replace(/^#+/, '').trim().startsWith(text) ?? false;
+      }, destination), `Homepage anchor #${id} does not lead to ${destination}`);
+      const box = await target.evaluate(node => {
+        const style = globalThis.getComputedStyle(node);
+        const { width, height } = node.getBoundingClientRect();
+        return {
+          display: style.display,
+          visibility: style.visibility,
+          opacity: Number(style.opacity),
+          position: style.position,
+          width,
+          height,
+        };
+      });
+      assert.notEqual(box.display, 'none', `Homepage anchor #${id} is hidden`);
+      assert.notEqual(box.visibility, 'hidden', `Homepage anchor #${id} is hidden`);
+      assert.ok(box.opacity > 0, `Homepage anchor #${id} is transparent`);
+      assert.ok(box.width > 0 && box.height > 0, `Homepage anchor #${id} has no layout box`);
+      assert.ok(!['absolute', 'fixed'].includes(box.position),
+        `Homepage anchor #${id} is removed from the document flow`);
+    }
+    for (const [id] of fragments) {
+      const response = await page.goto(`${landing.href}#${id}`);
+      assert.ok(!response || response.ok(), `#${id} failed to load: HTTP ${response?.status()}`);
+      assert.equal(new URL(page.url()).hash, `#${id}`);
+      await page.waitForFunction(anchor => {
+        const node = globalThis.document.getElementById(anchor);
+        if (!node) return false;
+        const { top, bottom } = node.getBoundingClientRect();
+        return top < globalThis.innerHeight && bottom > 0;
+      }, id);
+    }
   }
 
   await open('', 'DecodeBox Developer Portal');
