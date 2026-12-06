@@ -145,7 +145,107 @@ try {
   const alert = page.getByRole('alert');
   const example = page.locator('.sdk-example pre');
 
+  async function checkHomepage() {
+    assert.equal(await page.locator('h1').count(), 1, 'Homepage must have exactly one primary H1');
+    const sample = page.locator('.portal-sample pre');
+    await sample.waitFor();
+    assert.match(await sample.textContent(),
+      /DecodeBox\.executeOperation\(\s*"from-base64",\s*"SGVsbG8="/);
+    assert.match(await page.locator('.portal-sample figcaption').textContent(), /already loaded/);
+
+    assert.equal(await page.locator('.portal-card h3').count(), 8, 'Expected eight card headings');
+    const cards = await page.locator('.portal-card h3 a').evaluateAll(links => links
+      .filter(link => link.getAttribute('href') !== '#')
+      .map(link => [link.textContent.trim(), link.getAttribute('href')]));
+    assert.deepEqual(cards, [
+      ['Integration Guides', '/docs/guide/'],
+      ['SDK API Reference', '/docs/sdk-reference/'],
+      ['Operation Catalogue', '/docs/operations/'],
+      ['SDK Distribution', '/docs/guide/sdk-distribution.html'],
+      ['Operations Explorer', '/docs/operations-explorer/'],
+      ['Format Detection Lab', '/docs/detection/'],
+      ['Encoding & Decoding Lab', '/docs/encoding-decoding/'],
+      ['ZAP Add-on', '/docs/extensions/zap/'],
+    ]);
+    assert.deepEqual(await page.locator('.portal-actions a').evaluateAll(links =>
+      links.map(link => [link.textContent.trim(), link.getAttribute('href')])), [
+      ['Quick Start', '/docs/guide/quick-start.html'],
+      ['SDK API Reference', '/docs/sdk-reference/'],
+      ['Open DecodeBox', 'https://decodebox.owasp.org/'],
+    ]);
+    for (const [name, expected] of [
+      ['Browse the Playgrounds', '/docs/playgrounds/'],
+      ['Explore all playgrounds', '/docs/playgrounds/'],
+      ['Extensions overview', '/docs/extensions/'],
+      ['Repository', 'https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/'],
+      ['Releases', 'https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases'],
+    ]) {
+      const link = page.getByRole('link', { name, exact: true });
+      assert.equal(await link.count(), 1, `Expected one ${name} link on the homepage`);
+      assert.equal(await link.getAttribute('href'), expected, name);
+    }
+    assert.deepEqual(await page.locator('.portal-home a[href^="/"]').evaluateAll(links =>
+      links.map(link => link.getAttribute('href')).filter(href => !href.startsWith('/docs/'))), [],
+    'Homepage links bypass the /docs/ base');
+
+    // Contrast of card and hero text, measured in both themes.
+    const contrast = selector => page.evaluate(selector => {
+      const parse = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const luminance = rgb => {
+        const [r, g, b] = rgb.map(channel => {
+          const c = channel / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const background = node => {
+        for (let current = node; current; current = current.parentElement) {
+          const value = globalThis.getComputedStyle(current).backgroundColor;
+          if (value && !/rgba?\(0, 0, 0, 0\)|transparent/.test(value)) return parse(value);
+        }
+        return [255, 255, 255];
+      };
+      return [...globalThis.document.querySelectorAll(selector)].map(node => {
+        const tones = [luminance(parse(globalThis.getComputedStyle(node).color)),
+          luminance(background(node))].sort((a, b) => b - a);
+        return (tones[0] + 0.05) / (tones[1] + 0.05);
+      });
+    }, selector);
+
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.waitForFunction(dark => globalThis.document.documentElement.classList.contains('dark') === dark, theme === 'dark');
+      for (const selector of ['.portal-hero-copy h1', '.portal-hero-copy p', '.portal-card h3 a', '.portal-card p']) {
+        for (const ratio of await contrast(selector)) {
+          assert.ok(ratio >= 4.5, `${selector} contrast is ${ratio.toFixed(2)}:1 in ${theme} theme`);
+        }
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // Layout must fit the viewport without clipping or a horizontal scrollbar.
+    for (const width of [320, 360, 390, 430, 640, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflowing = await page.evaluate(() => {
+        const limit = globalThis.document.documentElement.clientWidth;
+        const nodes = globalThis.document.querySelectorAll(
+          '.portal-home h1, .portal-home h2, .portal-home h3, .portal-home p, ' +
+          '.portal-home a, .portal-home li, .portal-card, .portal-sample');
+        return [...nodes].filter(node => {
+          const { left, right, width: nodeWidth } = node.getBoundingClientRect();
+          return nodeWidth > 1 && (left < -0.5 || right > limit + 0.5);
+        }).map(node => `${node.tagName} "${node.textContent.trim().slice(0, 30)}"`);
+      });
+      assert.deepEqual(overflowing, [], `Homepage content overflows at ${width}px`);
+      assert.ok(await page.evaluate(() =>
+        globalThis.document.documentElement.scrollWidth <=
+        globalThis.document.documentElement.clientWidth + 1), `Homepage scrolls horizontally at ${width}px`);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+
   await open('', 'DecodeBox Developer Portal');
+  await checkHomepage();
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('textbox', { name: 'SearchPanelInput' }).fill('From Base64');
   await page.getByRole('link', { name: /^From Base64$/i }).first().click();
