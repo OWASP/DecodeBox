@@ -237,6 +237,19 @@ describe('guessing by brute force', () => {
 });
 
 describe('embedded detection candidate limits', () => {
+  it('finds many valid non-overlapping embedded Base64 candidates', () => {
+    const count = 1024;
+    const payload = 'dGhlIHNlY3JldA==';
+    const input = Array.from({ length: count }, () => payload).join('!');
+
+    expect(input.length).toBeLessThanOrEqual(64 * 1024);
+
+    const result = findEmbedded(input, count);
+
+    expect(result).toHaveLength(count);
+    expect(result.every((item) => item.decoded === 'the secret')).toBe(true);
+  });
+
   for (const count of [63, 64, 65, 255, 256, 257]) {
     it(`finds a valid Base64 payload after ${count} invalid candidates`, async () => {
       const decoys = Array.from({ length: count }, () => 'AAAAAAAA').join('!');
