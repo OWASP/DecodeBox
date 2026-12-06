@@ -72,6 +72,15 @@ try {
   });
   assert.equal(page.url(), landing.href + query);
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://decodebox.owasp.org/docs/');
+  async function checkPrimaryNav(links) {
+    await links.first().waitFor();
+    assert.deepEqual(await links.allTextContents(), ['Guides', 'Reference', 'Playgrounds', 'Extensions']);
+    assert.ok(await links.evaluateAll(items => items.every(item => {
+      const { left, right } = item.getBoundingClientRect();
+      return left >= 0 && right <= globalThis.innerWidth;
+    })), 'Primary navigation overflows the viewport');
+  }
+  await checkPrimaryNav(page.locator('.rp-nav-menu--right').getByRole('link'));
   await page.getByRole('link', { name: 'Quick Start', exact: true }).first().click();
   await page.getByRole('heading', { name: 'Quick start', exact: true }).waitFor();
   const sidebar = page.locator('.rp-doc-layout__sidebar');
@@ -87,7 +96,7 @@ try {
   await page.getByRole('heading', { name: 'Operation Catalogue', level: 1 }).waitFor();
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await page.getByRole('heading', { name: 'Extensions', level: 1 }).waitFor();
-  await article.getByRole('link', { name: 'ZAP Add-on', exact: true }).click();
+  await article.getByRole('link', { name: 'Documentation', exact: true }).click();
   await article.getByRole('heading', { name: 'Installation', exact: true }).waitFor();
   await sidebar.getByRole('link', { name: 'Overview', exact: true }).click();
   await sidebar.getByRole('link', { name: 'ZAP Add-on', exact: true }).click();
@@ -328,6 +337,7 @@ try {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.getByRole('button', { name: 'mobile hamburger' }).click();
+  await checkPrimaryNav(page.locator('.rp-nav-screen--open a.rp-nav-screen-menu-item'));
   await page.getByRole('link', { name: 'Playgrounds', exact: true }).click();
   await page.getByRole('heading', { name: 'Playgrounds', level: 1 }).waitFor();
   await button('Menu').click();

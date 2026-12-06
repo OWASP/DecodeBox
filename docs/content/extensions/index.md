@@ -1,27 +1,22 @@
 # Extensions
 
-DecodeBox extensions let you inspect and transform data in the tool where you found it.
-The DecodeBox project publishes the JavaScript SDK. Each integration supplies its own
-installation package, interface, and compatibility requirements.
+## ZAP Add-on {#available-now}
 
-## Available now
+Send selected text from a ZAP request or response to the DecodeBox workbench to inspect it
+or run a recipe locally.
 
-The ZAP Add-on adds a workbench to the ZAP desktop. Select text from a request or response,
-send it to DecodeBox, and run an operation or recipe locally. For installation and SDK setup,
-read the [ZAP Add-on](./zap/index.md) guide. For source code and add-on issues, visit the
-official [ZAP Add-on repository][zap-repo].
+[Documentation](./zap/index.md) · [Repository][zap-repo] · [Releases][zap-releases]
 
 ## Possible future integrations
 
-Burp Suite, Chrome, and Firefox are possible future integrations. None has a released
-DecodeBox extension. To use the SDK in your own web page, see
-[Browser Integration](../guide/browser.md).
+Burp Suite, Chrome, and Firefox are possible future integrations. ZAP is the only released
+extension. To use the SDK in a web page, see [Browser Integration](../guide/browser.md).
 
 ## Built an Extension?
 
-Submit your integration for review through [OWASP DecodeBox Issues][issues]. Include a link
-to your project and a brief description of what it does. The DecodeBox team reviews submissions,
-and third-party developers continue to maintain their own integrations.
+Submit a project link and description through [OWASP DecodeBox Issues][issues]. The DecodeBox
+team reviews submissions. Third-party developers maintain their own integrations.
 
 [zap-repo]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/
+[zap-releases]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases
 [issues]: https://github.com/OWASP/DecodeBox/issues

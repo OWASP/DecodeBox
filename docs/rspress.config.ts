@@ -55,19 +55,24 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Guides', link: '/guide/' },
-      { text: 'Reference', link: '/sdk-reference/', items: reference },
-      { text: 'Playgrounds', link: '/playgrounds/', items: playgrounds },
+      { text: 'Reference', link: '/sdk-reference/', activeMatch: '/(sdk-reference|operations)/' },
+      {
+        text: 'Playgrounds',
+        link: '/playgrounds/',
+        activeMatch: '/(playgrounds|operations-explorer|detection|encoding-decoding)/',
+      },
       { text: 'Extensions', link: '/extensions/' },
-      { text: 'Open DecodeBox', link: 'https://decodebox.owasp.org/' },
     ],
     sidebar: {
       '/guide/': [
         { text: 'Getting Started', link: '/guide/' },
         { text: 'Quick Start', link: '/guide/quick-start' },
-        { text: 'Browser Integration', link: '/guide/browser' },
-        { text: 'Node.js Integration', link: '/guide/node' },
-        { text: 'GraalJS Integration', link: '/guide/graaljs' },
-        { text: 'SDK Distribution & Versioning', link: '/guide/sdk-distribution' },
+        { text: 'SDK integration', items: [
+          { text: 'Browser Integration', link: '/guide/browser' },
+          { text: 'Node.js Integration', link: '/guide/node' },
+          { text: 'GraalJS Integration', link: '/guide/graaljs' },
+          { text: 'SDK Distribution & Versioning', link: '/guide/sdk-distribution' },
+        ] },
         { text: 'Examples', link: '/guide/examples' },
         { text: 'Development', link: '/guide/development' },
       ],
