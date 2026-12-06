@@ -8,18 +8,27 @@ import { withBase } from "@rspress/core/runtime";
 
 <main className="portal-home">
 
-<div className="portal-intro">
+<section className="portal-hero">
+
+<div className="portal-hero-copy">
 
 # DecodeBox Developer Portal
 
-Identify, decode and transform data in your own applications with the OWASP DecodeBox SDK,
-or <a href="https://decodebox.owasp.org/">open DecodeBox</a> to use the workbench.
+Integrate OWASP DecodeBox into your applications with a JavaScript SDK for identifying, encoding, decoding, transforming, and analyzing data.
+
+Explore integration guides, SDK reference documentation, interactive playgrounds, and extensions.
 
 <div className="portal-actions">
 
-<a href={withBase("/guide/quick-start.html")}>Quick Start</a>
-<a href={withBase("/sdk-reference/")}>SDK API Reference</a>
-<a href={withBase("/playgrounds/")}>Playgrounds</a>
+<a className="portal-action-primary" href={withBase("/guide/quick-start.html")}>Quick Start</a>
+<a className="portal-action-secondary" href={withBase("/sdk-reference/")}>SDK API Reference</a>
+<a className="portal-action-tertiary" href="https://decodebox.owasp.org/">Open DecodeBox</a>
+
+</div>
+
+<div className="portal-hero-links">
+
+<a href={withBase("/playgrounds/")}>Browse the Playgrounds</a>
 
 </div>
 
@@ -27,59 +36,139 @@ or <a href="https://decodebox.owasp.org/">open DecodeBox</a> to use the workbenc
 
 <figure className="portal-sample">
 
-<figcaption>Decode Base64 in the browser</figcaption>
+<figcaption>Decode Base64 in a page that has already loaded the SDK. The <a href={withBase("/guide/browser.html")}>Browser Integration</a> guide covers the loading step.</figcaption>
 
 ```js
 await DecodeBox.ready;
+
 const output = await DecodeBox.executeOperation(
   "from-base64",
   "SGVsbG8="
 );
+
 console.log(output); // Hello
 ```
 
 </figure>
 
-<div className="portal-destinations">
+</section>
 
-### <a href={withBase("/guide/")}>Integration guides</a>
+<section className="portal-section">
 
-Load the SDK in a browser, Node.js, or GraalJS.
+## Documentation
 
-### <a href={withBase("/operations/")}>Operation Catalogue</a>
+<div className="portal-card-grid">
 
-Look up arguments, defaults and aliases.
+<article className="portal-card">
+
+<h3><a href={withBase("/guide/")}>Integration Guides</a></h3>
+
+<p>Learn how to integrate DecodeBox in browser, Node.js, and GraalJS environments.</p>
+
+</article>
+
+<article className="portal-card">
+
+<h3><a href={withBase("/sdk-reference/")}>SDK API Reference</a></h3>
+
+<p>Explore the public SDK methods, parameters, return values, and usage examples.</p>
+
+</article>
+
+<article className="portal-card">
+
+<h3><a href={withBase("/operations/")}>Operation Catalogue</a></h3>
+
+<p>Browse supported operations, argument definitions, defaults, and aliases.</p>
+
+</article>
+
+<article className="portal-card">
+
+<h3><a href={withBase("/guide/sdk-distribution.html")}>SDK Distribution</a></h3>
+
+<p>Choose a hosted or versioned SDK bundle and learn how to verify its integrity.</p>
+
+</article>
 
 </div>
 
-<div className="portal-destinations">
+</section>
 
-### <a href={withBase("/extensions/")}>Extensions</a>
+<section className="portal-section">
 
-Install the ZAP Add-on to inspect requests and responses in ZAP.
+## Interactive Playgrounds
 
-### <a href={withBase("/guide/sdk-distribution.html")}>Hosted SDK</a>
+<div className="portal-card-grid portal-card-grid--three">
 
-Load the classic script from <a href="https://decodebox.owasp.org/api.js">/api.js</a>
-or its alias <a href="https://decodebox.owasp.org/api">/api</a>. Import the ES module from
-<a href="https://decodebox.owasp.org/sdk/decodebox.mjs">/sdk/decodebox.mjs</a>.
+<article className="portal-card">
+
+<h3><a href={withBase("/operations-explorer/")}>Operations Explorer</a></h3>
+
+<p>Search supported operations, configure arguments, and run operations using the DecodeBox SDK.</p>
+
+</article>
+
+<article className="portal-card">
+
+<h3><a href={withBase("/detection/")}>Format Detection Lab</a></h3>
+
+<p>Inspect candidate formats, confidence scores, detection evidence, and suggested decoding steps.</p>
+
+</article>
+
+<article className="portal-card">
+
+<h3><a href={withBase("/encoding-decoding/")}>Encoding &amp; Decoding Lab</a></h3>
+
+<p>Encode and decode text or local files and explore supported reverse transformations.</p>
+
+</article>
 
 </div>
 
-<div className="portal-playgrounds">
+<div className="portal-more">
 
-### <a href={withBase("/operations-explorer/")}>Operations Explorer</a>
-
-Search and run an operation.
-
-### <a href={withBase("/detection/")}>Format Detection Lab</a>
-
-Inspect format candidates and evidence.
-
-### <a href={withBase("/encoding-decoding/")}>Encoding &amp; Decoding Lab</a>
-
-Transform text or files with the SDK.
+<a href={withBase("/playgrounds/")}>Explore all playgrounds</a>
 
 </div>
+
+</section>
+
+<section className="portal-section">
+
+## Extensions
+
+<article className="portal-card">
+
+<h3><a href={withBase("/extensions/zap/")}>ZAP Add-on</a></h3>
+
+<p>Run DecodeBox operations and recipes on selected request or response data inside ZAP. The DecodeBox project publishes the SDK and maintains the extension separately.</p>
+
+<ul className="portal-links">
+
+<li><a href={withBase("/extensions/")}>Extensions overview</a></li>
+<li><a href="https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/">Repository</a></li>
+<li><a href="https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases">Releases</a></li>
+
+</ul>
+
+</article>
+
+</section>
+
+<section className="portal-section">
+
+## Hosted SDK
+
+<div className="portal-distribution">
+
+<p>The classic script is served from <a href="https://decodebox.owasp.org/api.js">/api.js</a> and its alias <a href="https://decodebox.owasp.org/api">/api</a>. The ES module is served from <a href="https://decodebox.owasp.org/sdk/decodebox.mjs">/sdk/decodebox.mjs</a>.</p>
+
+<p>Read <a href={withBase("/guide/sdk-distribution.html")}>SDK Distribution &amp; Versioning</a> for current aliases, versioned archives, integrity verification, and API and engine version semantics.</p>
+
+</div>
+
+</section>
 
 </main>
