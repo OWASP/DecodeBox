@@ -4,7 +4,8 @@ The DecodeBox workbench adds a tab to the ZAP desktop where you can decode a sel
 inspect its format, or run a recipe. The main DecodeBox project publishes the SDK and its
 operations. The independently maintained add-on provides the workbench, transfers data from
 ZAP editors, and loads the SDK into ZAP’s GraalJS runtime. This guide covers
-[add-on v0.1.2 (alpha)][release].
+[add-on v0.1.2 (alpha)][release]. For source code and add-on issues, visit the official
+[ZAP Add-on repository][repo].
 
 ## Requirements and compatibility
 
@@ -26,8 +27,8 @@ your own JVM application, see [GraalJS Integration](../../guide/graaljs.md).
 
 1. In ZAP, open **Manage Add-ons → Installed**. Check the version of **GraalVM JavaScript**.
    If it is missing, install it from **Marketplace**. [ZAP’s add-on manager][manager]
-2. Download `decodebox-alpha-0.1.2.zap` from the [v0.1.2 release][release]. If you verify the
-   download, compare the SHA-256 of the `.zap` file with the digest shown for that release asset.
+2. Download the latest `.zap` asset from the official [Releases page][releases]. To verify the
+   download, compare the file’s SHA-256 with the digest shown for that release asset.
 3. Choose **File → Load Add-on File…**, select the downloaded `.zap`, and confirm installation.
    **Manage Add-ons → Installed** should now list **DecodeBox**. [ZAP’s File menu][file-menu]
 4. Open the **DecodeBox** tab. On first use it fetches the hosted SDK. When the status shows
@@ -123,7 +124,7 @@ For add-on updates and workbench issues, use the [add-on repository][repo] and i
 [releases][releases]. The [SDK API Reference](../../sdk-reference/index.md) covers the operations
 and data types supplied by the main project.
 
-[repo]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon
+[repo]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/
 [release]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases/tag/v0.1.2
 [releases]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases
 [ci]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/actions/runs/46362258357

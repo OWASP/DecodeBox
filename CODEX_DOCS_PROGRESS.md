@@ -1,7 +1,7 @@
 # DecodeBox documentation progress
 
 Current handoff — Phase 4 is complete on `docs/developer-portal-overhaul` in
-[draft PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 5 awaits instructions.
+[PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 5 awaits instructions.
 
 ## Phase 1 — Information architecture
 
@@ -188,3 +188,12 @@ same branch and draft PR.
 
 [zap-release]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/releases/tag/v0.1.2
 [zap-offline]: https://github.com/m4sh-wacker/DecodeBox-ZAP-Addon/pull/6
+
+### Phase 4 review follow-up
+
+- `docs/content/extensions/zap/index.md` directs installers to the latest `.zap` release asset
+  and links to the official add-on repository. The compatibility results above cover v0.1.2.
+- `docs/content/extensions/index.md` links separately to the guide and source repository and
+  invites developers to submit independently maintained integrations through DecodeBox Issues.
+- Reviewed both pages and the final diff. The only local check was `git diff --check` (passed).
+  Phase 5 awaits instructions on the same branch and PR.
