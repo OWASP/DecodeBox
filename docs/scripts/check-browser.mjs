@@ -78,6 +78,11 @@ try {
   await sidebar.getByRole('link', { name: 'SDK Distribution & Versioning' }).click();
   await page.getByRole('heading', { name: 'SDK Distribution & Versioning', level: 1 }).waitFor();
   await page.getByRole('link', { name: 'Reference', exact: true }).click();
+  const article = page.getByRole('main');
+  await article.getByRole('link', { name: 'executeOperation', exact: true }).click();
+  await article.getByRole('heading', { name: 'Example', exact: true }).waitFor();
+  await article.getByRole('link', { name: 'DecodeBoxError', exact: true }).click();
+  await article.getByRole('cell', { name: 'OPERATION_FAILED', exact: true }).waitFor();
   await sidebar.getByRole('link', { name: 'Operation Catalogue' }).click();
   await page.getByRole('heading', { name: 'Operation Catalogue', level: 1 }).waitFor();
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();

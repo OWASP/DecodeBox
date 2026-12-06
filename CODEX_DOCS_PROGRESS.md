@@ -1,7 +1,7 @@
 # DecodeBox documentation progress
 
-Current handoff — Phase 2 is complete on `docs/developer-portal-overhaul` in
-[draft PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 3 awaits instructions.
+Current handoff — Phase 3 is complete on `docs/developer-portal-overhaul` in
+[draft PR #74](https://github.com/OWASP/DecodeBox/pull/74). Phase 4 awaits instructions.
 
 ## Phase 1 — Information architecture
 
@@ -98,3 +98,42 @@ Started from the clean, pushed Phase 1 head `91c1bc5`. All ten Phase 1 GitHub ch
 
 **Next phase — Phase 3, SDK API Reference.** Continue on this branch and draft PR after
 receiving instructions. Phase 4 covers Extensions and ZAP. Phase 5 covers Playgrounds and Final QA.
+
+## Phase 3 — SDK API Reference
+
+Continued from Phase 2 commit `bb6037d` on the same branch and draft PR. All ten Phase 2
+GitHub checks passed.
+
+### Completed work and modified files
+
+- `src/sdk/index.ts` supplies JSDoc for `executeOperation`, `bake`, `detect`, `autoDecode`,
+  `identify`, `analyse`, `inspect`, `hints`, `listOperations`, `getOperation`, and `capabilities`.
+  It also describes `Input`, `Arguments`, `Step`, `DecodeBoxError`, readiness, and build metadata.
+- `docs/sdk/api-reference.md` introduces the reference and shows how to derive result types
+  from method signatures. Return-value fields are documented on the methods that produce them.
+- `docs/scripts/generate.mjs` groups methods by task and builds the sidebar from TypeDoc's
+  navigation. SDK error properties appear before inherited helpers, preserving existing bookmarks.
+- `docs/scripts/check-browser.mjs` follows a reference index link to the operation example and
+  its error-class documentation. `CODEX_DOCS_PROGRESS.md` records this handoff.
+- The existing scripts rebuilt `dist/sdk/decodebox.d.mts`, the index and 20 symbol pages under
+  `docs/content/sdk-reference/`, `docs/generated/reference.json`, and `dist/docs/`.
+  These are generated, Git-ignored outputs.
+
+### Verification
+
+- Compared complete pre- and post-change declarations with the TypeScript printer, omitting
+  comments. All 55 top-level statements and their contents matched. The classic and ESM runtime
+  files were byte-identical across builds at the same commit ID.
+- Ran 13 JavaScript examples from the generated pages, including every public method and the
+  error-handling example. Compiled and ran all three TypeScript examples with strict NodeNext
+  resolution. Verified that the generated sidebar links to each of the 20 symbol pages once.
+- Root and docs typechecks, root lint and build, SDK distribution checks, TypeDoc generation,
+  Markdown lint, and all 1,319 unit tests in 79 files passed. The portal build verified 542
+  HTML pages and 504 operations. All 538 published paths, 1,030 published heading IDs, and
+  1,621 current internal fragment links resolved.
+- Chrome portal smoke tests passed on Vite preview, Rspress dev, and plain static hosting.
+  The existing Vite chunk-size warning remains. The docs audit passed its high-severity threshold
+  with the three previously recorded moderate findings.
+
+**Next phase — Phase 4, Extensions and ZAP.** Await its instructions and continue on the same
+branch and draft PR. Phase 5 covers Playgrounds and Final QA.
