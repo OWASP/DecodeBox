@@ -21,25 +21,48 @@ function parseIPv4(text: string): number {
   return value >>> 0;
 }
 
+// Reads one number in the notations inet_aton(3) and browsers accept: `0x` hex,
+// leading-zero octal, otherwise decimal. A leading zero followed by an 8 or 9 is
+// not valid octal, so it is refused instead of being read as decimal.
+function readIPv4Number(text: string): number | undefined {
+  if (/^0[xX][0-9a-fA-F]+$/.test(text)) return parseInt(text.slice(2), 16);
+  if (/^0\d+$/.test(text)) {
+    if (!/^0[0-7]+$/.test(text)) {
+      throw new OperationError(`'${text}' starts with 0, so it is octal, but it has an 8 or 9 in it.`);
+    }
+    return parseInt(text, 8);
+  }
+  if (/^\d+$/.test(text)) return parseInt(text, 10);
+  return undefined;
+}
+
 // Reads any of the four forms this module writes: dotted decimal, plain decimal,
 // `0x` hex and leading-zero octal. The whole-value forms are range checked rather
 // than truncated, so a value above 255.255.255.255 is an error instead of that
-// value modulo 2**32.
+// value modulo 2**32. Each dotted octet may use the same notations, so
+// 0177.0.0.1 is 127.0.0.1, as a browser or inet_aton(3) reads it.
 function parseIPv4Any(text: string): number {
-  const forms: Array<[RegExp, number]> = [
-    [/^0[xX][0-9a-fA-F]+$/, 16],
-    [/^0[0-7]+$/, 8],
-    [/^\d+$/, 10],
-  ];
-
-  for (const [pattern, radix] of forms) {
-    if (!pattern.test(text)) continue;
-    const value = radix === 16 ? parseInt(text.slice(2), 16) : parseInt(text, radix);
+  if (!text.includes('.')) {
+    const value = readIPv4Number(text);
+    if (value === undefined) return parseIPv4(text);
     if (value > IPV4_MAX) throw new OperationError(`'${text}' is above the largest IPv4 address.`);
     return value >>> 0;
   }
 
-  return parseIPv4(text);
+  const parts = text.split('.');
+  if (parts.length !== 4) throw new OperationError(`'${text}' is not an IPv4 address.`);
+  let value = 0;
+  for (const part of parts) {
+    const octet = readIPv4Number(part);
+    if (octet === undefined) {
+      throw new OperationError(
+        `'${text}' has an octet that is not a decimal number, a 0x hex number or a leading-zero octal number.`,
+      );
+    }
+    if (octet > 255) throw new OperationError(`'${text}' has an octet outside 0-255.`);
+    value = value * 256 + octet;
+  }
+  return value >>> 0;
 }
 
 function formatIPv4(value: number): string {
