@@ -2,7 +2,7 @@ import type { Layer } from './types';
 import type { AutoDecodeOptions } from './detection/autoDecode';
 import type { Analysis, AnalyseOptions } from './analysis';
 import { autoDecode } from './detection/autoDecode';
-import { toChain } from './detection/chain';
+import { toChain, terminusOf } from './detection/chain';
 import { analyse } from './analysis';
 
 /*
@@ -33,7 +33,11 @@ export interface InspectOptions {
 
 export async function inspect(input: string, options: InspectOptions = {}): Promise<Inspection> {
   const root = await autoDecode(input, options.decode);
-  const analysis = await analyse(input, options.analyse, toChain(root).slice(1));
+  const terminus = terminusOf(root);
+  const analysis = await analyse(input, options.analyse, {
+    layers: toChain(root).slice(1),
+    truncated: terminus?.reason === 'depth' || terminus?.reason === 'budget',
+  });
 
   return { root, analysis };
 }
