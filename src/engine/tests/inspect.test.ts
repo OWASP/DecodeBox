@@ -64,6 +64,18 @@ describe('unwrapping and mapping as one piece of work', () => {
     expect(toChain(root)).toHaveLength(5);
     expect(terminusOf(root)?.reason).toBe('depth');
     expect(analysis.maxDepth).toBe(4);
+    expect(analysis.truncated).toBe(true);
+  });
+
+  it('reports truncation when the decode chain runs out of budget', async () => {
+    const deep = wrap('the flag is here', 12);
+
+    const { root, analysis } = await inspect(deep, {
+      decode: { budgetMs: 0 },
+    });
+
+    expect(terminusOf(root)?.reason).toBe('budget');
+    expect(analysis.truncated).toBe(true);
   });
 });
 
