@@ -75,4 +75,11 @@ describe('cidr-range', () => {
     expect(summary).toContain('First host: 10.0.0.1');
     expect(summary).toContain('Last host:  10.0.0.254');
   });
+
+  it('refuses an octet with a leading zero instead of reading it as decimal', async () => {
+    expect(await failure('010.0.0.0/8', 'cidr-range')).toContain('leading zero');
+    expect(await failure('192.168.001.0/24', 'cidr-range')).toContain('leading zero');
+    expect(await run('10.0.0.0/8', 'cidr-range')).toContain('Network:    10.0.0.0/8');
+    expect(await run('0.0.0.0/0', 'cidr-range')).toContain('Network:    0.0.0.0/0');
+  });
 });
