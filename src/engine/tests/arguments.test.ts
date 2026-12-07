@@ -618,6 +618,11 @@ describe('the remaining settings', () => {
     expect(parsed.port).toBe('8443');
     expect(parsed.query).toEqual({ x: '1' });
   });
+
+  it('keeps every value of a repeated query name in the parse-uri JSON', () => {
+    const parsed = JSON.parse(run('parse-uri', 'https://a.com/p?id=1&id=2&x=3&id=4', { Output: 'JSON' }));
+    expect(parsed.query).toEqual({ id: ['1', '2', '4'], x: '3' });
+  });
 });
 
 describe('ROT brute force', () => {
