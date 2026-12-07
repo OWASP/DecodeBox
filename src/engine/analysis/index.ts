@@ -9,7 +9,7 @@ import { findIssues, mergeFindings } from './findings';
 export async function analyse(
   input: string,
   options: Partial<AnalyseOptions> = {},
-  spine: Spine = null,
+  spine: Spine | null = null,
 ): Promise<Analysis> {
   const started = runtime.now();
   const settings = { ...DEFAULT_ANALYSE_OPTIONS, ...options };
