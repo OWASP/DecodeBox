@@ -172,6 +172,27 @@ describe('analysis', () => {
     expect(result.maxDepth).toBe(0);
   });
 
+  it('reports truncation when the analysis depth limit is reached', async () => {
+    let payload = 'the innermost secret';
+    for (let i = 0; i < 3; i++) {
+      payload = Buffer.from(payload).toString('base64');
+    }
+
+    const result = await analyse(payload, { maxDepth: 1 });
+
+    expect(result.maxDepth).toBe(1);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('does not report truncation when the chain ends at the depth limit', async () => {
+    const payload = Buffer.from('plain text').toString('base64');
+
+    const result = await analyse(payload, { maxDepth: 1 });
+
+    expect(result.maxDepth).toBe(1);
+    expect(result.truncated).toBe(false);
+  });
+
   it('stays inside its budget on adversarial input', async () => {
     let payload = 'the innermost secret';
     for (let i = 0; i < 20; i++) payload = Buffer.from(payload).toString('base64');
