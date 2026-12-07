@@ -12,6 +12,15 @@ const files = new Set(await readdir(dist, { recursive: true, withFileTypes: true
   .then(entries => entries.filter(entry => entry.isFile())
     .map(entry => relative(dist, join(entry.parentPath, entry.name)).split(sep).join('/'))));
 const errors = new Set();
+const fragments = { total: 0, samePage: 0, crossPage: 0 };
+// Fragment targets are cached per generated page, so a destination linked from many pages is parsed once.
+const anchors = new Map();
+const windowSettings = {
+  disableCSSFileLoading: true,
+  disableIframePageLoading: true,
+  disableJavaScriptEvaluation: true,
+  disableJavaScriptFileLoading: true,
+};
 
 function routeFile(path) {
   const name = path.replace(/^\/+|\/+$/g, '');
@@ -25,26 +34,89 @@ function operationId(file) {
   return match?.[1];
 }
 
-function checkReference(file, path, raw, asset) {
-  const target = new URL(raw, new URL(path, site));
-  if (target.origin !== site) return;
-  const targetPath = decodeURIComponent(target.pathname);
-  if (asset && targetPath !== '/api.js' && !targetPath.startsWith(base)) {
-    errors.add(`${file}: asset is outside ${base}: ${raw}`);
-  }
-  if (!routeFile(targetPath)) errors.add(`${file}: missing ${asset ? 'asset' : 'link target'} ${raw}`);
+function collectAnchors(document) {
+  // Named anchors are linkable too, although this portal only generates id targets.
+  return {
+    ids: new Set([...document.querySelectorAll('[id]')].map(node => node.getAttribute('id'))),
+    names: new Set([...document.querySelectorAll('a[name]')].map(node => node.getAttribute('name'))),
+  };
 }
 
-async function checkMarkup(file, path, operation) {
-  const window = new Window({ settings: {
-    disableCSSFileLoading: true,
-    disableIframePageLoading: true,
-    disableJavaScriptEvaluation: true,
-    disableJavaScriptFileLoading: true,
-  } });
+async function anchorsOf(file) {
+  const cached = anchors.get(file);
+  if (cached) return cached;
+  const window = new Window({ settings: windowSettings });
   try {
     const html = await readFile(resolve(dist, file), 'utf8');
     const document = new window.DOMParser().parseFromString(html, 'text/html');
+    const found = collectAnchors(document);
+    anchors.set(file, found);
+    return found;
+  } finally {
+    await window.close();
+  }
+}
+
+// Returns null when no element is required, false for an unreadable fragment, otherwise the target id.
+function fragmentOf(hash) {
+  if (!hash || hash === '#') return null;
+  let value = hash.slice(1);
+  // Browser text fragments address page text, not an element, so only the leading id applies.
+  const directive = value.indexOf(':~:');
+  if (directive !== -1) value = value.slice(0, directive);
+  if (!value) return null;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return false;
+  }
+}
+
+async function checkReference({ file, path, raw, asset }) {
+  let target;
+  let targetPath;
+  try {
+    target = new URL(raw, new URL(path, site));
+    if (target.origin !== site) return;
+    targetPath = decodeURIComponent(target.pathname);
+  } catch {
+    errors.add(`${file}: malformed ${asset ? 'asset' : 'link'} ${raw}`);
+    return;
+  }
+  if (asset && targetPath !== '/api.js' && !targetPath.startsWith(base)) {
+    errors.add(`${file}: asset is outside ${base}: ${raw}`);
+  }
+  const targetFile = routeFile(targetPath);
+  if (!targetFile) {
+    errors.add(`${file}: missing ${asset ? 'asset' : 'link target'} ${raw}`);
+    return;
+  }
+  if (asset) return;
+  const fragment = fragmentOf(target.hash);
+  if (fragment === false) {
+    errors.add(`${file}: malformed fragment in ${raw}`);
+    return;
+  }
+  if (fragment === null) return;
+  const found = await anchorsOf(targetFile);
+  if (found.ids.has(fragment) || found.names.has(fragment)) {
+    fragments.total += 1;
+    if (targetFile === file) fragments.samePage += 1;
+    else fragments.crossPage += 1;
+    return;
+  }
+  // Browsers treat an unresolved #top as the start of the document rather than an error.
+  if (fragment.toLowerCase() === 'top') return;
+  errors.add(`${file}: missing fragment #${fragment} from ${raw} in ${targetFile}`);
+}
+
+async function checkMarkup(file, path, operation) {
+  const references = [];
+  const window = new Window({ settings: windowSettings });
+  try {
+    const html = await readFile(resolve(dist, file), 'utf8');
+    const document = new window.DOMParser().parseFromString(html, 'text/html');
+    anchors.set(file, collectAnchors(document));
     if (operation) {
       const rows = [...document.querySelectorAll('table tbody tr')];
       if (rows.length !== operation.args.length) errors.add(`${file}: wrong argument count`);
@@ -58,12 +130,67 @@ async function checkMarkup(file, path, operation) {
     }
     for (const node of document.querySelectorAll('a[href], link[href], script[src], img[src], source[src]')) {
       const raw = node.getAttribute('href') ?? node.getAttribute('src');
-      if (!raw || raw.startsWith('#')) continue;
+      if (!raw) continue;
       const asset = node.localName !== 'a' && node.getAttribute('rel') !== 'canonical';
-      checkReference(file, path, raw, asset);
+      references.push({ file, path, raw, asset });
     }
   } finally {
     await window.close();
+  }
+  return references;
+}
+
+// Fragments kept from the previous homepage, which emitted them from link-only headings.
+const legacyHomepageFragments = [
+  ['-1', 'Operation Catalogue'],
+  ['-2', 'Extensions'],
+  ['-3', 'Hosted SDK'],
+  ['-4', 'Operations Explorer'],
+  ['-5', 'Format Detection Lab'],
+  ['-6', 'Encoding & Decoding Lab'],
+];
+const homepageFragments = [
+  ...legacyHomepageFragments,
+  ['documentation', 'Documentation'],
+  ['interactive-playgrounds', 'Interactive Playgrounds'],
+  ['extensions', 'Extensions'],
+  ['hosted-sdk', 'Hosted SDK'],
+];
+// Headings that other pages and external bookmarks link to by id.
+const namedFragments = [
+  ['docs/extensions/index.html', 'available-now'],
+  ['docs/extensions/index.html', 'possible-future-integrations'],
+  ['docs/extensions/index.html', 'built-an-extension'],
+  ['docs/guide/index.html', 'getting-started'],
+  ['docs/guide/graaljs.html', 'zap'],
+  ['docs/operations/index.html', 'operation-reference'],
+];
+
+async function checkHomepageFragments() {
+  const file = 'docs/index.html';
+  const window = new Window({ settings: windowSettings });
+  try {
+    const html = await readFile(resolve(dist, file), 'utf8');
+    const document = new window.DOMParser().parseFromString(html, 'text/html');
+    for (const [id, destination] of homepageFragments) {
+      const nodes = document.querySelectorAll(`[id="${id}"]`);
+      if (nodes.length !== 1) {
+        errors.add(`${file}: expected one #${id} targeting ${destination}, found ${nodes.length}`);
+        continue;
+      }
+      const node = nodes[0];
+      const heading = node.matches('h1, h2, h3, h4') ? node : node.querySelector('h1, h2, h3, h4');
+      // Generated headings start with their own permalink, which renders as a leading '#'.
+      if (!heading?.textContent.replace(/^#+/, '').trim().startsWith(destination)) {
+        errors.add(`${file}: #${id} does not target ${destination}`);
+      }
+    }
+  } finally {
+    await window.close();
+  }
+  for (const [page, id] of namedFragments) {
+    const found = await anchorsOf(page);
+    if (!found.ids.has(id)) errors.add(`${page}: missing named fragment #${id}`);
   }
 }
 
@@ -79,25 +206,31 @@ async function checkBuild() {
   }
 
   const htmlFiles = [...files].filter(file => file.startsWith('docs/') && extname(file) === '.html');
+  const references = [];
   for (const file of htmlFiles) {
     const id = operationId(file);
     if (id && id !== 'index' && !operations.has(id)) errors.add(`Unexpected operation page ${file}`);
 
     const path = file.endsWith('/index.html') ? `/${posix.dirname(file)}/` : `/${file}`;
-    await checkMarkup(file, path, operations.get(id));
+    references.push(...await checkMarkup(file, path, operations.get(id)));
   }
+  for (const reference of references) await checkReference(reference);
 
   for (const file of files) {
     if (!file.startsWith('docs/') || extname(file) !== '.css') continue;
     const css = await readFile(resolve(dist, file), 'utf8');
     for (const match of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]*))\s*\)/gi)) {
       const raw = match[1] ?? match[2] ?? match[3];
-      if (raw && !raw.startsWith('#')) checkReference(file, `/${file}`, raw, true);
+      if (raw && !raw.startsWith('#')) await checkReference({ file, path: `/${file}`, raw, asset: true });
     }
   }
 
+  await checkHomepageFragments();
+
   if (errors.size) throw new Error([...errors].sort().join('\n'));
-  console.log(`Verified ${htmlFiles.length} pages and ${operations.size} SDK operations in ${portal}.`);
+  console.log(`Verified ${htmlFiles.length} pages, ${operations.size} SDK operations and ${fragments.total} internal fragments ` +
+    `(${fragments.samePage} same-page, ${fragments.crossPage} cross-page, ` +
+    `${legacyHomepageFragments.length} legacy homepage ids) in ${portal}.`);
 }
 
 await checkBuild();
