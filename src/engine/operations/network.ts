@@ -12,6 +12,10 @@ function parseIPv4(text: string): number {
     if (!/^\d+$/.test(part)) {
       throw new OperationError(`'${text}' has an octet that is not a decimal number.`);
     }
+    // 010 is 8 to inet_aton(3) and browsers but 10 here, so refuse it rather than guess.
+    if (part.length > 1 && part.startsWith('0')) {
+      throw new OperationError(`'${text}' has an octet with a leading zero, which some tools read as octal.`);
+    }
     const octet = Number(part);
     if (octet > 255) {
       throw new OperationError(`'${text}' has an octet outside 0-255.`);
