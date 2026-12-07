@@ -31,8 +31,8 @@ successful run when the lab has a matching inverse.
 
 ## Limits and caveats
 
-- Not every operation accepts file input. The labs only offer file selection where the operation
-  supports binary input.
+- Operations Explorer and Encoding & Decoding Lab allow you to select a local file and pass its
+  bytes to the SDK. Whether the file contents are suitable depends on the selected operation.
 - Not every encoding operation has an inverse, so **Swap** is not always available.
 - Each playground shows a JavaScript example of the SDK call it makes. If you copy an example that
   uses a file or long text, update its selector to read from the file input or text area on your
