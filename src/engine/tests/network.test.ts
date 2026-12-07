@@ -64,6 +64,22 @@ describe('change-ip-format', () => {
     expect(await failure('1e2.0.0.1', format('Decimal'))).toContain('not a decimal number');
     expect(await failure('256.0.0.1', format('Decimal'))).toContain('outside 0-255');
   });
+
+  it('reads dotted octets in octal or hex the way a browser does', async () => {
+    expect(await run('0177.0.0.1', format('Dotted decimal'))).toBe('127.0.0.1');
+    expect(await run('0x7f.0.0.1', format('Dotted decimal'))).toBe('127.0.0.1');
+    expect(await run('0177.0x0.00.01', format('Decimal'))).toBe('2130706433');
+    expect(await run('010.0.0.1', format('Dotted decimal'))).toBe('8.0.0.1');
+    expect(await run('192.168.0.1', format('Hexadecimal'))).toBe('0xc0a80001');
+    expect(await failure('0400.0.0.1', format('Decimal'))).toContain('outside 0-255');
+    expect(await failure('0x100.0.0.1', format('Decimal'))).toContain('outside 0-255');
+  });
+
+  it('refuses a leading-zero number with an 8 or 9 instead of reading it as decimal', async () => {
+    expect(await failure('08.0.0.1', format('Decimal'))).toContain('octal');
+    expect(await failure('0189', format('Dotted decimal'))).toContain('octal');
+    expect(await run('0', format('Dotted decimal'))).toBe('0.0.0.0');
+  });
 });
 
 describe('cidr-range', () => {
