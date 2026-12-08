@@ -75,6 +75,20 @@ describe('change-ip-format', () => {
     expect(await failure('0x100.0.0.1', format('Decimal'))).toContain('outside 0-255');
   });
 
+  it('reads a shorthand address the way a browser does', async () => {
+    expect(await run('127.1', format('Dotted decimal'))).toBe('127.0.0.1');
+    expect(await run('127.0.1', format('Dotted decimal'))).toBe('127.0.0.1');
+    expect(await run('10.65535', format('Dotted decimal'))).toBe('10.0.255.255');
+    expect(await run('192.168.257', format('Dotted decimal'))).toBe('192.168.1.1');
+    expect(await run('0x7f.1', format('Decimal'))).toBe('2130706433');
+    expect(await run('1.16777215', format('Hexadecimal'))).toBe('0x01ffffff');
+    expect(await failure('1.16777216', format('Decimal'))).toContain('outside 0-16777215');
+    expect(await failure('1.2.65536', format('Decimal'))).toContain('outside 0-65535');
+    expect(await failure('256.1', format('Decimal'))).toContain('outside 0-255');
+    expect(await failure('1.2.3.4.5', format('Decimal'))).toContain('not an IPv4 address');
+    expect(await failure('127.', format('Decimal'))).toContain('not a decimal number');
+  });
+
   it('refuses a leading-zero number with an 8 or 9 instead of reading it as decimal', async () => {
     expect(await failure('08.0.0.1', format('Decimal'))).toContain('octal');
     expect(await failure('0189', format('Dotted decimal'))).toContain('octal');

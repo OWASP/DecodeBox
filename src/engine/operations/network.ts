@@ -44,7 +44,9 @@ function readIPv4Number(text: string): number | undefined {
 // `0x` hex and leading-zero octal. The whole-value forms are range checked rather
 // than truncated, so a value above 255.255.255.255 is an error instead of that
 // value modulo 2**32. Each dotted octet may use the same notations, so
-// 0177.0.0.1 is 127.0.0.1, as a browser or inet_aton(3) reads it.
+// 0177.0.0.1 is 127.0.0.1, as a browser or inet_aton(3) reads it. Like them, a
+// shorthand address with two or three parts lets the last part fill the bytes
+// that are left, so 127.1 is 127.0.0.1 and 10.65535 is 10.0.255.255.
 function parseIPv4Any(text: string): number {
   if (!text.includes('.')) {
     const value = readIPv4Number(text);
@@ -54,17 +56,26 @@ function parseIPv4Any(text: string): number {
   }
 
   const parts = text.split('.');
-  if (parts.length !== 4) throw new OperationError(`'${text}' is not an IPv4 address.`);
+  if (parts.length > 4) throw new OperationError(`'${text}' is not an IPv4 address.`);
+  const lastBytes = 5 - parts.length;
   let value = 0;
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     const octet = readIPv4Number(part);
     if (octet === undefined) {
       throw new OperationError(
         `'${text}' has an octet that is not a decimal number, a 0x hex number or a leading-zero octal number.`,
       );
     }
-    if (octet > 255) throw new OperationError(`'${text}' has an octet outside 0-255.`);
-    value = value * 256 + octet;
+    if (index < parts.length - 1 || lastBytes === 1) {
+      if (octet > 255) throw new OperationError(`'${text}' has an octet outside 0-255.`);
+      value = value * 256 + octet;
+    } else {
+      const limit = 2 ** (8 * lastBytes);
+      if (octet >= limit) {
+        throw new OperationError(`'${text}' has a last part outside 0-${limit - 1}, the most ${lastBytes} bytes hold.`);
+      }
+      value = value * limit + octet;
+    }
   }
   return value >>> 0;
 }
