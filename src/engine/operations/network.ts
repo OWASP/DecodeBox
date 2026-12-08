@@ -157,6 +157,18 @@ function compressIPv6(text: string): string {
   return `${head}::${tail}`;
 }
 
+// Repeated names (a=1&a=2) become an array, so the JSON form keeps every value.
+function groupQueryParams(entries: Iterable<[string, string]>): Record<string, string | string[]> {
+  const grouped: Record<string, string | string[]> = Object.create(null);
+  for (const [key, value] of entries) {
+    const seen = grouped[key];
+    if (seen === undefined) grouped[key] = value;
+    else if (Array.isArray(seen)) seen.push(value);
+    else grouped[key] = [seen, value];
+  }
+  return grouped;
+}
+
 export const networkOperations: Operation[] = [
   {
     id: 'parse-uri',
@@ -190,7 +202,7 @@ export const networkOperations: Operation[] = [
             username: url.username || null,
             password: url.password || null,
             path: url.pathname,
-            query: Object.fromEntries(url.searchParams),
+            query: groupQueryParams(url.searchParams),
             fragment: url.hash ? url.hash.slice(1) : null,
           },
           null,
@@ -253,14 +265,7 @@ export const networkOperations: Operation[] = [
 
       const output = String(arg(args, 'Output', 'Aligned'));
       if (output === 'JSON') {
-        const grouped: Record<string, string | string[]> = Object.create(null);
-        for (const [key, value] of entries) {
-          const seen = grouped[key];
-          if (seen === undefined) grouped[key] = value;
-          else if (Array.isArray(seen)) seen.push(value);
-          else grouped[key] = [seen, value];
-        }
-        return JSON.stringify(grouped, null, 2);
+        return JSON.stringify(groupQueryParams(entries), null, 2);
       }
 
       if (output === 'One per line') {
