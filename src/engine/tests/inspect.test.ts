@@ -67,6 +67,17 @@ describe('unwrapping and mapping as one piece of work', () => {
     expect(analysis.truncated).toBe(true);
   });
 
+  it('uses the shared chain to detect analysis depth truncation', async () => {
+    const deep = wrap('the flag is here', 8);
+
+    const { analysis } = await inspect(deep, {
+      analyse: { maxDepth: 1 },
+    });
+
+    expect(analysis.maxDepth).toBe(1);
+    expect(analysis.truncated).toBe(true);
+  });
+
   it('reports truncation when the decode chain runs out of budget', async () => {
     const deep = wrap('the flag is here', 12);
 
