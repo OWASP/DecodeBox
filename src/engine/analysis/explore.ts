@@ -34,8 +34,8 @@ interface Budget {
   truncated: boolean;
 }
 
-function exhausted(budget: Budget, options: AnalyseOptions): boolean {
-  if (budget.nodes >= options.maxNodes || runtime.now() > budget.deadline) {
+function exhausted(budget: Budget): boolean {
+  if (runtime.now() > budget.deadline) {
     budget.truncated = true;
     return true;
   }
@@ -126,25 +126,23 @@ async function walk(
   budget: Budget,
   spine: readonly Layer[] | null,
 ): Promise<void> {
-  if (exhausted(budget, options)) return;
+  if (exhausted(budget)) return;
 
   if (node.depth >= options.maxDepth) {
-    const whole = spine === null ? await decodeBest(node.output, options) : fromSpine(spine);
-
-    if (whole && !budget.seen.has(whole.output)) {
-      budget.truncated = true;
-      return;
-    }
-
-    if (findEmbedded(node.output).some((find) => !budget.seen.has(find.decoded))) {
+    const next = fromSpine(spine);
+    if (next && !budget.seen.has(next.output)) {
       budget.truncated = true;
     }
-
     return;
   }
 
   const whole = spine === null ? await decodeBest(node.output, options) : fromSpine(spine);
   if (whole && !budget.seen.has(whole.output)) {
+    if (budget.nodes >= options.maxNodes) {
+      budget.truncated = true;
+      return;
+    }
+
     budget.seen.add(whole.output);
     budget.nodes++;
 
@@ -169,8 +167,13 @@ async function walk(
    * it, so a branch of the tree is a recipe that runs, not just a label.
    */
   for (const find of findEmbedded(node.output)) {
-    if (exhausted(budget, options)) return;
+    if (exhausted(budget)) return;
     if (budget.seen.has(find.decoded)) continue;
+
+    if (budget.nodes >= options.maxNodes) {
+      budget.truncated = true;
+      return;
+    }
 
     budget.seen.add(find.decoded);
     budget.nodes++;
