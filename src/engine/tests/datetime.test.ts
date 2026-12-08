@@ -94,3 +94,17 @@ describe('DateTime Delta', () => {
     ).toBe('31/03/1999 23:33:01');
   });
 });
+
+describe('From UNIX Timestamp', () => {
+  it('reads seconds with a fractional part as seconds', async () => {
+    expect(await run('1700000000', 'from-unix-timestamp')).toContain('2023-11-14T22:13:20.000Z');
+    expect(await run('1700000000.5', 'from-unix-timestamp')).toContain('2023-11-14T22:13:20.500Z');
+    expect(await run('1700000000.123456', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+    expect(await run('1700000000123', 'from-unix-timestamp')).toContain('2023-11-14T22:13:20.123Z');
+    expect(await run('1700000000123456', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+  });
+});

@@ -60,7 +60,8 @@ export const dateTimeOperations: Operation[] = [
       if (!Number.isFinite(value)) throw new OperationError('Not a number.');
 
       const units = String(arg(args, 'Units', 'Auto'));
-      const digits = input.trim().replace(/\D/g, '').length;
+      const [whole = ''] = input.trim().split('.');
+      const digits = whole.replace(/\D/g, '').length;
       const ms =
         units === 'Seconds' || (units === 'Auto' && digits <= 10)
           ? value * 1000
