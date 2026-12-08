@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { analyse, flatten, toMarkdown } from '../index';
 import { extractIndicators } from '../analysis/indicators';
+import * as detection from '../detection/detect';
+import * as embedded from '../detection/embedded';
 
 const LAYERED =
   'SDRzSUFBQUFBQUFBQ2hYTnpXNkNRQUJGNFZjaHN5NXFXazBOaVlzei9FbEZLYkVtYlhjSUU2QWlUQ3AyYkp1K2V6UEw4eTN1L1JYbHVSS2UwSU5SbjVkR2RaM2o5b04yWE9NMGJWV3AzbkZWWHpyN1hFWkVOUWtNaEhQZWMvbUFQK1BGeUpaNHNQM0JPaWRCWnNRSEtyZ1NsZFpid2kxSHBMWityT1VNLzBSYXk1QjRTV1hrbGRod05MSWh6amtZT1dPZFVPVFdTemJRRTlkVVdJZXM1Z3QveVRablFaQ1ExdHdJM3Nqc1h4RGFYaENjU08yZVA2ZEUvbGgvTW1oWXJjU2RLTytGSjVweDFONTBlaTY2dG15SDY4VlZ0K0tzT3pVWkJ6MnRpMUZOZEtQRm5UaXBiK0VKTmdsSnRvK3lZTGQ3REYvWlBxZWgrUHNIQ3o5RSt6c0JBQUE9';
@@ -172,7 +174,7 @@ describe('analysis', () => {
     expect(result.maxDepth).toBe(0);
   });
 
-  it('reports truncation when the analysis depth limit is reached', async () => {
+  it('does not look beyond the configured analysis depth', async () => {
     let payload = 'the innermost secret';
     for (let i = 0; i < 3; i++) {
       payload = Buffer.from(payload).toString('base64');
@@ -181,7 +183,37 @@ describe('analysis', () => {
     const result = await analyse(payload, { maxDepth: 1 });
 
     expect(result.maxDepth).toBe(1);
-    expect(result.truncated).toBe(true);
+    expect(result.truncated).toBe(false);
+  });
+
+  it('does not decode or scan embedded content at depth zero', async () => {
+    const detectSpy = vi.spyOn(detection, 'detect');
+    const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
+
+    try {
+      const result = await analyse('A'.repeat(256_000), { maxDepth: 0 });
+
+      expect(result.maxDepth).toBe(0);
+      expect(result.truncated).toBe(false);
+      expect(detectSpy).not.toHaveBeenCalled();
+      expect(embeddedSpy).not.toHaveBeenCalled();
+    } finally {
+      detectSpy.mockRestore();
+      embeddedSpy.mockRestore();
+    }
+  });
+
+  it('does not report truncation when a completed chain reaches both limits', async () => {
+    const payload = Buffer.from('plain text').toString('base64');
+
+    const result = await analyse(payload, {
+      maxDepth: 1,
+      maxNodes: 2,
+    });
+
+    expect(result.maxDepth).toBe(1);
+    expect(result.nodes).toBe(2);
+    expect(result.truncated).toBe(false);
   });
 
   it('does not report truncation when the chain ends at the depth limit', async () => {
