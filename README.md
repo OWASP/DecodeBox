@@ -27,7 +27,7 @@
         <video controls width="400"
                src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
         <div align="center">
-          <sub>JavaScript SDK · Node.js · OWASP ZAP</sub>
+          <sub>JavaScript SDK · Node.js · Developer Ecosystem</sub>
         </div>
       </td>
       <td align="center" valign="top">
