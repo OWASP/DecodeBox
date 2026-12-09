@@ -102,6 +102,21 @@ describe('subsection', () => {
     const out = await run('a=61626 b=616263', ['subsection', { Pattern: '[0-9a-f]{5,}' }], 'from-hex');
     expect(out).toBe('a=61626 b=abc');
   });
+
+  it('reports the Jump error after ignoring a Subsection match error', async () => {
+    const result = await bake(
+      'a=61626 b=616263',
+      recipe(
+        ['subsection', { Pattern: '[0-9a-f]{5,}', 'Ignore errors': true }],
+        'from-hex',
+        'merge',
+        'jump',
+      ),
+    );
+
+    expect(result.error?.stepIndex).toBe(3);
+    expect(result.error?.message).toBe("No label called 'top' in this recipe.");
+  });
 });
 
 describe('register', () => {
