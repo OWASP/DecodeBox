@@ -25,13 +25,17 @@
     <tr>
       <td align="center" valign="top">
         <video controls width="400"
-               src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video><br>
-        <sub>JavaScript SDK · Node.js · OWASP ZAP</sub>
+               src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
+        <div align="center">
+          <sub>JavaScript SDK · Node.js · OWASP ZAP</sub>
+        </div>
       </td>
       <td align="center" valign="top">
         <video controls width="400"
-               src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video><br>
-        <sub>Discover OWASP DecodeBox and its core capabilities.</sub>
+               src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video>
+        <div align="center">
+          <sub>Discover OWASP DecodeBox and its core capabilities.</sub>
+        </div>
       </td>
     </tr>
   </tbody>
