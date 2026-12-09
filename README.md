@@ -13,7 +13,34 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-<https://github.com/user-attachments/assets/55300ac6-472c-4ad9-aa3e-17edf85ab166>
+<!-- markdownlint-disable MD033 -->
+<table>
+  <thead>
+    <tr>
+      <th width="50%" align="center">Developer Showcase</th>
+      <th width="50%" align="center">Project Showcase</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="top">
+        <a href="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb">
+          <img src=".github/assets/developer-showcase.jpg" width="400"
+               alt="Watch the Developer Showcase">
+        </a><br>
+        <sub>JavaScript SDK · Node.js · OWASP ZAP</sub>
+      </td>
+      <td align="center" valign="top">
+        <a href="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf">
+          <img src=".github/assets/project-showcase.jpg" width="400"
+               alt="Watch the Project Showcase">
+        </a><br>
+        <sub>Discover OWASP DecodeBox and its core capabilities.</sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
+<!-- markdownlint-enable MD033 -->
 
 OWASP DecodeBox is a browser-based workbench for identifying unknown data and tracing how it was
 encoded. Paste text or open a file to explore its layers. Each format suggestion comes with
