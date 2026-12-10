@@ -48,6 +48,19 @@ describe('unwrapping and mapping as one piece of work', () => {
     );
   });
 
+  it('does not report truncation when a shared chain completes at both analysis limits', async () => {
+    const { analysis } = await inspect(wrap('plain text', 1), {
+      analyse: {
+        maxDepth: 1,
+        maxNodes: 2,
+      },
+    });
+
+    expect(analysis.maxDepth).toBe(1);
+    expect(analysis.nodes).toBe(2);
+    expect(analysis.truncated).toBe(false);
+  });
+
   it('still branches into payloads found inside a layer', async () => {
     const { analysis } = await inspect(btoa('note=okZ3JlZXRpbmdzIGZyb20gdGhlIGxvZw=='));
     const nodes = flatten(analysis.root);
