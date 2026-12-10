@@ -245,6 +245,8 @@ async function execute(
               out += await execute(body, found[0], machine, offset + pc + 1);
             } catch (error) {
               if (error instanceof ReturnSignal || !forgiving) throw error;
+              machine.failedAt = null;
+              machine.failure = null;
               out += found[0];
             }
             checkSize(out.length);
