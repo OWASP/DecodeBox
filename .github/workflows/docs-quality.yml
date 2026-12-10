@@ -6,7 +6,7 @@ name: Documentation quality
 on:
   push:
     branches: [main]
-    paths:
+    paths: &docs-paths
       - '**.md'
       - '.markdownlint-cli2.yaml'
       - '.github/scripts/**'
@@ -20,19 +20,7 @@ on:
       - 'release-please-config.json'
       - '.lycheeignore'
   pull_request:
-    paths:
-      - '**.md'
-      - '.markdownlint-cli2.yaml'
-      - '.github/scripts/**'
-      - '.github/actions/release-please-tools/**'
-      - '.github/actions/standalone-release/**'
-      - '.github/workflows/docs-quality.yml'
-      - '.github/workflows/release-please.yml'
-      - '.github/workflows/sdk-archive.yml'
-      - '.github/workflows/deploy-pages.yml'
-      - '.github/actions/require-main-ci/**'
-      - 'release-please-config.json'
-      - '.lycheeignore'
+    paths: *docs-paths
   schedule:
     # Weekly link check. External links rot without anyone touching the repo.
     - cron: '43 5 * * 2'
@@ -42,16 +30,18 @@ permissions:
   contents: read
 
 jobs:
-  markdown-lint:
-    name: Markdown lint
+  docs:
+    name: Documentation and release tooling
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Lint markdown
         uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff # v24.2.0
@@ -68,49 +58,41 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/release-please/node_modules
         run: |
-          mkdir -p docs-fixture/release
-          cp .markdownlint-cli2.yaml docs-fixture/
-          cp .markdownlint-cli2.yaml docs-fixture/release/
+          fixture="$RUNNER_TEMP/docs-fixture"
+          mkdir -p "$fixture/release"
+          cp .markdownlint-cli2.yaml "$fixture/"
+          cp .markdownlint-cli2.yaml "$fixture/release/"
           # Published notes contain the same long commit citations as the changelog.
-          node .github/scripts/verify-release-notes.cjs docs-fixture/CHANGELOG.md docs-fixture/release/CHANGELOG.md
+          node .github/scripts/verify-release-notes.cjs "$fixture/CHANGELOG.md" "$fixture/release/CHANGELOG.md"
           node --test .github/scripts/verify-release-cli.cjs
 
       - name: Lint the generated changelog and final release body
         uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff # v24.2.0
         with:
-          globs: docs-fixture/**/CHANGELOG.md
+          globs: ${{ runner.temp }}/docs-fixture/**/CHANGELOG.md
 
-# Link checking is advisory because external hosts may rate-limit CI runners.
-
-  links:
-    name: Link check (advisory)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    continue-on-error: true
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
+      # Run the advisory external checker after the blocking assertions.
       - name: Check a pending release comparison against its base commit
         id: preview
+        continue-on-error: true
         if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          !cancelled() && steps.checkout.outcome == 'success' &&
+          ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           github.event.before != '0000000000000000000000000000000000000000') ||
           (github.event_name == 'pull_request' &&
           github.event.pull_request.user.login == 'github-actions[bot]' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
-          github.head_ref == 'release-please--branches--main--components--owasp-decodebox')
+          github.head_ref == 'release-please--branches--main--components--owasp-decodebox'))
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           python3 .github/scripts/pending-comparison.py "$BASE_SHA" > "$RUNNER_TEMP/lychee-preview.toml"
           echo "args=--config $RUNNER_TEMP/lychee-preview.toml" >> "$GITHUB_OUTPUT"
 
-      - name: Check links
+      - name: Check links (advisory)
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.preview.outcome != 'failure' }}
+        continue-on-error: true
+        timeout-minutes: 15
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           # Mail links are skipped by default; the old --exclude-mail spelling
