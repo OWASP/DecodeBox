@@ -132,6 +132,32 @@ jobs:
           path: dist
           retention-days: 7
 
+  mobile-navigation:
+    name: Mobile navigation regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install clean packages
+        run: npm clean-install
+
+      - name: Install Playwright browsers and system dependencies
+        run: node node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
+
+      - name: Test mobile navigation
+        run: npm run test:mobile-menu
+
   windows-sdk-filesystem:
     name: SDK filesystem integrity (Windows)
     runs-on: windows-2025

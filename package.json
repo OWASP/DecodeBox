@@ -20,6 +20,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
+    "test:mobile-menu": "node --test scripts/test-mobile-menu.mjs",
     "build:sdk": "node scripts/build-sdk.mjs",
     "check:sdk-dist": "node scripts/check-sdk-dist.mjs"
   },
