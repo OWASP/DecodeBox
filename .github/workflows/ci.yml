@@ -21,7 +21,7 @@ jobs:
   verify:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     strategy:
       fail-fast: false
@@ -44,25 +44,23 @@ jobs:
             docs/package-lock.json
 
       - name: Install clean packages
-        run: npm clean-install
+        id: install
+        run: npm ci --no-audit
 
       - name: Lint
         run: npm run lint
 
-      - name: Typecheck
-        run: npm run typecheck
-
       - name: Unit tests
         run: npm run test -- --run
 
-      - name: Build
+      - name: Typecheck and build
         run: npm run build
 
       - name: Build and verify the Developer Portal
         if: matrix.node-version == '24'
         working-directory: docs
         run: |
-          npm ci
+          npm ci --no-audit
           npm run build:site
           npm run typecheck
 
@@ -132,52 +130,18 @@ jobs:
           path: dist
           retention-days: 7
 
-  mobile-navigation:
-    name: Mobile navigation regression
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+      # This suite needs only the root install, even if a separate quality check failed.
+      - name: Run browser regressions
+        if: ${{ !cancelled() && matrix.node-version == '24' && steps.install.outcome == 'success' }}
+        shell: bash
+        run: &browser-regressions |
+          node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium firefox webkit
+          npm run test:browser
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Use Node 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: npm
-
-      - name: Install clean packages
-        run: npm clean-install
-
-      - name: Install Playwright browsers and system dependencies
-        run: node node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
-
-      - name: Test mobile navigation
-        run: npm run test:mobile-menu
-
-  windows-mobile-navigation:
-    name: Mobile navigation regression (Windows)
+  windows:
+    name: Windows compatibility
     runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm clean-install
-      - run: node node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
-      - run: npm run test:mobile-menu
-
-  windows-sdk-filesystem:
-    name: SDK filesystem integrity (Windows)
-    runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,8 +150,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      - run: npm test -- --run scripts/sdk-distribution.test.mjs -t "filesystem integrity"
+      - name: Install clean packages
+        id: install
+        run: npm ci --no-audit
+      - name: Verify SDK filesystem integrity
+        run: npm test -- --run scripts/sdk-distribution.test.mjs -t "filesystem integrity"
+      - name: Run browser regressions
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: *browser-regressions
 
   dependency-review:
     name: Dependency review
@@ -226,43 +197,17 @@ jobs:
           persist-credentials: false
 
       - name: Use Node LTS
+        id: node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: '.nvmrc'
-          cache: npm
+          node-version-file: .nvmrc
+          package-manager-cache: false
 
-      - name: Install clean packages
-        run: npm clean-install
+      - name: Audit root dependencies
+        run: npm audit --package-lock-only --audit-level=high
 
-      # Fails on high and critical advisories only. Moderate and below are
-      # reported but do not block, to keep the signal actionable.
-      - name: Audit
-        run: npm audit --audit-level=high
-
-  docs-audit:
-    name: Docs dependency audit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Use Node LTS
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: '.nvmrc'
-          cache: npm
-          cache-dependency-path: docs/package-lock.json
-
-      - name: Install clean packages
-        run: npm clean-install --prefix docs
-
-      # TypeDoc 0.28.20 uses minimatch's matchOne method, removed in patched
-      # minimatch 11. An override passes the audit but breaks SDK reference
-      # generation. Keep reporting the moderate build-time findings for the
-      # trusted repository inputs and fail on high or critical findings.
-      - name: Audit
-        run: npm audit --prefix docs --audit-level=high
+      # Report both lockfiles even when the first one has a blocking advisory.
+      - name: Audit Developer Portal dependencies
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        working-directory: docs
+        run: npm audit --package-lock-only --audit-level=high
