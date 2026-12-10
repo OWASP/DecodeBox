@@ -225,6 +225,23 @@ describe('analysis', () => {
     expect(result.truncated).toBe(false);
   });
 
+  it('does not decode or scan when the node budget is already exhausted', async () => {
+    const detectSpy = vi.spyOn(detection, 'detect');
+    const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
+
+    try {
+      const result = await analyse('A'.repeat(256_000), { maxNodes: 1 });
+
+      expect(result.nodes).toBe(1);
+      expect(result.truncated).toBe(false);
+      expect(detectSpy).not.toHaveBeenCalled();
+      expect(embeddedSpy).not.toHaveBeenCalled();
+    } finally {
+      detectSpy.mockRestore();
+      embeddedSpy.mockRestore();
+    }
+  });
+
   it('stays inside its budget on adversarial input', async () => {
     let payload = 'the innermost secret';
     for (let i = 0; i < 20; i++) payload = Buffer.from(payload).toString('base64');
