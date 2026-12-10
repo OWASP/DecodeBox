@@ -30,6 +30,21 @@ async function run(input: string, ...entries: Entry[]): Promise<string> {
   return renderText(result.output);
 }
 
+describe('Windows FILETIME', () => {
+  it('keeps the milliseconds in both directions', async () => {
+    expect(await run('2025-01-01T00:00:00.123Z', 'to-filetime')).toBe('133801632001230000');
+    expect(await run('2025-01-01T00:00:00.123Z', ['to-filetime', { Output: 'Hexadecimal' }])).toBe(
+      '0x1db5be019cd04b0',
+    );
+    expect(await run('133801632001234567', 'from-filetime')).toContain(
+      '2025-01-01T00:00:00.123Z',
+    );
+    expect(await run('116444736001234567', 'from-filetime')).toContain(
+      '1970-01-01T00:00:00.123Z',
+    );
+  });
+});
+
 describe('Translate DateTime Format', () => {
   it('matches the published vectors', async () => {
     expect(await run('01/04/1999 22:33:01', 'translate-datetime-format')).toBe(

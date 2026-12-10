@@ -2,8 +2,12 @@ import { OperationError } from '../types';
 import { arg, type Operation } from './types';
 
 const FILETIME_EPOCH_DIFF = 11644473600n;
-const TICKS_PER_SECOND = 10000000n;
+const TICKS_PER_MILLISECOND = 10000n;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function toFiletime(ms: number): bigint {
+  return (BigInt(ms) + FILETIME_EPOCH_DIFF * 1000n) * TICKS_PER_MILLISECOND;
+}
 
 function requireDate(value: number, what: string): Date {
   const date = new Date(value);
@@ -154,8 +158,8 @@ export const dateTimeOperations: Operation[] = [
       }
       if (ticks <= 0n) throw new OperationError('A FILETIME must be positive.');
 
-      const seconds = ticks / TICKS_PER_SECOND - FILETIME_EPOCH_DIFF;
-      return describe(requireDate(Number(seconds) * 1000, 'That FILETIME'));
+      const ms = ticks / TICKS_PER_MILLISECOND - FILETIME_EPOCH_DIFF * 1000n;
+      return describe(requireDate(Number(ms), 'That FILETIME'));
     },
   },
   {
@@ -169,8 +173,7 @@ export const dateTimeOperations: Operation[] = [
       const date = new Date(input.trim());
       if (Number.isNaN(date.getTime())) throw new OperationError('Could not parse that as a date.');
 
-      const ticks =
-        (BigInt(Math.floor(date.getTime() / 1000)) + FILETIME_EPOCH_DIFF) * TICKS_PER_SECOND;
+      const ticks = toFiletime(date.getTime());
       return arg(args, 'Output', 'Decimal') === 'Hexadecimal'
         ? `0x${ticks.toString(16)}`
         : ticks.toString();
@@ -210,9 +213,7 @@ export const dateTimeOperations: Operation[] = [
         case 'RFC 7231 (HTTP)':
           return now.toUTCString();
         case 'Windows FILETIME':
-          return (
-            (BigInt(Math.floor(now.getTime() / 1000)) + FILETIME_EPOCH_DIFF) * TICKS_PER_SECOND
-          ).toString();
+          return toFiletime(now.getTime()).toString();
         default:
           return describe(now);
       }
