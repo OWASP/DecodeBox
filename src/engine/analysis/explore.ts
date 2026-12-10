@@ -136,6 +136,16 @@ async function walk(
     return;
   }
 
+  // Don't start decoding or scanning after the node budget is exhausted.
+  // A shared spine tells us whether a known layer would be skipped.
+  if (budget.nodes >= options.maxNodes) {
+    const next = fromSpine(spine);
+    if (next && !budget.seen.has(next.output)) {
+      budget.truncated = true;
+    }
+    return;
+  }
+
   const whole = spine === null ? await decodeBest(node.output, options) : fromSpine(spine);
   if (whole && !budget.seen.has(whole.output)) {
     if (budget.nodes >= options.maxNodes) {
@@ -157,6 +167,9 @@ async function walk(
     node.children.push(child);
     await walk(child, options, budget, spine === null ? null : spine.slice(1));
   }
+
+  // Recursive exploration may have consumed the remaining node budget.
+  if (budget.nodes >= options.maxNodes) return;
 
   /*
    * Then the parts. A layer is rarely the whole story: a JSON body with one
