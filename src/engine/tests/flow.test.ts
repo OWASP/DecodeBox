@@ -30,6 +30,35 @@ async function run(input: string, ...entries: Entry[]): Promise<string> {
 }
 
 describe('fork', () => {
+  it.each([
+    ['literal newline escape', '\\\\n', '\\n'],
+    ['literal carriage return escape', '\\\\r', '\\r'],
+    ['literal tab escape', '\\\\t', '\\t'],
+    ['literal null escape', '\\\\0', '\\0'],
+    ['newline', '\\n', '\n'],
+    ['carriage return', '\\r', '\r'],
+    ['tab', '\\t', '\t'],
+    ['null', '\\0', '\0'],
+    ['literal backslash', '\\\\', '\\'],
+    ['consecutive backslashes', '\\\\\\\\', '\\\\'],
+    ['backslash followed by newline', '\\\\\\n', '\\\n'],
+    ['unknown escape', '\\q', '\\q'],
+    ['trailing backslash', ':\\', ':\\'],
+  ])('handles %s in both delimiters', async (_, escaped, delimiter) => {
+    expect(await run(
+      'a' + delimiter + 'b',
+      ['fork', { 'Split on': escaped, 'Join with': escaped }],
+      'to-base64',
+    )).toBe('YQ==' + delimiter + 'Yg==');
+  });
+
+  it('runs one branch for an empty split delimiter and concatenates for an empty join', async () => {
+    expect(await run('ab', ['fork', { 'Split on': '' }], 'to-base64')).toBe('YWI=');
+    expect(await run('a,b', ['fork', { 'Split on': ',', 'Join with': '' }], 'to-base64')).toBe(
+      'YQ==Yg==',
+    );
+  });
+
   it('runs the following operations on each piece separately', async () => {
     const lines = ['aGVsbG8=', 'd29ybGQ=', 'YWdhaW4='].join('\n');
     expect(await run(lines, 'fork', 'from-base64')).toBe('hello\nworld\nagain');

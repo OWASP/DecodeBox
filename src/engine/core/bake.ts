@@ -30,13 +30,10 @@ function classify(output: string): OutputType {
   return 'text';
 }
 
+const FORK_ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t', '0': '\0', '\\': '\\' };
+
 function unescape(text: string): string {
-  return text
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\0/g, '\0')
-    .replace(/\\\\/g, '\\');
+  return text.replace(/\\([nrt0\\])/g, (_, escape: string) => FORK_ESCAPES[escape]!);
 }
 
 function argValue(step: RecipeStep, name: string, fallback: string | number | boolean) {
