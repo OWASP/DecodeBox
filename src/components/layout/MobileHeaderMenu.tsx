@@ -58,7 +58,8 @@ export function MobileHeaderMenu({ children }: { children: ReactNode }) {
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setInitialFocus(null);
       }}>
-      <button ref={trigger} type="button" aria-label={t.header.menu} title={t.header.menu}
+      {/* An explicit tabIndex lets WebKit focus the trigger before its click dismisses the menu. */}
+      <button ref={trigger} type="button" tabIndex={0} aria-label={t.header.menu} title={t.header.menu}
         aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
         className="grid size-8 place-items-center rounded-xs text-muted hover:bg-surface-3 hover:text-text"
         onClick={() => setInitialFocus(open ? null : 'first')}
