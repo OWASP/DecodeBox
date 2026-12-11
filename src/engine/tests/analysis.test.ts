@@ -242,6 +242,20 @@ describe('analysis', () => {
     }
   });
 
+  it('does not scan embedded content after whole-payload decoding exhausts the node budget', async () => {
+    const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
+
+    try {
+      const payload = Buffer.from('plain text').toString('base64');
+      const result = await analyse(payload, { maxNodes: 2 });
+
+      expect(result.nodes).toBe(2);
+      expect(embeddedSpy).not.toHaveBeenCalled();
+    } finally {
+      embeddedSpy.mockRestore();
+    }
+  });
+
   it('stays inside its budget on adversarial input', async () => {
     let payload = 'the innermost secret';
     for (let i = 0; i < 20; i++) payload = Buffer.from(payload).toString('base64');
