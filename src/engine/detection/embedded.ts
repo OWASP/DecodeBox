@@ -354,7 +354,11 @@ function confidenceOf(decoded: string): number {
  * detector's job, and reporting it here as well would say the same thing
  * twice.
  */
-export function findEmbedded(input: string, limit = 4): Embedded[] {
+export function findEmbedded(
+  input: string,
+  limit = 4,
+  shouldStop?: () => boolean,
+): Embedded[] {
   const text = input.length > MAX_SCAN ? input.slice(0, MAX_SCAN) : input;
   const whole = text.trim();
   if (whole.length < MIN_WINDOW + 1) return [];
@@ -363,9 +367,11 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
   const claimed = new OccupancyTree(text.length);
 
   for (const kind of KINDS) {
+    if (shouldStop?.()) break;
     const candidates = findBestCandidates(kind, text, whole);
 
     for (const candidate of candidates) {
+      if (shouldStop?.()) break;
       const window = candidate.best;
       const offset = candidate.runOffset + window.start;
       const end = offset + window.text.length;
