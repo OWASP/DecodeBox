@@ -140,6 +140,25 @@ describe('share size limit', () => {
     await expect(encodeShare([], all, `${fits}x`)).rejects.toThrow(ShareTooLargeError);
   });
 
+  it('reproduces issue #94: a to-hex recipe at 524,252 and 524,253 characters', async () => {
+    const all = await ops();
+    const recipe = await steps('to-hex');
+    const fits = 'x'.repeat(524_252);
+
+    const restored = await decodeShare(await encodeShare(recipe, all, fits), all);
+    expect(restored?.steps.map((s) => s.opId)).toEqual(['to-hex']);
+    expect(restored?.input).toBe(fits);
+
+    await expect(encodeShare(recipe, all, 'x'.repeat(524_253))).rejects.toThrow(
+      ShareTooLargeError,
+    );
+
+    // The oversized link opened empty before the fix.
+    const oversized = JSON.stringify({ v: 1, s: [{ op: 'to-hex' }], i: 'x'.repeat(524_253) });
+    const fragment = '#s=' + toFragment(deflateRawSync(Buffer.from(oversized)));
+    expect(await decodeShare(fragment, all)).toBeNull();
+  });
+
   it('counts UTF-8 bytes, not characters', async () => {
     const all = await ops();
     // 'é' is two bytes, so this is about half the limit in characters.
