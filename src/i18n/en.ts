@@ -334,6 +334,10 @@ export const t = {
     copied: 'Copied',
     length: (n: number) => `${n} characters`,
     tooLong: (n: number) => `${n} characters — some clients will truncate this`,
+    inputTooLarge:
+      'The recipe and input are too large to share (limit 512 KiB). Leave the input out, or trim it.',
+    recipeTooLarge: 'The recipe is too large to share (limit 512 KiB).',
+    failed: 'The link could not be created in this browser.',
   },
 
   library: {

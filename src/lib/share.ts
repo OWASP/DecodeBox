@@ -38,7 +38,14 @@ async function pipe(bytes: BlobPart, stream: CompressionStream | DecompressionSt
   return new Uint8Array(await new Response(piped).arrayBuffer());
 }
 
-const MAX_SHARE_BYTES = 512 * 1024;
+export const MAX_SHARE_BYTES = 512 * 1024;
+
+export class ShareTooLargeError extends Error {
+  constructor() {
+    super(`Share payload exceeds ${MAX_SHARE_BYTES} bytes`);
+    this.name = 'ShareTooLargeError';
+  }
+}
 
 async function inflateBounded(bytes: Uint8Array): Promise<Uint8Array | null> {
   const reader = new Blob([bytes as BlobPart])
@@ -111,8 +118,10 @@ export async function encodeShare(
   const payload: SharePayload = { v: VERSION, s: shared };
   if (input !== undefined && input.length > 0) payload.i = input;
 
-  const json = JSON.stringify(payload);
-  const compressed = await pipe(json, new CompressionStream('deflate-raw'));
+  // Same limit as decodeShare, measured in UTF-8 bytes: never build a link it would reject.
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  if (bytes.length > MAX_SHARE_BYTES) throw new ShareTooLargeError();
+  const compressed = await pipe(bytes, new CompressionStream('deflate-raw'));
   return PREFIX + toBase64Url(compressed);
 }
 
