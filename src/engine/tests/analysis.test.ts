@@ -183,6 +183,18 @@ describe('analysis', () => {
     expect(result.nodes).toBeLessThanOrEqual(25);
   });
 
+  // #99: the embedded scan runs inside one synchronous call, so the deadline
+  // check in the loop body never ran while it worked, and an empty result never
+  // reached the check at all. The analysis then ran past its budget and still
+  // reported truncated: false.
+  it('reports truncation when the embedded scan alone overruns the budget', async () => {
+    const input = ('A'.repeat(32) + '!').repeat(1986).slice(0, 65536);
+
+    const result = await analyse(input, { budgetMs: 1, maxDepth: 1, maxNodes: 128 });
+
+    expect(result.truncated).toBe(true);
+  });
+
   it('produces a report that is safe to paste into a ticket', async () => {
     const markdown = toMarkdown(await analyse(LAYERED));
 

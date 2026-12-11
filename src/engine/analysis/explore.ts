@@ -156,7 +156,15 @@ async function walk(
    * These children carry the steps that cut the payload out before decoding
    * it, so a branch of the tree is a recipe that runs, not just a label.
    */
-  for (const find of findEmbedded(node.output)) {
+  /*
+   * The scan itself is synchronous, so the loop below cannot check the budget
+   * while it works: the deadline is handed in, and checked again once the scan
+   * has run, which also covers the empty result the loop body would skip (#99).
+   */
+  const embedded = findEmbedded(node.output, 4, () => exhausted(budget, options));
+  if (exhausted(budget, options)) return;
+
+  for (const find of embedded) {
     if (exhausted(budget, options)) return;
     if (budget.seen.has(find.decoded)) continue;
 
