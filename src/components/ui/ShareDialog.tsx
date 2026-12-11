@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
-import { encodeShare, shareUrl } from '../../lib/share';
+import { encodeShare, ShareTooLargeError, shareUrl } from '../../lib/share';
 import { Button } from './primitives';
 import { Dialog } from './Dialog';
 
@@ -15,24 +15,45 @@ export function ShareDialog() {
   const setDialog = useStore((s) => s.setDialog);
 
   const [includeInput, setIncludeInput] = useState(false);
-  const [url, setUrl] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState('');
+
+  const request = useMemo(
+    () => ({ steps, operations, input: includeInput ? input : undefined }),
+    [steps, operations, input, includeInput],
+  );
+  const [result, setResult] = useState<{ request: typeof request; url: string; error: string }>();
+  // A result for an earlier request is stale: show and copy nothing until the new one arrives.
+  const current = result?.request === request ? result : undefined;
+  const url = current?.url ?? '';
+  const error = current?.error ?? '';
+  const copied = url !== '' && copiedUrl === url;
 
   useEffect(() => {
     let cancelled = false;
-    void encodeShare(steps, operations, includeInput ? input : undefined).then((fragment) => {
-      if (!cancelled) setUrl(shareUrl(fragment));
-    });
+    encodeShare(request.steps, request.operations, request.input).then(
+      (fragment) => {
+        if (!cancelled) setResult({ request, url: shareUrl(fragment), error: '' });
+      },
+      (reason: unknown) => {
+        if (cancelled) return;
+        const message = !(reason instanceof ShareTooLargeError)
+          ? t.share.failed
+          : request.input
+            ? t.share.inputTooLarge
+            : t.share.recipeTooLarge;
+        setResult({ request, url: '', error: message });
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [steps, operations, input, includeInput]);
+  }, [request]);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      setCopiedUrl(url);
+      setTimeout(() => setCopiedUrl(''), 1600);
     } catch {
     }
   };
@@ -68,6 +89,12 @@ export function ShareDialog() {
         </p>
       )}
 
+      {error && (
+        <p role="alert" className="mt-3 text-micro" style={{ color: 'var(--amber)' }}>
+          {error}
+        </p>
+      )}
+
       <div className="mt-4">
         <label htmlFor="share-url" className="mb-1 block text-micro text-faint">
           {t.share.link}
@@ -85,7 +112,8 @@ export function ShareDialog() {
             className="font-mono text-micro"
             style={{ color: url.length > LONG_URL ? 'var(--amber)' : 'var(--text-faint)' }}
           >
-            {url.length > LONG_URL ? t.share.tooLong(url.length) : t.share.length(url.length)}
+            {url &&
+              (url.length > LONG_URL ? t.share.tooLong(url.length) : t.share.length(url.length))}
           </span>
           <Button variant="primary" onClick={copy} disabled={url.length === 0}>
             {copied ? (

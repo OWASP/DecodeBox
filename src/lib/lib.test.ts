@@ -1,7 +1,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listOperations, type OperationDef, type RecipeStep } from '../engine';
-import { decodeShare, encodeShare } from './share';
+import { decodeShare, encodeShare, MAX_SHARE_BYTES, ShareTooLargeError } from './share';
 import { fromText, toText } from './recipeText';
 import { loadRecipes } from './recipes';
 
@@ -123,6 +123,44 @@ describe('share links', () => {
     );
     const restored = await decodeShare(fragment, all);
     expect(restored?.steps.map((s) => s.opId)).toEqual(['from-base64']);
+  });
+});
+
+describe('share size limit', () => {
+  // Bytes the payload takes besides the input itself: no steps, an empty "i".
+  const overhead = Buffer.byteLength(JSON.stringify({ v: 1, s: [], i: '' }));
+  const room = MAX_SHARE_BYTES - overhead;
+
+  it('round-trips a payload of exactly the limit and rejects one byte more', async () => {
+    const all = await ops();
+    const fits = 'x'.repeat(room);
+
+    const restored = await decodeShare(await encodeShare([], all, fits), all);
+    expect(restored?.input).toBe(fits);
+    await expect(encodeShare([], all, `${fits}x`)).rejects.toThrow(ShareTooLargeError);
+  });
+
+  it('counts UTF-8 bytes, not characters', async () => {
+    const all = await ops();
+    // 'é' is two bytes, so this is about half the limit in characters.
+    const fits = 'é'.repeat(Math.floor(room / 2)) + 'x'.repeat(room % 2);
+
+    const restored = await decodeShare(await encodeShare([], all, fits), all);
+    expect(restored?.input).toBe(fits);
+    await expect(encodeShare([], all, `${fits}é`)).rejects.toThrow(ShareTooLargeError);
+  });
+
+  it('still shares the recipe alone, unless the recipe is itself too large', async () => {
+    const all = await ops();
+    const recipe = await steps('to-hex');
+    const restored = await decodeShare(await encodeShare(recipe, all), all);
+    expect(restored?.steps.map((s) => s.opId)).toEqual(['to-hex']);
+
+    const huge = recipe.map((step) => ({
+      ...step,
+      args: step.args.map((a) => ({ ...a, value: 'x'.repeat(MAX_SHARE_BYTES) })),
+    }));
+    await expect(encodeShare(huge, all)).rejects.toThrow(ShareTooLargeError);
   });
 });
 
