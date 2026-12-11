@@ -177,7 +177,7 @@ async function execute(
           machine.jumps.set(key, taken + 1);
 
           const target = steps.findIndex(
-            (s) => s.opId === 'label' && String(argValue(s, 'Name', '')) === name,
+            (s) => !s.disabled && s.opId === 'label' && String(argValue(s, 'Name', '')) === name,
           );
           if (target === -1) throw new OperationError(`No label called '${name}' in this recipe.`);
           pc = target + 1;

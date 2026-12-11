@@ -217,6 +217,71 @@ describe('jumps', () => {
     );
     expect(out).toBe('PLAIN TEXT');
   });
+
+  it('ignores disabled labels when resolving Jump targets', async () => {
+    const r = recipe(['label', { Name: 'top' }], ['jump', { Label: 'top' }]);
+    r.steps[0]!.disabled = true;
+
+    const result = await bake('x', r);
+
+    expect(result.error?.stepIndex).toBe(1);
+    expect(result.error?.message).toBe("No label called 'top' in this recipe.");
+  });
+
+  it('ignores disabled labels when resolving Conditional Jump targets', async () => {
+    const r = recipe(
+      ['label', { Name: 'top' }],
+      ['conditional-jump', { Pattern: '.', Label: 'top' }],
+    );
+    r.steps[0]!.disabled = true;
+
+    const result = await bake('x', r);
+
+    expect(result.error?.stepIndex).toBe(1);
+    expect(result.error?.message).toBe("No label called 'top' in this recipe.");
+  });
+
+  it('does not resolve a Conditional Jump target when its condition is not met', async () => {
+    const r = recipe(
+      ['label', { Name: 'top' }],
+      ['conditional-jump', { Pattern: '^\\d+$', Label: 'top' }],
+      'to-upper-case',
+    );
+    r.steps[0]!.disabled = true;
+
+    const result = await bake('plain text', r);
+
+    expect(result.error).toBeUndefined();
+    expect(result.output).toBe('PLAIN TEXT');
+  });
+
+  it('continues to resolve enabled Jump targets', async () => {
+    const out = await run(
+      'HELLO',
+      ['jump', { Label: 'top' }],
+      'to-upper-case',
+      ['label', { Name: 'top' }],
+      'to-lower-case',
+    );
+
+    expect(out).toBe('hello');
+  });
+
+  it('selects the enabled label when duplicate names include a disabled label', async () => {
+    const r = recipe(
+      ['label', { Name: 'top' }],
+      'to-base64',
+      ['label', { Name: 'top' }],
+      'to-upper-case',
+      ['jump', { Label: 'top', 'Maximum jumps': 1 }],
+    );
+    r.steps[0]!.disabled = true;
+
+    const result = await bake('hello', r);
+
+    expect(result.error).toBeUndefined();
+    expect(result.output).toBe(btoa('hello').toUpperCase());
+  });
 });
 
 describe('inert steps', () => {
