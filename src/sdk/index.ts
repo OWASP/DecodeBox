@@ -416,7 +416,10 @@ export async function identify(input: Input) {
  * and `budgetMs` (0–60000, default 10000), plus `threshold` (0–1, default 0.5).
  * @returns A report with the `root` analysis tree, node count (`nodes`), deepest visited level
  * (`maxDepth`), and `durationMs`. Indicators include a value and defanged form. Findings include
- * severity and evidence. Both carry a path and depth. Check `truncated` for partial exploration.
+ * severity and evidence. Both carry a path and depth.
+ * `truncated` is true when known exploration work was omitted due to a resource limit. Reaching
+ * `maxDepth` alone does not imply truncation when no further work is known. A false value does not
+ * guarantee that every possible embedded payload was examined if resource limits prevented scanning.
  * @throws {@link DecodeBoxError} for invalid input or options (`INVALID_INPUT`) or oversized
  * input (`LIMIT_EXCEEDED`).
  * @example

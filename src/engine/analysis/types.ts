@@ -58,6 +58,11 @@ export interface Analysis {
   indicators: Indicator[];
   findings: Finding[];
   durationMs: number;
+  /**
+   * Whether known exploration work was omitted due to a resource limit.
+   * Reaching maxDepth alone does not imply truncation when no further work is known.
+   * False does not guarantee that every possible embedded payload was examined.
+   */
   truncated: boolean;
 }
 

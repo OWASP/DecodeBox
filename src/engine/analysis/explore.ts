@@ -16,18 +16,16 @@ interface Decoded {
 }
 
 /**
- * The chain the decoder already worked out, or null to work it out here.
+ * Carries the decode chain already produced by the decoder, together with
+ * whether decoding stopped because of a depth or time budget limit.
  *
- * Deriving the same chain twice is the most expensive thing this tool does. On
- * a 1.9 MB file wrapped forty-four times, the decoder and the analysis were
- * each unwrapping all forty-four layers — the same work, on the same bytes, to
- * the same answer — and neither finished inside its time budget, because the
- * other was spending it.
- *
- * An empty array is not the same as null. It means the chain was supplied and
- * has run out, so there is nothing further down to look for.
+ * Reusing these layers avoids repeating the expensive decoding work during
+ * analysis. An empty layers array means the supplied chain has been exhausted.
  */
-export type Spine = readonly Layer[] | null;
+export interface Spine {
+  layers: readonly Layer[];
+  truncated: boolean;
+}
 
 interface Budget {
   nodes: number;
@@ -36,8 +34,8 @@ interface Budget {
   truncated: boolean;
 }
 
-function exhausted(budget: Budget, options: AnalyseOptions): boolean {
-  if (budget.nodes >= options.maxNodes || runtime.now() > budget.deadline) {
+function exhausted(budget: Budget): boolean {
+  if (runtime.now() > budget.deadline) {
     budget.truncated = true;
     return true;
   }
@@ -114,7 +112,7 @@ function makeNode(
   };
 }
 
-function fromSpine(spine: Spine): Decoded | null {
+function fromSpine(spine: readonly Layer[] | null): Decoded | null {
   const next = spine?.[0];
   const step = next?.steps[next.steps.length - 1];
   if (!next || !step) return null;
@@ -126,13 +124,35 @@ async function walk(
   node: AnalysisNode,
   options: AnalyseOptions,
   budget: Budget,
-  spine: Spine,
+  spine: readonly Layer[] | null,
 ): Promise<void> {
-  if (node.depth >= options.maxDepth) return;
-  if (exhausted(budget, options)) return;
+  if (exhausted(budget)) return;
+
+  if (node.depth >= options.maxDepth) {
+    const next = fromSpine(spine);
+    if (next && !budget.seen.has(next.output)) {
+      budget.truncated = true;
+    }
+    return;
+  }
+
+  // Don't start decoding or scanning after the node budget is exhausted.
+  // A shared spine tells us whether a known layer would be skipped.
+  if (budget.nodes >= options.maxNodes) {
+    const next = fromSpine(spine);
+    if (next && !budget.seen.has(next.output)) {
+      budget.truncated = true;
+    }
+    return;
+  }
 
   const whole = spine === null ? await decodeBest(node.output, options) : fromSpine(spine);
   if (whole && !budget.seen.has(whole.output)) {
+    if (budget.nodes >= options.maxNodes) {
+      budget.truncated = true;
+      return;
+    }
+
     budget.seen.add(whole.output);
     budget.nodes++;
 
@@ -148,6 +168,9 @@ async function walk(
     await walk(child, options, budget, spine === null ? null : spine.slice(1));
   }
 
+  // Recursive exploration may have consumed the remaining node budget.
+  if (budget.nodes >= options.maxNodes) return;
+
   /*
    * Then the parts. A layer is rarely the whole story: a JSON body with one
    * Base64 field, a log line with a JWT in it, or plain text with a payload
@@ -157,8 +180,13 @@ async function walk(
    * it, so a branch of the tree is a recipe that runs, not just a label.
    */
   for (const find of findEmbedded(node.output)) {
-    if (exhausted(budget, options)) return;
+    if (exhausted(budget)) return;
     if (budget.seen.has(find.decoded)) continue;
+
+    if (budget.nodes >= options.maxNodes) {
+      budget.truncated = true;
+      return;
+    }
 
     budget.seen.add(find.decoded);
     budget.nodes++;
@@ -181,7 +209,7 @@ async function walk(
 export async function explore(
   input: string,
   options: AnalyseOptions,
-  spine: Spine = null,
+  spine: Spine | null = null,
 ): Promise<{ root: AnalysisNode; nodes: number; truncated: boolean }> {
   const root = makeNode('Input', 1, 0, '', input, []);
   root.path = 'Input';
@@ -193,7 +221,11 @@ export async function explore(
     truncated: false,
   };
 
-  if (input.trim().length > 0) await walk(root, options, budget, spine);
+  budget.truncated = spine?.truncated ?? false;
+
+  if (input.trim().length > 0) {
+    await walk(root, options, budget, spine?.layers ?? null);
+  }
 
   return { root, nodes: budget.nodes, truncated: budget.truncated };
 }

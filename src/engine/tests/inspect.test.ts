@@ -48,6 +48,19 @@ describe('unwrapping and mapping as one piece of work', () => {
     );
   });
 
+  it('does not report truncation when a shared chain completes at both analysis limits', async () => {
+    const { analysis } = await inspect(wrap('plain text', 1), {
+      analyse: {
+        maxDepth: 1,
+        maxNodes: 2,
+      },
+    });
+
+    expect(analysis.maxDepth).toBe(1);
+    expect(analysis.nodes).toBe(2);
+    expect(analysis.truncated).toBe(false);
+  });
+
   it('still branches into payloads found inside a layer', async () => {
     const { analysis } = await inspect(btoa('note=okZ3JlZXRpbmdzIGZyb20gdGhlIGxvZw=='));
     const nodes = flatten(analysis.root);
@@ -64,6 +77,29 @@ describe('unwrapping and mapping as one piece of work', () => {
     expect(toChain(root)).toHaveLength(5);
     expect(terminusOf(root)?.reason).toBe('depth');
     expect(analysis.maxDepth).toBe(4);
+    expect(analysis.truncated).toBe(true);
+  });
+
+  it('uses the shared chain to detect analysis depth truncation', async () => {
+    const deep = wrap('the flag is here', 8);
+
+    const { analysis } = await inspect(deep, {
+      analyse: { maxDepth: 1 },
+    });
+
+    expect(analysis.maxDepth).toBe(1);
+    expect(analysis.truncated).toBe(true);
+  });
+
+  it('reports truncation when the decode chain runs out of budget', async () => {
+    const deep = wrap('the flag is here', 12);
+
+    const { root, analysis } = await inspect(deep, {
+      decode: { budgetMs: 0 },
+    });
+
+    expect(terminusOf(root)?.reason).toBe('budget');
+    expect(analysis.truncated).toBe(true);
   });
 });
 
