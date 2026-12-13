@@ -15,6 +15,18 @@ function requireDate(value: number, what: string): Date {
   return date;
 }
 
+// How many digits the whole-number part of a timestamp has, which is what Auto
+// uses to tell seconds, milliseconds and microseconds apart. Scientific notation
+// (1.7e12) is measured by its value, because its digits say nothing about magnitude.
+function integerDigits(text: string, value: number): number {
+  if (/^[+-]?(\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(text)) {
+    const whole = Math.trunc(Math.abs(value));
+    return whole === 0 ? 1 : BigInt(whole).toString().length;
+  }
+  const [whole = ''] = text.split('.');
+  return whole.replace(/\D/g, '').length;
+}
+
 function describe(date: Date): string {
   const now = Date.now();
   const delta = date.getTime() - now;
@@ -64,7 +76,7 @@ export const dateTimeOperations: Operation[] = [
       if (!Number.isFinite(value)) throw new OperationError('Not a number.');
 
       const units = String(arg(args, 'Units', 'Auto'));
-      const digits = input.trim().replace(/\D/g, '').length;
+      const digits = integerDigits(input.trim(), value);
       const ms =
         units === 'Seconds' || (units === 'Auto' && digits <= 10)
           ? value * 1000

@@ -109,3 +109,61 @@ describe('DateTime Delta', () => {
     ).toBe('31/03/1999 23:33:01');
   });
 });
+
+describe('From UNIX Timestamp', () => {
+  it('reads seconds with a fractional part as seconds', async () => {
+    expect(await run('1700000000', 'from-unix-timestamp')).toContain('2023-11-14T22:13:20.000Z');
+    expect(await run('1700000000.5', 'from-unix-timestamp')).toContain('2023-11-14T22:13:20.500Z');
+    expect(await run('1700000000.123456', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+    expect(await run('1700000000123', 'from-unix-timestamp')).toContain('2023-11-14T22:13:20.123Z');
+    expect(await run('1700000000123456', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+  });
+
+  it('measures scientific notation by its value', async () => {
+    expect(await run('1.700000000123e12', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+    expect(await run('1.7E9', 'from-unix-timestamp')).toContain('2023-11-14T22:13:20.000Z');
+    expect(await run('17000000001.23e-1', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+    expect(await run('1.700000000123456e15', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+  });
+
+  it('reads negative fractional timestamps as seconds', async () => {
+    expect(await run('-1.5', 'from-unix-timestamp')).toContain('1969-12-31T23:59:58.500Z');
+    expect(await run('-1000000000.25', 'from-unix-timestamp')).toContain(
+      '1938-04-24T22:13:19.750Z',
+    );
+  });
+
+  it('reads milliseconds with a fractional part as milliseconds', async () => {
+    expect(await run('1700000000123.5', 'from-unix-timestamp')).toContain(
+      '2023-11-14T22:13:20.123Z',
+    );
+    expect(await run('-1700000000123.5', 'from-unix-timestamp')).toContain(
+      '1916-02-18T01:46:39.877Z',
+    );
+  });
+
+  it('uses the selected unit instead of guessing', async () => {
+    expect(await run('1700000000.5', ['from-unix-timestamp', { Units: 'Milliseconds' }])).toContain(
+      '1970-01-20T16:13:20.000Z',
+    );
+    expect(await run('1.7e3', ['from-unix-timestamp', { Units: 'Seconds' }])).toContain(
+      '1970-01-01T00:28:20.000Z',
+    );
+    expect(await run('1700000000123', ['from-unix-timestamp', { Units: 'Seconds' }])).toContain(
+      '+055840-',
+    );
+    expect(
+      await run('1.700000000123456e15', ['from-unix-timestamp', { Units: 'Microseconds' }]),
+    ).toContain('2023-11-14T22:13:20.123Z');
+  });
+});
