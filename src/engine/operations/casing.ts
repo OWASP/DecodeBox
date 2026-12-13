@@ -120,7 +120,7 @@ function unescapeString(input: string): string {
       if (braced !== undefined) return String.fromCodePoint(parseInt(braced, 16));
       if (unit !== undefined) return String.fromCharCode(parseInt(unit, 16));
       if (byte !== undefined) return String.fromCharCode(parseInt(byte, 16));
-      if (/^[0-7]{2,3}$/.test(body)) return String.fromCharCode(parseInt(body, 8));
+      if (/^[0-7]{1,3}$/.test(body)) return String.fromCharCode(parseInt(body, 8));
       return UNESCAPES[body] ?? body;
     },
   );
