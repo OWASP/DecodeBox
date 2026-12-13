@@ -105,6 +105,22 @@ describe('casing', () => {
     expect(await run('a\\nb\\x41\\u0042', 'unescape-string')).toBe('a\nbAB');
   });
 
+  it.each([
+    ['\\7', '\x07'],
+    ['\\07', '\x07'],
+    ['\\007', '\x07'],
+    ['\\0', '\0'],
+    ['\\n', '\n'],
+    ['\\t', '\t'],
+    ['\\r', '\r'],
+    ['\\x41', 'A'],
+    ['\\u0041', 'A'],
+    ['\\u{41}', 'A'],
+    ['\\q', 'q'],
+  ])('unescapes %j to %j', async (input, expected) => {
+    expect(await run(input, 'unescape-string')).toBe(expected);
+  });
+
   it('expands character ranges', async () => {
     expect(await run('a-f', 'expand-alphabet-range')).toBe('abcdef');
     expect(await run('0-9', ['expand-alphabet-range', { Delimiter: ',' }])).toBe(
