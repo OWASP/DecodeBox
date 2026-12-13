@@ -33,6 +33,20 @@ function normalizeValue(
   return fallback;
 }
 
+/**
+ * The value an untrusted source may set for a catalogued argument. A wrong type,
+ * an unlisted option or an out-of-range number falls back to the default.
+ */
+export function normalizeArgValue(def: OperationArg, candidate: unknown): OperationArg['value'] {
+  const value = normalizeValue(def.type, candidate, def.value);
+  if (def.type === 'option' && def.options && !def.options.includes(String(value))) return def.value;
+  if (def.type === 'number') {
+    if (def.min !== undefined && (value as number) < def.min) return def.value;
+    if (def.max !== undefined && (value as number) > def.max) return def.value;
+  }
+  return value;
+}
+
 function readArg(value: unknown): OperationArg | null {
   if (typeof value !== 'object' || value === null) return null;
   const arg = value as Partial<OperationArg>;
@@ -91,13 +105,8 @@ function readStep(value: unknown, operations?: OperationDef[]): RecipeStep | nul
       const found = importedArgs.find(
         (a) => typeof a === 'object' && a !== null && (a as Partial<OperationArg>).name === def.name,
       ) as Partial<OperationArg> | undefined;
-      let value = found ? normalizeValue(def.type, found.value, def.value) : def.value;
-      if (def.type === 'option' && def.options && !def.options.includes(String(value))) value = def.value;
+      const value = found ? normalizeArgValue(def, found.value) : def.value;
       // toggleValues are format selections, not value constraints; keep the user value.
-      if (def.type === 'number') {
-        if (def.min !== undefined && (value as number) < def.min) value = def.value;
-        if (def.max !== undefined && (value as number) > def.max) value = def.value;
-      }
       let toggleValue = def.toggleValue;
       if (found && typeof found.toggleValue === 'string') {
         if (!def.toggleValues || def.toggleValues.includes(found.toggleValue)) toggleValue = found.toggleValue;

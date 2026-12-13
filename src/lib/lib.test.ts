@@ -1,6 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listOperations, type OperationDef, type RecipeStep } from '../engine';
+import { bake, listOperations, type OperationDef, type RecipeStep } from '../engine';
 import { decodeShare, encodeShare, MAX_SHARE_BYTES, ShareTooLargeError } from './share';
 import { fromText, toText } from './recipeText';
 import { loadRecipes } from './recipes';
@@ -289,5 +289,44 @@ describe('stored recipes', () => {
     expect(loadRecipes()).toEqual([]);
     store({ not: 'an array' });
     expect(loadRecipes()).toEqual([]);
+  });
+});
+
+describe('imported argument validation', () => {
+  const fragmentFor = (op: string, args: Record<string, unknown>) =>
+    '#s=' + deflateRawSync(JSON.stringify({ v: 1, s: [{ op, args }], i: 'AB' })).toString('base64url');
+
+  const importers = {
+    decodeShare: async (op: string, args: Record<string, unknown>) =>
+      (await decodeShare(fragmentFor(op, args), await ops()))!.steps,
+    fromText: async (op: string, args: Record<string, unknown>) =>
+      fromText(JSON.stringify([{ op, args }]), await ops()).steps!,
+  };
+
+  describe.each(Object.entries(importers))('%s', (_name, load) => {
+    const valueOf = async (name: string, candidate: unknown) =>
+      (await load('to-hex', { [name]: candidate }))[0]!.args.find((a) => a.name === name)?.value;
+
+    it.each(['abc', '8', true, null, -1, 1025])('defaults Bytes per line for %j', async (bad) => {
+      expect(await valueOf('Bytes per line', bad)).toBe(0);
+    });
+
+    it.each([0, 8, 1024])('keeps Bytes per line %j', async (good) => {
+      expect(await valueOf('Bytes per line', good)).toBe(good);
+    });
+
+    it.each(['nope', 5, false])('defaults Delimiter for %j', async (bad) => {
+      expect(await valueOf('Delimiter', bad)).toBe('Space');
+    });
+
+    it('keeps a listed Delimiter', async () => {
+      expect(await valueOf('Delimiter', 'Colon')).toBe('Colon');
+    });
+
+    it('outputs 41 42 for the reproduction in #102', async () => {
+      const restored = await load('to-hex', { 'Bytes per line': 'abc' });
+      const result = await bake('AB', { id: 'r', name: 'r', steps: restored });
+      expect(result.output).toBe('41 42');
+    });
   });
 });

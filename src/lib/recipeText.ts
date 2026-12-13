@@ -1,6 +1,6 @@
 import type { OperationDef, RecipeStep } from '../engine';
 import { randomId } from '../engine';
-import { safeArgValue } from './share';
+import { normalizeArgValue } from './recipes';
 
 
 interface TextStep {
@@ -80,7 +80,7 @@ export function fromText(text: string, operations: OperationDef[]): ParseResult 
       opId: entry.op,
       args: definition.args.map((arg) => ({
         ...arg,
-        value: safeArgValue(entry.args?.[arg.name], arg.value),
+        value: normalizeArgValue(arg, entry.args?.[arg.name]),
       })),
       disabled: entry.disabled === true,
     });
