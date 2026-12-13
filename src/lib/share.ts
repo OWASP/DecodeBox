@@ -1,5 +1,6 @@
 import type { OperationDef, RecipeStep } from '../engine';
 import { randomId } from '../engine';
+import { normalizeArgValue } from './recipes';
 
 
 const VERSION = 1;
@@ -81,15 +82,6 @@ async function inflateBounded(bytes: Uint8Array): Promise<Uint8Array | null> {
   return out;
 }
 
-export function safeArgValue(
-  candidate: unknown,
-  fallback: string | number | boolean,
-): string | number | boolean {
-  if (typeof candidate === 'string' || typeof candidate === 'boolean') return candidate;
-  if (typeof candidate === 'number' && Number.isFinite(candidate)) return candidate;
-  return fallback;
-}
-
 export async function encodeShare(
   steps: RecipeStep[],
   operations: OperationDef[],
@@ -168,7 +160,7 @@ export async function decodeShare(
         const toggle = entry.toggles?.[arg.name];
         return {
           ...arg,
-          value: safeArgValue(entry.args?.[arg.name], arg.value),
+          value: normalizeArgValue(arg, entry.args?.[arg.name]),
           toggleValue: typeof toggle === 'string' ? toggle : arg.toggleValue,
         };
       }),
