@@ -120,6 +120,8 @@ export async function encodeShare(
 export interface DecodedShare {
   steps: RecipeStep[];
   input?: string;
+  /** Operation id of each step left out because this build does not have it, in recipe order. */
+  skipped: string[];
 }
 
 export async function decodeShare(
@@ -149,9 +151,13 @@ export async function decodeShare(
   if (payload.v !== VERSION) return null;
 
   const steps: RecipeStep[] = [];
+  const skipped: string[] = [];
   for (const entry of payload.s) {
-    const definition = operations.find((op) => op.id === entry.op);
-    if (!definition) continue;
+    const definition = operations.find((op) => op.id === entry?.op);
+    if (!definition) {
+      skipped.push(typeof entry?.op === 'string' && entry.op ? entry.op : '?');
+      continue;
+    }
 
     steps.push({
       uid: randomId(entry.op),
@@ -168,7 +174,7 @@ export async function decodeShare(
     });
   }
 
-  return { steps, input: typeof payload.i === 'string' ? payload.i : undefined };
+  return { steps, input: typeof payload.i === 'string' ? payload.i : undefined, skipped };
 }
 
 export function shareUrl(fragment: string): string {

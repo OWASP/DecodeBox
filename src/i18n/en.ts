@@ -323,6 +323,8 @@ export const t = {
   },
 
   share: {
+    skipped: (count: number, names: string, more: number) =>
+      `${count} ${count === 1 ? 'step was' : 'steps were'} skipped because this version of DecodeBox doesn’t have: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
     title: 'Share',
     subtitle: 'The link rebuilds this recipe in someone else’s browser.',
     includeInput: 'Include the input as well',

@@ -95,6 +95,8 @@ interface State {
 
   loadOperations: () => Promise<void>;
   restoreFromUrl: () => Promise<void>;
+  skippedShareSteps: string[];
+  dismissSkippedShareSteps: () => void;
 
   addStep: (opId: string, atIndex?: number) => void;
   removeStep: (uid: string) => void;
@@ -290,6 +292,7 @@ export const useStore = create<State>((set, get) => ({
   whyOpen: false,
   suggestionDismissed: false,
   rewrapBlockers: null,
+  skippedShareSteps: [],
 
   ctf: null,
   searchTerm: read(SEARCH_TERM_KEY, ''),
@@ -371,7 +374,7 @@ export const useStore = create<State>((set, get) => ({
     const shared = await decodeShare(hash, get().operations);
     if (!shared) return;
 
-    set({ steps: shared.steps });
+    set({ steps: shared.steps, skippedShareSteps: shared.skipped });
     if (shared.input !== undefined) set({ input: shared.input });
     void get().runRecipe();
   },
@@ -471,6 +474,7 @@ export const useStore = create<State>((set, get) => ({
   clearRecipe: () => {
     set({
       steps: [],
+      skippedShareSteps: [],
       bakeResult: null,
       stale: false,
       breakpoints: [],
@@ -502,6 +506,7 @@ export const useStore = create<State>((set, get) => ({
       input: payload,
       inputEncoding: encoding,
       steps: result.steps,
+      skippedShareSteps: [],
       rewrapBlockers: null,
       bakeResult: null,
       breakpoints: [],
@@ -516,6 +521,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   dismissRewrapBlockers: () => set({ rewrapBlockers: null }),
+  dismissSkippedShareSteps: () => set({ skippedShareSteps: [] }),
 
   toggleFavourite: (opId) => {
     const favourites = get().favourites.includes(opId)
@@ -636,6 +642,7 @@ export const useStore = create<State>((set, get) => ({
     if (steps.length === 0) return;
 
     set({
+      skippedShareSteps: [],
       steps: steps.map((s) => ({
         ...s,
         uid: randomId(s.opId),
@@ -686,6 +693,7 @@ export const useStore = create<State>((set, get) => ({
   applyHint: (hint) => {
     if (hint.steps.length === 0) return;
     set({
+      skippedShareSteps: [],
       steps: hint.steps.map((s) => ({
         ...s,
         uid: randomId(s.opId),
@@ -702,6 +710,7 @@ export const useStore = create<State>((set, get) => ({
   openLayer: (steps) => {
     if (steps.length === 0) return;
     set({
+      skippedShareSteps: [],
       steps: steps.map((step) => ({
         ...step,
         uid: randomId(step.opId),
@@ -730,7 +739,7 @@ export const useStore = create<State>((set, get) => ({
     if (!get().savedRecipesReady || get().operations.length === 0) return;
     const recipe = get().savedRecipes.find((r) => r.id === id);
     if (!recipe) return;
-    set({ steps: instantiate(recipe), breakpoints: [], pausedAt: null, dialog: null });
+    set({ steps: instantiate(recipe), skippedShareSteps: [], breakpoints: [], pausedAt: null, dialog: null });
     void get().runRecipe();
   },
 

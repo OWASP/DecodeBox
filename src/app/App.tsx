@@ -5,6 +5,7 @@ import { useAnalysis } from '../hooks/useAnalysis';
 import { useHotkeys } from '../hooks/useHotkeys';
 import { Header } from '../components/layout/Header';
 import { Workspace } from '../components/layout/Workspace';
+import { SkippedStepsNotice } from '../components/layout/SkippedStepsNotice';
 import { MobileTabs } from '../components/layout/MobileTabs';
 import { ActivityBar } from '../components/layout/ActivityBar';
 import { useIsDesktop } from '../hooks/useMediaQuery';
@@ -38,6 +39,7 @@ export default function App() {
         {t.layout.skipToInput}
       </a>
       <Header />
+      <SkippedStepsNotice />
 
       <div className="flex min-h-0 min-w-0 flex-1">
         {isDesktop && <ActivityBar />}

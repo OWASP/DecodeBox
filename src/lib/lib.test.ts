@@ -123,6 +123,17 @@ describe('share links', () => {
     );
     const restored = await decodeShare(fragment, all);
     expect(restored?.steps.map((s) => s.opId)).toEqual(['from-base64']);
+    expect(restored?.skipped).toEqual(['operation-from-the-future']);
+  });
+
+  it('reports every skipped step and keeps the input and supported steps', async () => {
+    const payload = { v: 1, s: [{ op: 'nope' }, { op: 'to-hex' }, { op: 'nada' }, { op: 'nope' }, null], i: 'Hello' };
+    const fragment = '#s=' + toFragment(deflateRawSync(JSON.stringify(payload)));
+
+    const restored = await decodeShare(fragment, await ops());
+    expect(restored?.skipped).toEqual(['nope', 'nada', 'nope', '?']);
+    expect(restored?.steps.map((s) => s.opId)).toEqual(['to-hex']);
+    expect(restored?.input).toBe('Hello');
   });
 });
 
