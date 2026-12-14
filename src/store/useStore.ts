@@ -466,7 +466,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setSteps: (steps) => {
-    set({ steps, pausedAt: null });
+    set({ steps, skippedShareSteps: [], pausedAt: null });
     if (get().autoBake) void get().runRecipe();
     else set({ stale: true });
   },

@@ -79,6 +79,13 @@ describe('skipped shared steps notice', () => {
     expect(useStore.getState().input).toBe('Hello');
   });
 
+  it('goes away when the recipe is replaced', async () => {
+    await open(ISSUE_LINK);
+    act(() => useStore.getState().setSteps([]));
+
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('goes away when the recipe is cleared', async () => {
     await open(ISSUE_LINK);
     act(() => useStore.getState().clearRecipe());
