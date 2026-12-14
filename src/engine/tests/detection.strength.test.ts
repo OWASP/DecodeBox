@@ -323,3 +323,28 @@ describe('embedded detection candidate limits', () => {
     expect(findEmbedded(input)).toEqual([]);
   });
 });
+
+describe('the embedded scan obeys the stop callback', () => {
+  // Many base64-looking candidates: without a stop the scan visits every one.
+  const many = Array.from({ length: 50 }, (_, i) => `testbTRzaA${i}==`).join(' ');
+
+  it('stops before the first candidate when the budget is already gone', () => {
+    let calls = 0;
+    const found = findEmbedded(many, 4, () => {
+      calls += 1;
+      return true;
+    });
+    expect(calls).toBe(1);
+    expect(found).toEqual([]);
+  });
+
+  it('stops after the first candidate when the budget ends there', () => {
+    let calls = 0;
+    const found = findEmbedded(many, 4, () => {
+      calls += 1;
+      return calls > 1;
+    });
+    expect(calls).toBe(2);
+    expect(found).toEqual([]);
+  });
+});

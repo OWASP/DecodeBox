@@ -226,6 +226,7 @@ function findBestCandidates(
   kind: Kind,
   text: string,
   whole: string,
+  shouldStop?: () => boolean,
 ): Array<{
   runOffset: number;
   best: NonNullable<CandidateState['best']>;
@@ -244,6 +245,9 @@ function findBestCandidates(
 
   // Pass 1: Examine every full candidate within the bounded scan.
   for (const hit of text.matchAll(kind.pattern)) {
+    // The budget can end between candidates: a regex match and its decode are
+    // cheap, but a long scan of many candidates is not.
+    if (shouldStop?.()) break;
     const run = hit[0];
     const runOffset = hit.index ?? 0;
 
@@ -291,6 +295,13 @@ function findBestCandidates(
       if (!windows) continue;
 
       while (true) {
+        // Each shifted-window decode is the expensive step, so the budget is
+        // checked before every attempt.
+        if (shouldStop?.()) return candidates.flatMap((candidate) =>
+          candidate.best
+            ? [{ runOffset: candidate.runOffset, best: candidate.best }]
+            : [],
+        );
         const next = windows.next();
 
         if (next.done) {
@@ -368,7 +379,7 @@ export function findEmbedded(
 
   for (const kind of KINDS) {
     if (shouldStop?.()) break;
-    const candidates = findBestCandidates(kind, text, whole);
+    const candidates = findBestCandidates(kind, text, whole, shouldStop);
 
     for (const candidate of candidates) {
       if (shouldStop?.()) break;
