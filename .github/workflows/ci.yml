@@ -138,9 +138,17 @@ jobs:
           node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium firefox webkit
           npm run test:browser
 
-  windows:
-    name: Windows compatibility
-    runs-on: windows-2025
+  compatibility:
+    name: ${{ matrix.platform }} compatibility
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-2025
+          - platform: macOS
+            os: macos-15
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -153,10 +161,16 @@ jobs:
       - name: Install clean packages
         id: install
         run: npm ci --no-audit
+      - name: Test SDK distribution and build
+        if: runner.os == 'macOS'
+        run: |
+          npm test -- --run scripts/sdk-distribution.test.mjs
+          npm run build:sdk
       - name: Verify SDK filesystem integrity
+        if: runner.os == 'Windows'
         run: npm test -- --run scripts/sdk-distribution.test.mjs -t "filesystem integrity"
       - name: Run browser regressions
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.install.outcome == 'success' }}
         shell: bash
         run: *browser-regressions
 

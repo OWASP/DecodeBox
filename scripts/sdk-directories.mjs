@@ -82,7 +82,9 @@ async function pinnedDirectory(path, create, use) {
   try {
     const pinned = await handle.stat({ bigint: true });
     const base = process.platform === 'linux' ? '/proc/self/fd' : '/dev/fd';
-    const result = await use(join(base, String(handle.fd)));
+    // macOS /dev/fd entries cannot be traversed. Address the open directory by volume and file ID.
+    const directory = process.platform === 'darwin' ? `/.vol/${pinned.dev}/${pinned.ino}` : join(base, String(handle.fd));
+    const result = await use(directory);
     const current = await lstat(path, { bigint: true });
     if (current.dev !== pinned.dev || current.ino !== pinned.ino) throw new Error('Replaced directory: ' + path);
     return result;
