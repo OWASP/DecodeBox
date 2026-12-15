@@ -57,7 +57,7 @@ export function OutputPane() {
   type View = 'raw' | 'hexdump';
   const [view, setView] = useState<View>('raw');
 
-  const shownAs = useMemo(() => (view === 'hexdump' ? hexdumpOf(shown) : shown), [view, shown]);
+  const hexdump = useMemo(() => (view === 'hexdump' ? hexdumpOf(output) : ''), [view, output]);
 
   const copy = async () => {
     try {
@@ -255,7 +255,7 @@ export function OutputPane() {
                   view === 'raw' && wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre',
                 )}
               >
-                {view === 'raw' ? json ? <JsonView source={pretty} /> : pretty : shownAs}
+                {view === 'raw' ? json ? <JsonView source={pretty} /> : pretty : hexdump}
               </pre>
             )}
           </div>
