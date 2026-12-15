@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFile, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, realpath, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -127,7 +127,7 @@ async function bundleSdkInto(targetDir, buildId) {
 // Bundler plugins write by pathname. Give them a private workspace, then publish
 // only the verified buffers into caller-supplied output directories.
 async function bundleSdk(buildId) {
-  const temp = await mkdtemp(join(tmpdir(), 'decodebox-sdk-build-'));
+  const temp = await mkdtemp(join(await realpath(tmpdir()), 'decodebox-sdk-build-'));
   try { return await bundleSdkInto(temp, buildId); }
   finally { await rm(temp, { recursive: true, force: true }); }
 }

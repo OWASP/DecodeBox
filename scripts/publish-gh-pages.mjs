@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -98,7 +98,7 @@ export async function publishToGhPages({
   if (!['latest', 'archive'].includes(mode)) throw new Error('Invalid publication mode: ' + mode);
   if (mode === 'archive') archivePathFor(release);
   const url = remote ?? ('https://x-access-token@github.com/' + repo + '.git');
-  const scratch = await mkdtemp(join(tmpdir(), 'decodebox-pages-'));
+  const scratch = await mkdtemp(join(await realpath(tmpdir()), 'decodebox-pages-'));
   try {
     const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
     if (!remote) {
