@@ -19,8 +19,8 @@ it('shows the original bytes in Hexdump even when the Raw text stays the same', 
 
     const output = container.querySelector('pre')!;
     expect(output.textContent).toBe('é');
-    const [raw, hex] = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    act(() => hex.click());
+    const tabs = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    act(() => tabs.item(1).click());
     expect(output.textContent).toContain('00000000  c3 a9 ');
 
     await act(async () => {
@@ -28,7 +28,7 @@ it('shows the original bytes in Hexdump even when the Raw text stays the same', 
       await store.runRecipe();
     });
     expect(output.textContent).toContain('00000000  e9 ');
-    act(() => raw.click());
+    act(() => tabs.item(0).click());
     expect(output.textContent).toBe('é');
   } finally {
     act(() => root.unmount());
