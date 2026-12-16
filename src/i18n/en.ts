@@ -139,7 +139,11 @@ export const t = {
     showText: 'Edit the recipe as text',
     showVisual: 'Back to the step list',
     textLabel: 'Recipe as JSON',
-    textHint: 'Edit as JSON. Only arguments that differ from the default are shown.',
+    textHint: 'Edit as JSON. Only settings that differ from the default are shown.',
+    applyText: 'Apply',
+    discardText: 'Discard changes',
+    textUnchanged: 'No changes yet.',
+    textReady: 'Ready to apply.',
     stepFailed: (n: number) => `Step ${n} failed`,
   },
 

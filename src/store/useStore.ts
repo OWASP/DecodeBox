@@ -466,7 +466,14 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setSteps: (steps) => {
-    set({ steps, skippedShareSteps: [], pausedAt: null });
+    const kept = new Set(steps.map((step) => step.uid));
+    set((state) => ({
+      steps,
+      skippedShareSteps: [],
+      pausedAt: null,
+      breakpoints: state.breakpoints.filter((uid) => kept.has(uid)),
+      selectedStepUid: state.selectedStepUid && kept.has(state.selectedStepUid) ? state.selectedStepUid : null,
+    }));
     if (get().autoBake) void get().runRecipe();
     else set({ stale: true });
   },

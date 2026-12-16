@@ -3,9 +3,11 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  Braces,
   Eye,
   EyeOff,
   GripVertical,
+  List,
   Play,
   Plus,
   SkipForward,
@@ -17,6 +19,7 @@ import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
 import { ArgControl } from './ArgControls';
+import { RecipeTextEditor } from './RecipeTextEditor';
 import { dropTarget } from './reorder';
 
 
@@ -270,6 +273,7 @@ export function Pipeline() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [textMode, setTextMode] = useState(false);
 
   const paneRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -414,7 +418,7 @@ export function Pipeline() {
     event.preventDefault();
     event.stopPropagation();
     const opId = event.dataTransfer.getData(OP_MIME);
-    if (opId) addStep(opId, index);
+    if (opId && !textMode) addStep(opId, index);
     setSlot(null);
     setDropping(false);
   };
@@ -460,6 +464,15 @@ export function Pipeline() {
         )}
 
         <span className="ms-auto flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => setTextMode((on) => !on)}
+            aria-label={textMode ? t.recipe.showVisual : t.recipe.showText}
+            title={textMode ? t.recipe.showVisual : t.recipe.showText}
+            className="grid h-6 w-6 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-3 hover:text-text"
+          >
+            {textMode ? <List size={12} aria-hidden="true" /> : <Braces size={12} aria-hidden="true" />}
+          </button>
           <button
             type="button"
             onClick={() => void stepOnce()}
@@ -536,7 +549,10 @@ export function Pipeline() {
         </p>
       )}
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
+      {/* Stays mounted while hidden, so a draft that was not applied is still there on return. */}
+      <RecipeTextEditor hidden={!textMode} onDone={() => setTextMode(false)} />
+
+      <div ref={listRef} hidden={textMode} className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <DropSlot index={0} active={slot === 0} onEnter={setSlot} onDrop={onOperationDrop} />
 
         {steps.map((step, index) => (

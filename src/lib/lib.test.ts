@@ -222,6 +222,53 @@ describe('recipe as text', () => {
     expect(fromText('[{"op":"to-hex","args":{"Nope":1}}]', all).error).toContain('Nope');
   });
 
+  it('keeps a chosen format switch through the text form', async () => {
+    const all = await ops();
+    const recipe = await steps('salsa20');
+    const key = recipe[0]!.args.find((a) => a.name === 'Key')!;
+    expect(key.toggleValue).toBe('Hex');
+    key.toggleValue = 'Base64';
+    key.value = 'c2VjcmV0';
+
+    const text = toText(recipe, all);
+    expect(JSON.parse(text)[0].toggles).toEqual({ Key: 'Base64' });
+
+    const back = fromText(text, all).steps![0]!.args.find((a) => a.name === 'Key')!;
+    expect(back.toggleValue).toBe('Base64');
+    expect(back.value).toBe('c2VjcmV0');
+  });
+
+  it('writes no toggles for a format switch left at its default', async () => {
+    const all = await ops();
+    expect(JSON.parse(toText(await steps('salsa20'), all))[0].toggles).toBeUndefined();
+  });
+
+  it('falls back to the default format for one the argument does not offer', async () => {
+    const all = await ops();
+    const text = JSON.stringify([{ op: 'salsa20', toggles: { Key: 'Klingon' } }]);
+    const key = fromText(text, all).steps![0]!.args.find((a) => a.name === 'Key')!;
+    expect(key.toggleValue).toBe('Hex');
+  });
+
+  it('rejects toggles for an unknown argument or one with no format switch', async () => {
+    const all = await ops();
+    expect(fromText('[{"op":"salsa20","toggles":{"Nope":"Hex"}}]', all).error).toContain('Nope');
+    expect(fromText('[{"op":"to-hex","toggles":{"Delimiter":"Hex"}}]', all).error).toContain('Delimiter');
+    expect(fromText('[{"op":"to-hex","toggles":[]}]', all).error).toBeUndefined();
+    expect(fromText('[{"op":"to-hex","toggles":"x"}]', all).error).toContain('toggles');
+  });
+
+  it('keeps the uid of a step whose position and operation are unchanged', async () => {
+    const all = await ops();
+    const before = await steps('to-hex', 'gunzip');
+    const text = JSON.stringify([{ op: 'to-hex', args: { Delimiter: 'Comma' } }, { op: 'from-hex' }]);
+
+    const after = fromText(text, all, before).steps!;
+    expect(after[0]!.uid).toBe(before[0]!.uid);
+    expect(after[1]!.uid).not.toBe(before[1]!.uid);
+    expect(fromText(text, all).steps![0]!.uid).not.toBe(before[0]!.uid);
+  });
+
   it('treats empty text as an empty recipe', async () => {
     const all = await ops();
     expect(fromText('   ', all)).toEqual({ steps: [] });
