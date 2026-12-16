@@ -300,13 +300,87 @@ describe('inert steps', () => {
 });
 
 describe('bounds', () => {
-  it('survives a fork over a very large number of pieces', async () => {
-    const many = Array.from({ length: 5000 }, () => 'YQ==').join('\n');
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => `x${i}`).join('\n');
+  const words = (count: number) => Array.from({ length: count }, (_, i) => `x${i}`).join(' ');
+
+  it('fails fast on a fork over a very large number of pieces instead of dropping them', async () => {
     const started = Date.now();
-    const result = await bake(many, recipe('fork', 'from-base64'));
+    const result = await bake(lines(5000), recipe('fork', 'to-upper-case'));
     expect(Date.now() - started).toBeLessThan(20000);
-    expect(result.output.length).toBeGreaterThan(0);
+    expect(result.error).toEqual({
+      stepIndex: 0,
+      message: 'Fork split the input into 5000 pieces, more than the limit of 2000.',
+    });
+    expect(result.output).toBe('');
   }, 30000);
+
+  it('forks exactly 2000 pieces and keeps every one', async () => {
+    expect(await run(lines(2000), 'fork', 'to-upper-case')).toBe(lines(2000).toUpperCase());
+  });
+
+  it('fails a fork of 2001 pieces even when it ignores errors', async () => {
+    const result = await bake(lines(2001), recipe(['fork', { 'Ignore errors': true }], 'to-upper-case'));
+    expect(result.error).toEqual({
+      stepIndex: 0,
+      message: 'Fork split the input into 2001 pieces, more than the limit of 2000.',
+    });
+  });
+
+  it('converts exactly 2000 subsection matches and keeps every one', async () => {
+    expect(await run(words(2000), ['subsection', { Pattern: 'x\\d+' }], 'to-upper-case')).toBe(
+      words(2000).toUpperCase(),
+    );
+  });
+
+  it('fails a subsection of 2001 matches even when it ignores errors', async () => {
+    const result = await bake(
+      words(2001),
+      recipe(['subsection', { Pattern: 'x\\d+', 'Ignore errors': true }], 'to-upper-case'),
+    );
+    expect(result.error).toEqual({
+      stepIndex: 0,
+      message: 'Subsection matched more than the limit of 2000 sections.',
+    });
+    expect(result.output).toBe('');
+  });
+
+  it('reports an inner fork overflow through an outer fork that ignores errors', async () => {
+    const result = await bake(
+      `a;${lines(2001).replace(/\n/g, ',')}`,
+      recipe(
+        ['fork', { 'Split on': ';', 'Ignore errors': true }],
+        ['fork', { 'Split on': ',', 'Ignore errors': true }],
+        'to-upper-case',
+        'merge',
+        'merge',
+      ),
+    );
+    expect(result.error?.stepIndex).toBe(1);
+    expect(result.error?.message).toBe(
+      'Fork split the input into 2001 pieces, more than the limit of 2000.',
+    );
+  });
+
+  it('reports an inner subsection overflow through an outer subsection that ignores errors', async () => {
+    const result = await bake(
+      `[${words(2001)}]`,
+      recipe(
+        ['subsection', { Pattern: '\\[[^\\]]*\\]', 'Ignore errors': true }],
+        ['subsection', { Pattern: 'x\\d+', 'Ignore errors': true }],
+        'to-upper-case',
+        'merge',
+        'merge',
+      ),
+    );
+    expect(result.error?.stepIndex).toBe(1);
+    expect(result.error?.message).toBe('Subsection matched more than the limit of 2000 sections.');
+  });
+
+  it('still ignores an ordinary branch error next to a fork that stays within the limit', async () => {
+    const out = await run(`6869\nZZ\n${lines(1998)}`, 'fork', 'from-hex');
+    expect(out.split('\n')[0]).toBe('hi');
+    expect(out.split('\n')[1]).toBe('ZZ');
+  });
 
   it('never rejects, whatever the recipe does', async () => {
     const nasty: Recipe[] = [
