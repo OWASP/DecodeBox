@@ -11,6 +11,13 @@ class ReturnSignal {
   constructor(readonly value: string) {}
 }
 
+/*
+ * Going past MAX_BRANCHES means the step cannot produce its whole result.
+ * "Ignore errors" must not swallow this, or an outer Fork or Subsection would
+ * pass the piece through and the lost data would look like a success again.
+ */
+class BranchLimitError extends OperationError {}
+
 const STEP_TIMEOUT_MS = 5000;
 const RECIPE_TIMEOUT_MS = 15000;
 const MAX_BRANCHES = 2000;
@@ -191,10 +198,12 @@ async function execute(
           const joinWith = unescape(String(argValue(step, 'Join with', '\\n')));
           const forgiving = Boolean(argValue(step, 'Ignore errors', true));
 
-          const branches = (splitOn.length === 0 ? [value] : value.split(splitOn)).slice(
-            0,
-            MAX_BRANCHES,
-          );
+          const branches = splitOn.length === 0 ? [value] : value.split(splitOn);
+          if (branches.length > MAX_BRANCHES) {
+            throw new BranchLimitError(
+              `Fork split the input into ${branches.length} pieces, more than the limit of ${MAX_BRANCHES}.`,
+            );
+          }
 
           const results: string[] = [];
           let total = 0;
@@ -202,7 +211,9 @@ async function execute(
             try {
               results.push(await execute(body, branch, machine, offset + pc + 1));
             } catch (error) {
-              if (error instanceof ReturnSignal || !forgiving) throw error;
+              if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
+                throw error;
+              }
               machine.failedAt = null;
               machine.failure = null;
               results.push(branch);
@@ -228,20 +239,30 @@ async function execute(
           );
           const forgiving = Boolean(argValue(step, 'Ignore errors', true));
 
+          const sections: RegExpExecArray[] = [];
+          for (const found of value.matchAll(regex)) {
+            if (found[0].length === 0) continue;
+            if (sections.length === MAX_BRANCHES) {
+              throw new BranchLimitError(
+                `Subsection matched more than the limit of ${MAX_BRANCHES} sections.`,
+              );
+            }
+            sections.push(found);
+          }
+
           let out = '';
           let cursor = 0;
-          let count = 0;
 
-          for (const found of value.matchAll(regex)) {
+          for (const found of sections) {
             const at = found.index ?? 0;
-            if (found[0].length === 0) continue;
-            if (++count > MAX_BRANCHES) break;
 
             out += value.slice(cursor, at);
             try {
               out += await execute(body, found[0], machine, offset + pc + 1);
             } catch (error) {
-              if (error instanceof ReturnSignal || !forgiving) throw error;
+              if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
+                throw error;
+              }
               machine.failedAt = null;
               machine.failure = null;
               out += found[0];
