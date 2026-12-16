@@ -222,6 +222,14 @@ function* shiftedWindows(
   }
 }
 
+function collectedCandidates(candidates: CandidateState[]) {
+  return candidates.flatMap((candidate) =>
+    candidate.best
+      ? [{ runOffset: candidate.runOffset, best: candidate.best }]
+      : [],
+  );
+}
+
 export function findBestCandidates(
   kind: Kind,
   text: string,
@@ -247,7 +255,7 @@ export function findBestCandidates(
   for (const hit of text.matchAll(kind.pattern)) {
     // The budget can end between candidates: a regex match and its decode are
     // cheap, but a long scan of many candidates is not.
-    if (shouldStop?.()) break;
+    if (shouldStop?.()) return collectedCandidates(candidates);
     const run = hit[0];
     const runOffset = hit.index ?? 0;
 
@@ -297,11 +305,7 @@ export function findBestCandidates(
       while (true) {
         // Each shifted-window decode is the expensive step, so the budget is
         // checked before every attempt.
-        if (shouldStop?.()) return candidates.flatMap((candidate) =>
-          candidate.best
-            ? [{ runOffset: candidate.runOffset, best: candidate.best }]
-            : [],
-        );
+        if (shouldStop?.()) return collectedCandidates(candidates);
         const next = windows.next();
 
         if (next.done) {
@@ -345,11 +349,7 @@ export function findBestCandidates(
     remainingCandidates = nextRound;
   }
 
-  return candidates.flatMap((candidate) =>
-    candidate.best
-      ? [{ runOffset: candidate.runOffset, best: candidate.best }]
-      : [],
-  );
+  return collectedCandidates(candidates);
 }
 
 function confidenceOf(decoded: string): number {
@@ -377,12 +377,16 @@ export function findEmbedded(
   const found: Embedded[] = [];
   const claimed = new OccupancyTree(text.length);
 
+  // A stop request ends the entire scan, even if the callback only signals once.
+  let stopped = false;
+  const stopRequested = shouldStop ? () => (stopped ||= shouldStop()) : undefined;
+
   for (const kind of KINDS) {
-    if (shouldStop?.()) break;
-    const candidates = findBestCandidates(kind, text, whole, shouldStop);
+    if (stopRequested?.()) break;
+    const candidates = findBestCandidates(kind, text, whole, stopRequested);
 
     for (const candidate of candidates) {
-      if (shouldStop?.()) break;
+      if (stopRequested?.()) break;
       const window = candidate.best;
       const offset = candidate.runOffset + window.start;
       const end = offset + window.text.length;
