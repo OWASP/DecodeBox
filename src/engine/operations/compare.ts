@@ -229,10 +229,14 @@ export const compareOperations: Operation[] = [
       { name: 'Substitution cost', type: 'number', value: 1, min: 0 },
     ],
     run: (input, args) => {
-      const [source, target] = twoSamples(
+      const [sourceText, targetText] = twoSamples(
         input,
         String(arg(args, 'Sample delimiter', 'Line feed')),
       );
+      // Compare whole characters on both sides. Indexing a string gives UTF-16 code units,
+      // which splits anything outside the Basic Multilingual Plane (emoji, for one).
+      const source = Array.from(sourceText);
+      const target = Array.from(targetText);
       const insert = Number(arg(args, 'Insertion cost', 1));
       const remove = Number(arg(args, 'Deletion cost', 1));
       const substitute = Number(arg(args, 'Substitution cost', 1));
