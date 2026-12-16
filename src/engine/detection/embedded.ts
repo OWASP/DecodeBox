@@ -26,7 +26,7 @@ import { stepById } from './steps';
 
 export type Embedded = EmbeddedFind;
 
-interface Kind {
+export interface Kind {
   format: string;
   opId: string;
   args?: Record<string, string>;
@@ -37,7 +37,7 @@ interface Kind {
   requires?: RegExp;
 }
 
-const KINDS: Kind[] = [
+export const KINDS: Kind[] = [
   {
     format: 'JWT',
     opId: 'jwt-decode',
@@ -222,7 +222,7 @@ function* shiftedWindows(
   }
 }
 
-function findBestCandidates(
+export function findBestCandidates(
   kind: Kind,
   text: string,
   whole: string,
