@@ -536,6 +536,10 @@ describe('two-channel SDK deployment and archive lifecycle', () => {
     expect(latestRes.mode).toBe('latest');
     expect(await readFile(archived, 'utf8')).toBe(old['decodebox.js']);
     await checkSdkDist({ mode: 'latest', distDir, stagingDir });
+    const declarations = await readFile(join(stagingDir, 'decodebox.d.mts'), 'utf8');
+    for (const name of ['BakeResult', 'Analysis', 'OperationDef']) {
+      expect(declarations).toMatch(new RegExp(`export interface ${name}\\b`));
+    }
     await expect(readFile(join(distDir, 'sdk/v1/0.3.3/decodebox.js'))).rejects.toThrow();
 
     await expect(buildSdk({ mode: 'release', release: 'v0.3.4', outDir })).rejects.toThrow(/PATCH === 0/);

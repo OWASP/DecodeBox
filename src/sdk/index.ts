@@ -11,6 +11,9 @@ import { runtime } from '../engine/runtime';
 import { MAX_OUTPUT } from '../engine/runtime/limits';
 import { version } from '../../package.json';
 
+export type { OperationDef, BakeResult } from '../engine/types';
+export type { Analysis } from '../engine/analysis/types';
+
 /**
  * Text or bytes to process.
  *
