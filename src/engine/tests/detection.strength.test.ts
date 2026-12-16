@@ -325,12 +325,11 @@ describe('embedded detection candidate limits', () => {
 });
 
 describe('the embedded scan obeys the stop callback', () => {
-  // Many base64-looking candidates: without a stop the scan visits every one.
-  const many = Array.from({ length: 50 }, (_, i) => `testbTRzaA${i}==`).join(' ');
+  const input = 'testbTRzaA== testbTRzaA==';
 
   it('stops before the first candidate when the budget is already gone', () => {
     let calls = 0;
-    const found = findEmbedded(many, 4, () => {
+    const found = findEmbedded(input, 4, () => {
       calls += 1;
       return true;
     });
@@ -338,13 +337,14 @@ describe('the embedded scan obeys the stop callback', () => {
     expect(found).toEqual([]);
   });
 
-  it('stops after the first candidate when the budget ends there', () => {
+  it('does not resume in another pass or kind after a one-shot stop', () => {
     let calls = 0;
-    const found = findEmbedded(many, 4, () => {
+    const found = findEmbedded(input, 4, () => {
+      // Check JWT and Base64, accept the first full run for windowing, then stop.
       calls += 1;
-      return calls > 1;
+      return calls === 4;
     });
-    expect(calls).toBe(2);
+    expect(calls).toBe(4);
     expect(found).toEqual([]);
   });
 });
@@ -368,17 +368,25 @@ describe('the embedded candidate scan checks the budget inside both passes', () 
     expect(results[0]?.best.decoded).toBe('the secret');
   });
 
+  it('does not start queued windows after a first-pass stop', () => {
+    const text = 'testbTRzaA== testbTRzaA==';
+    let checks = 0;
+    const results = findBestCandidates(base64, text, text, () => ++checks === 2);
+
+    expect(checks).toBe(2);
+    expect(results).toEqual([]);
+  });
+
   it('stops between shifted-window decode attempts in the second pass', () => {
-    // The whole run is not acceptable as text; the acceptable shifted window
-    // starts at offset 4, so stopping the second attempt must stop before it.
+    // Check the full run, try the first shifted window, then stop before the second.
     const text = 'testbTRzaA==';
     let checks = 0;
     const results = findBestCandidates(base64, text, text, () => {
       checks += 1;
-      return checks > 1;
+      return checks > 2;
     });
 
-    expect(checks).toBe(2);
+    expect(checks).toBe(3);
     expect(results).toEqual([]);
   });
 
