@@ -13,7 +13,7 @@ export const t = {
 
   header: {
     commandEmpty: 'DecodeBox — search operations',
-    commandSteps: (n: number) => `recipe.yaml — ${n} step${n === 1 ? '' : 's'}`,
+    commandSteps: (n: number) => `recipe.json — ${n} step${n === 1 ? '' : 's'}`,
     download: 'Download DecodeBox',
     documentation: 'Documentation',
     menu: 'Main menu',

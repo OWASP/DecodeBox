@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,5 +113,67 @@ describe('recipe text editor', () => {
     type('[]');
     act(() => useStore.setState({ steps: [step('to-hex', 'keep-me')] }));
     expect(area().value).toBe('[]');
+  });
+
+  describe('keyboard and screen readers', () => {
+    it('labels the text area and uses real buttons', () => {
+      const label = container.querySelector('label[for="recipe-text"]');
+      expect(label?.textContent).toBe('Recipe as JSON');
+      expect(area().id).toBe('recipe-text');
+      for (const control of container.querySelectorAll('button')) {
+        expect(control.getAttribute('type')).toBe('button');
+        expect(control.textContent?.trim()).not.toBe('');
+      }
+    });
+
+    it('can be focused in order and the enabled buttons take focus', () => {
+      area().focus();
+      expect(document.activeElement).toBe(area());
+
+      type('[]');
+      for (const label of ['Discard changes', 'Apply']) {
+        const control = button(label) as HTMLButtonElement;
+        expect(control.disabled).toBe(false);
+        control.focus();
+        expect(document.activeElement).toBe(control);
+      }
+    });
+
+    it('announces an invalid draft and links it to the text area', () => {
+      type('[{"op":"nope"}]');
+
+      const alert = container.querySelector('[role="alert"]')!;
+      expect(area().getAttribute('aria-invalid')).toBe('true');
+      expect(area().getAttribute('aria-describedby')).toBe(alert.id);
+      expect(alert.textContent).toContain('nope');
+    });
+
+    it('reports a valid draft politely, without an alert', () => {
+      type('[]');
+
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(container.querySelector('[role="status"]')!.textContent).toBe('Ready to apply.');
+      expect(area().getAttribute('aria-invalid')).toBeNull();
+    });
+
+    it('takes the hidden editor out of the page so it cannot be tabbed into', () => {
+      act(() => root.render(<RecipeTextEditor onDone={done} hidden />));
+      const wrapper = container.firstElementChild!;
+      expect(wrapper.hasAttribute('hidden')).toBe(true);
+      expect(wrapper.classList.contains('hidden')).toBe(true);
+      expect(wrapper.classList.contains('flex')).toBe(false);
+    });
+  });
+
+  describe('right-to-left layout', () => {
+    it('keeps the JSON left to right', () => {
+      expect(area().getAttribute('dir')).toBe('ltr');
+    });
+
+    it('uses no physical left/right styling', () => {
+      const source = readFileSync('src/components/panes/RecipeTextEditor.tsx', 'utf8');
+      const physical = /(?:^|[\s"'`])-?(?:m[lr]|p[lr]|left|right|text-left|text-right|float-(?:left|right)|rounded-[lr]|rounded-(?:t|b)[lr]|border-[lr]|scroll-m[lr]|scroll-p[lr])(?:-|[\s"'`])/;
+      expect(source).not.toMatch(physical);
+    });
   });
 });
