@@ -154,6 +154,34 @@ describe('comparison', () => {
     expect(await run('same\nsame', 'levenshtein-distance')).toBe('0');
   });
 
+  it('treats characters outside the Basic Multilingual Plane as one character', async () => {
+    const distance = (sample: string, args: Record<string, number> = {}) =>
+      run(sample, ['levenshtein-distance', args]);
+
+    // Identical, repeated and different emoji.
+    expect(await distance('😀\n😀')).toBe('0');
+    expect(await distance('😀😀\n😀')).toBe('1');
+    expect(await distance('😀\n😀😀')).toBe('1');
+    expect(await distance('😀\n😁')).toBe('1');
+    expect(await distance('😀😀\n😁😁')).toBe('2');
+    expect(await distance('😀😀😀\n😀😀😀')).toBe('0');
+
+    // Mixed ASCII, accented and emoji text.
+    expect(await distance('a😀b\na😀b')).toBe('0');
+    expect(await distance('a😀b\na😁b')).toBe('1');
+    expect(await distance('a😀b\nab')).toBe('1');
+    expect(await distance('ab\na😀b')).toBe('1');
+    expect(await distance('café😀\ncafe😀')).toBe('1');
+    expect(await distance('😀é\n😀e')).toBe('1');
+    expect(await distance('𝒳y\n𝒳y')).toBe('0');
+
+    // The three costs still apply to each whole character.
+    expect(await distance('😀\n😀😀', { 'Insertion cost': 2 })).toBe('2');
+    expect(await distance('😀😀\n😀', { 'Deletion cost': 3 })).toBe('3');
+    expect(await distance('😀\n😁', { 'Substitution cost': 0 })).toBe('0');
+    expect(await distance('😀\n😁', { 'Substitution cost': 5 })).toBe('2');
+  });
+
   it('ranks fuzzy matches with the best first', async () => {
     const ranked = await run('src/engine/bytes.ts\nsrc/components/Pane.tsx\nREADME.md', [
       'fuzzy-match',
