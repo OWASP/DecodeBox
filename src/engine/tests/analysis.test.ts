@@ -3,6 +3,8 @@ import { analyse, flatten, toMarkdown } from '../index';
 import { extractIndicators } from '../analysis/indicators';
 import * as detection from '../detection/detect';
 import * as embedded from '../detection/embedded';
+import { getOperation } from '../operations';
+import { runtime } from '../runtime';
 
 const LAYERED =
   'SDRzSUFBQUFBQUFBQ2hYTnpXNkNRQUJGNFZjaHN5NXFXazBOaVlzei9FbEZLYkVtYlhjSUU2QWlUQ3AyYkp1K2V6UEw4eTN1L1JYbHVSS2UwSU5SbjVkR2RaM2o5b04yWE9NMGJWV3AzbkZWWHpyN1hFWkVOUWtNaEhQZWMvbUFQK1BGeUpaNHNQM0JPaWRCWnNRSEtyZ1NsZFpid2kxSHBMWityT1VNLzBSYXk1QjRTV1hrbGRod05MSWh6amtZT1dPZFVPVFdTemJRRTlkVVdJZXM1Z3QveVRablFaQ1ExdHdJM3Nqc1h4RGFYaENjU08yZVA2ZEUvbGgvTW1oWXJjU2RLTytGSjVweDFONTBlaTY2dG15SDY4VlZ0K0tzT3pVWkJ6MnRpMUZOZEtQRm5UaXBiK0VKTmdsSnRvK3lZTGQ3REYvWlBxZWgrUHNIQ3o5RSt6c0JBQUE9';
@@ -265,6 +267,41 @@ describe('analysis', () => {
 
     expect(Date.now() - started).toBeLessThan(6000);
     expect(result.nodes).toBeLessThanOrEqual(25);
+  });
+
+  it('propagates the analysis deadline into shifted-window decoding', async () => {
+    const base64 = getOperation('from-base64');
+    if (!base64) throw new Error('Missing From Base64 operation');
+
+    // Isolate embedded detection. Expire the clock only after the full run
+    // and the first shifted window have actually been decoded.
+    const detectSpy = vi.spyOn(detection, 'detect').mockResolvedValue([]);
+    const decode = vi.spyOn(base64, 'run');
+    const clock = vi.spyOn(runtime, 'now').mockImplementation(() =>
+      decode.mock.calls.length >= 2 ? 11 : 0,
+    );
+    try {
+      const result = await analyse('testbTRzaA==', { budgetMs: 10, maxDepth: 1 });
+
+      expect(decode.mock.calls.map(([text]) => text)).toEqual(['testbTRzaA==', 'estbTRza']);
+      expect(result.truncated).toBe(true);
+    } finally {
+      clock.mockRestore();
+      decode.mockRestore();
+      detectSpy.mockRestore();
+    }
+  });
+
+  // #99: the embedded scan runs inside one synchronous call, so the deadline
+  // check in the loop body never ran while it worked, and an empty result never
+  // reached the check at all. The analysis then ran past its budget and still
+  // reported truncated: false.
+  it('reports truncation when the embedded scan alone overruns the budget', async () => {
+    const input = ('A'.repeat(32) + '!').repeat(1986).slice(0, 65536);
+
+    const result = await analyse(input, { budgetMs: 1, maxDepth: 1, maxNodes: 128 });
+
+    expect(result.truncated).toBe(true);
   });
 
   it('produces a report that is safe to paste into a ticket', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoDecode, bake, detect, lastLayer, terminusOf, toChain } from '../index';
-import { findEmbedded } from '../detection/embedded';
+import { findBestCandidates, findEmbedded, KINDS } from '../detection/embedded';
 import { getOperation } from '../operations';
 import { shortCandidates } from '../detection/short';
 import type { RecipeStep } from '../types';
@@ -321,5 +321,88 @@ describe('embedded detection candidate limits', () => {
     const input = ('AAAAAAAA!').repeat(8192).slice(0, 64 * 1024);
 
     expect(findEmbedded(input)).toEqual([]);
+  });
+});
+
+describe('the embedded scan obeys the stop callback', () => {
+  const input = 'testbTRzaA== testbTRzaA==';
+
+  it('stops before the first candidate when the budget is already gone', () => {
+    let calls = 0;
+    const found = findEmbedded(input, 4, () => {
+      calls += 1;
+      return true;
+    });
+    expect(calls).toBe(1);
+    expect(found).toEqual([]);
+  });
+
+  it('does not resume in another pass or kind after a one-shot stop', () => {
+    let calls = 0;
+    const found = findEmbedded(input, 4, () => {
+      // Check JWT and Base64, accept the first full run for windowing, then stop.
+      calls += 1;
+      return calls === 4;
+    });
+    expect(calls).toBe(4);
+    expect(found).toEqual([]);
+  });
+});
+
+describe('the embedded candidate scan checks the budget inside both passes', () => {
+  const base64 = KINDS.find((kind) => kind.format === 'Base64');
+  if (!base64) throw new Error('Base64 embedded kind is missing');
+
+  // Three full candidates that each decode to text without needing shifted windows.
+  const fullCandidates = Array.from({ length: 3 }, () => 'dGhlIHNlY3JldA==').join(' ');
+
+  it('stops between full candidate checks in the first pass', () => {
+    let checks = 0;
+    const results = findBestCandidates(base64, fullCandidates, fullCandidates, () => {
+      checks += 1;
+      return checks > 1;
+    });
+
+    expect(checks).toBe(2);
+    expect(results).toHaveLength(1);
+    expect(results[0]?.best.decoded).toBe('the secret');
+  });
+
+  it('does not start queued windows after a first-pass stop', () => {
+    const text = 'testbTRzaA== testbTRzaA==';
+    let checks = 0;
+    const results = findBestCandidates(base64, text, text, () => ++checks === 2);
+
+    expect(checks).toBe(2);
+    expect(results).toEqual([]);
+  });
+
+  it('stops between shifted-window decode attempts in the second pass', () => {
+    // Check the full run, try the first shifted window, then stop before the second.
+    const text = 'testbTRzaA==';
+    let checks = 0;
+    const results = findBestCandidates(base64, text, text, () => {
+      checks += 1;
+      return checks > 2;
+    });
+
+    expect(checks).toBe(3);
+    expect(results).toEqual([]);
+  });
+
+  it('does not process another candidate after the stop condition fires', () => {
+    const text = Array.from({ length: 2 }, () => 'testbTRzaA==').join(' ');
+    let checks = 0;
+    const results = findBestCandidates(base64, text, text, () => {
+      checks += 1;
+      // Two full candidates are checked in the first pass. In the second pass
+      // the first candidate succeeds on its fourth shifted window, and the
+      // callback fires before the second candidate's fourth attempt.
+      return checks === 10;
+    });
+
+    expect(checks).toBe(10);
+    expect(results).toHaveLength(1);
+    expect(results[0]?.best.decoded).toBe('m4sh');
   });
 });

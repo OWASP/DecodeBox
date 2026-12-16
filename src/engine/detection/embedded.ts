@@ -26,7 +26,7 @@ import { stepById } from './steps';
 
 export type Embedded = EmbeddedFind;
 
-interface Kind {
+export interface Kind {
   format: string;
   opId: string;
   args?: Record<string, string>;
@@ -37,7 +37,7 @@ interface Kind {
   requires?: RegExp;
 }
 
-const KINDS: Kind[] = [
+export const KINDS: Kind[] = [
   {
     format: 'JWT',
     opId: 'jwt-decode',
@@ -222,10 +222,19 @@ function* shiftedWindows(
   }
 }
 
-function findBestCandidates(
+function collectedCandidates(candidates: CandidateState[]) {
+  return candidates.flatMap((candidate) =>
+    candidate.best
+      ? [{ runOffset: candidate.runOffset, best: candidate.best }]
+      : [],
+  );
+}
+
+export function findBestCandidates(
   kind: Kind,
   text: string,
   whole: string,
+  shouldStop?: () => boolean,
 ): Array<{
   runOffset: number;
   best: NonNullable<CandidateState['best']>;
@@ -244,6 +253,9 @@ function findBestCandidates(
 
   // Pass 1: Examine every full candidate within the bounded scan.
   for (const hit of text.matchAll(kind.pattern)) {
+    // The budget can end between candidates: a regex match and its decode are
+    // cheap, but a long scan of many candidates is not.
+    if (shouldStop?.()) return collectedCandidates(candidates);
     const run = hit[0];
     const runOffset = hit.index ?? 0;
 
@@ -291,6 +303,9 @@ function findBestCandidates(
       if (!windows) continue;
 
       while (true) {
+        // Each shifted-window decode is the expensive step, so the budget is
+        // checked before every attempt.
+        if (shouldStop?.()) return collectedCandidates(candidates);
         const next = windows.next();
 
         if (next.done) {
@@ -334,11 +349,7 @@ function findBestCandidates(
     remainingCandidates = nextRound;
   }
 
-  return candidates.flatMap((candidate) =>
-    candidate.best
-      ? [{ runOffset: candidate.runOffset, best: candidate.best }]
-      : [],
-  );
+  return collectedCandidates(candidates);
 }
 
 function confidenceOf(decoded: string): number {
@@ -354,7 +365,11 @@ function confidenceOf(decoded: string): number {
  * detector's job, and reporting it here as well would say the same thing
  * twice.
  */
-export function findEmbedded(input: string, limit = 4): Embedded[] {
+export function findEmbedded(
+  input: string,
+  limit = 4,
+  shouldStop?: () => boolean,
+): Embedded[] {
   const text = input.length > MAX_SCAN ? input.slice(0, MAX_SCAN) : input;
   const whole = text.trim();
   if (whole.length < MIN_WINDOW + 1) return [];
@@ -362,10 +377,16 @@ export function findEmbedded(input: string, limit = 4): Embedded[] {
   const found: Embedded[] = [];
   const claimed = new OccupancyTree(text.length);
 
+  // A stop request ends the entire scan, even if the callback only signals once.
+  let stopped = false;
+  const stopRequested = shouldStop ? () => (stopped ||= shouldStop()) : undefined;
+
   for (const kind of KINDS) {
-    const candidates = findBestCandidates(kind, text, whole);
+    if (stopRequested?.()) break;
+    const candidates = findBestCandidates(kind, text, whole, stopRequested);
 
     for (const candidate of candidates) {
+      if (stopRequested?.()) break;
       const window = candidate.best;
       const offset = candidate.runOffset + window.start;
       const end = offset + window.text.length;
