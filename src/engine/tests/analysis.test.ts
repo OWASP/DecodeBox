@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { analyse, flatten, toMarkdown } from '../index';
+import { analyse, flatten, hints, toMarkdown } from '../index';
 import { extractIndicators } from '../analysis/indicators';
 import * as detection from '../detection/detect';
 import * as embedded from '../detection/embedded';
@@ -312,6 +312,43 @@ describe('analysis', () => {
     expect(markdown).toContain('## Indicators');
     expect(markdown).not.toContain('http://malicious-example.top');
     expect(markdown).toContain('hxxp');
+  });
+
+  it('includes recovered flags and paths when present while preserving no-flag and defanging behavior', async () => {
+    const layered = await analyse(LAYERED);
+    const baseline = toMarkdown(layered);
+    expect(toMarkdown(layered, [])).toBe(baseline);
+    expect(baseline).not.toContain('## Flags');
+
+    const withFlagAndIndicators = toMarkdown(layered, [
+      { text: 'flag{with_indicators}', depth: 1, path: 'Base64', known: true },
+    ]);
+    expect(withFlagAndIndicators).toContain('## Flags');
+    expect(withFlagAndIndicators).toContain('flag{with_indicators}');
+    expect(withFlagAndIndicators).not.toContain('http://malicious-example.top');
+    expect(withFlagAndIndicators).toContain('hxxp');
+
+    const doubleB64 = 'Wm14aFozdGtiM1ZpYkdWZlltRnpaVFkwZlE9PQ==';
+    const [b64Analysis, b64Ctf] = await Promise.all([analyse(doubleB64), hints(doubleB64)]);
+    const b64Md = toMarkdown(b64Analysis, b64Ctf.flags);
+    expect(b64Md).toContain('## Flags');
+    expect(b64Md).toContain('flag{double_base64}');
+    expect(b64Md).toContain(b64Ctf.flags[0]!.path);
+
+    const directInput = 'flag{in_original_input}';
+    const [directAnalysis, directCtf] = await Promise.all([analyse(directInput), hints(directInput)]);
+    const directMd = toMarkdown(directAnalysis, directCtf.flags);
+    expect(directMd).toContain('| `flag{in_original_input}` | in the input |');
+
+    const multiMd = toMarkdown(b64Analysis, [
+      { text: 'flag{first}', depth: 0, path: 'Input', known: true },
+      { text: 'flag{a\\|b`c*d\ne}', depth: 1, path: 'Base64 | Hex', known: true },
+      { text: 'flag{https://evil.example/payload}', depth: 1, path: 'Base64', known: true },
+    ]);
+    expect(multiMd).toContain('| `flag{first}` | in the input |');
+    expect(multiMd).toContain("| `flag{a\\\\\\|b'c*d e}` | Base64 \\| Hex |");
+    expect(multiMd).toContain('| `flag{hxxps[://]evil[.]example/payload}` *(defanged)* | Base64 |');
+    expect(multiMd).not.toContain('https://evil.example');
   });
 
   it('handles empty and hostile input without throwing', async () => {

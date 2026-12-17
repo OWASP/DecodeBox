@@ -1,11 +1,13 @@
 import type { Analysis, AnalysisNode } from './types';
+import type { FoundFlag } from '../ctf/types';
+import { defangUrls } from './indicators';
 
 
 export function flatten(node: AnalysisNode): AnalysisNode[] {
   return [node, ...node.children.flatMap(flatten)];
 }
 
-export function toMarkdown(analysis: Analysis): string {
+export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   const lines: string[] = ['# DecodeBox analysis', ''];
 
   const chain = flatten(analysis.root)
@@ -19,6 +21,19 @@ export function toMarkdown(analysis: Analysis): string {
     `- **Indicators:** ${analysis.indicators.length}`,
     '',
   );
+
+  if (flags && flags.length > 0) {
+    const escapeCell = (s: string) =>
+      s.replace(/[\r\n]+/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+    lines.push('## Flags', '', '| Flag | Path |', '| --- | --- |');
+    for (const flag of flags) {
+      const { text: safeText, defanged } = defangUrls(flag.text);
+      const cell = `\`${escapeCell(safeText).replace(/`/g, "'")}\`${defanged ? ' *(defanged)*' : ''}`;
+      const path = flag.depth === 0 ? 'in the input' : escapeCell(flag.path);
+      lines.push(`| ${cell} | ${path} |`);
+    }
+    lines.push('');
+  }
 
   if (analysis.findings.length > 0) {
     lines.push('## Findings', '');

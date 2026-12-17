@@ -348,7 +348,7 @@ export function CtfView() {
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
           <p className="min-w-0 flex-1 text-micro text-faint">{t.ctf.privacy}</p>
           {analysis && (
-            <CopyChip text={toMarkdown(analysis)} label={t.ctf.copyReport} />
+            <CopyChip text={toMarkdown(analysis, flags)} label={t.ctf.copyReport} />
           )}
         </div>
       </div>
