@@ -158,21 +158,89 @@ function leadingCount(values: number[], value: number): number {
   return count;
 }
 
-function changeBase(digits: number[], from: number, to: number): number[] {
-  let source = digits;
-  const out: number[] = [];
-  while (source.length > 0) {
-    const quotient: number[] = [];
-    let remainder = 0;
-    for (const digit of source) {
-      const accumulator = remainder * from + digit;
-      const q = Math.floor(accumulator / to);
-      remainder = accumulator % to;
-      if (quotient.length > 0 || q > 0) quotient.push(q);
-    }
-    out.unshift(remainder);
-    source = quotient;
+/*
+ * Base62 treats the input as one large number. Changing its base one digit at a
+ * time costs time quadratic in the length, which froze the tab on 50 KB. Here
+ * the number is split in halves by powers of 62 (and joined from halves when
+ * decoding), so the heavy work is a few large BigInt divisions and
+ * multiplications instead of millions of small steps.
+ *
+ * B62_POWERS[i] is 62^(8 * 2^i). A block of eight digits stays below 2^53, so
+ * the smallest blocks are converted with ordinary numbers.
+ */
+const B62_BLOCK = 8;
+const B62_POWERS: bigint[] = [62n ** 8n];
+
+function base62Power(level: number): bigint {
+  while (B62_POWERS.length <= level) {
+    const last = B62_POWERS[B62_POWERS.length - 1]!;
+    B62_POWERS.push(last * last);
   }
+  return B62_POWERS[level]!;
+}
+
+const HEX_BYTES = Array.from({ length: 256 }, (_, b) => b.toString(16).padStart(2, '0'));
+
+function bytesToBase62Digits(bytes: number[]): number[] {
+  let hex = '';
+  for (let i = 0; i < bytes.length; i += 4096) {
+    hex += bytes.slice(i, i + 4096).map((b) => HEX_BYTES[b]).join('');
+  }
+  const value = BigInt('0x' + hex);
+
+  let level = 0;
+  while (base62Power(level) <= value) level++;
+
+  const out: number[] = [];
+  // Writes a value below 62^(8 * 2^level), padded to its full width unless it
+  // is the leading part of the number.
+  const write = (part: bigint, at: number, padded: boolean): void => {
+    if (at === 0) {
+      let small = Number(part);
+      const block: number[] = [];
+      while (small > 0) {
+        block.push(small % 62);
+        small = Math.floor(small / 62);
+      }
+      if (padded) while (block.length < B62_BLOCK) block.push(0);
+      for (let i = block.length - 1; i >= 0; i--) out.push(block[i]!);
+      return;
+    }
+    const half = base62Power(at - 1);
+    const high = part / half;
+    const low = part - high * half;
+    if (padded || high > 0n) {
+      write(high, at - 1, padded);
+      write(low, at - 1, true);
+    } else {
+      write(low, at - 1, false);
+    }
+  };
+  write(value, level, false);
+  return out;
+}
+
+function base62DigitsToBytes(digits: number[]): number[] {
+  let level = 0;
+  while (B62_BLOCK * 2 ** level < digits.length) level++;
+
+  // Reads the block of B62_BLOCK * 2^at digits that ends just before `end`.
+  const read = (end: number, at: number): bigint => {
+    if (at === 0) {
+      let small = 0;
+      for (let i = Math.max(0, end - B62_BLOCK); i < end; i++) small = small * 62 + digits[i]!;
+      return BigInt(small);
+    }
+    const size = B62_BLOCK * 2 ** (at - 1);
+    const low = read(end, at - 1);
+    if (end - size <= 0) return low;
+    return read(end - size, at - 1) * base62Power(at - 1) + low;
+  };
+
+  let hex = read(digits.length, level).toString(16);
+  if (hex.length % 2 === 1) hex = '0' + hex;
+  const out = new Array<number>(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;
 }
 
@@ -462,7 +530,7 @@ export const encodingOperations: Operation[] = [
       if (bytes.length === 0) return '';
       const zeros = leadingCount(bytes, 0);
       const rest = bytes.slice(zeros);
-      const digits = rest.length > 0 ? changeBase(rest, 256, 62) : [];
+      const digits = rest.length > 0 ? bytesToBase62Digits(rest) : [];
       return alphabet[0]!.repeat(zeros) + digits.map((d) => alphabet[d]!).join('');
     },
   },
@@ -484,7 +552,7 @@ export const encodingOperations: Operation[] = [
       });
       const zeros = leadingCount(digits, 0);
       const rest = digits.slice(zeros);
-      const bytes = rest.length > 0 ? changeBase(rest, 62, 256) : [];
+      const bytes = rest.length > 0 ? base62DigitsToBytes(rest) : [];
       return bytesToLatin1(new Uint8Array([...new Array<number>(zeros).fill(0), ...bytes]));
     },
   },
