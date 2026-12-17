@@ -1,11 +1,26 @@
 import type { Analysis, AnalysisNode } from './types';
+import type { FoundFlag } from '../ctf/types';
+import { defangUrls } from './indicators';
 
 
 export function flatten(node: AnalysisNode): AnalysisNode[] {
   return [node, ...node.children.flatMap(flatten)];
 }
 
-export function toMarkdown(analysis: Analysis): string {
+function codeSpan(text: string): string {
+  const normalized = text.replace(/[\r\n]+/g, ' ');
+  const maxTicks = Math.max(0, ...(normalized.match(/`+/g) ?? []).map((m) => m.length));
+  const fence = '`'.repeat(maxTicks + 1);
+  const pad =
+    normalized.startsWith('`') ||
+    normalized.endsWith('`') ||
+    (normalized.startsWith(' ') && normalized.endsWith(' ') && normalized.trim().length > 0)
+      ? ' '
+      : '';
+  return `${fence}${pad}${normalized}${pad}${fence}`;
+}
+
+export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   const lines: string[] = ['# DecodeBox analysis', ''];
 
   const chain = flatten(analysis.root)
@@ -19,6 +34,16 @@ export function toMarkdown(analysis: Analysis): string {
     `- **Indicators:** ${analysis.indicators.length}`,
     '',
   );
+
+  if (flags && flags.length > 0) {
+    lines.push('## Flags', '');
+    for (const flag of flags) {
+      const { text: safeText, defanged } = defangUrls(flag.text);
+      const path = flag.depth === 0 ? 'in the input' : flag.path.replace(/[\r\n]+/g, ' ');
+      lines.push(`- ${codeSpan(safeText)}${defanged ? ' *(defanged)*' : ''} — ${path}`);
+    }
+    lines.push('');
+  }
 
   if (analysis.findings.length > 0) {
     lines.push('## Findings', '');

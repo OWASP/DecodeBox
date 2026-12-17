@@ -7,10 +7,12 @@ interface Rule {
   reject?: (value: string) => boolean;
 }
 
+const URL_PATTERN = /\b(?:https?|ftps?|smb|ldaps?|file):\/\/[^\s<>"'`\\)\]}]{4,}/gi;
+
 const RULES: Rule[] = [
   {
     kind: 'url',
-    pattern: /\b(?:https?|ftps?|smb|ldaps?|file):\/\/[^\s<>"'`\\)\]}]{4,}/gi,
+    pattern: URL_PATTERN,
   },
   {
     kind: 'email',
@@ -83,6 +85,16 @@ export function defang(value: string, kind?: IndicatorKind): string {
     .replace(/:\/\//g, '[://]')
     .replace(/\./g, '[.]')
     .replace(/@/g, '[at]');
+}
+
+export function defangUrls(text: string): { text: string; defanged: boolean } {
+  let defanged = false;
+  const out = text.replace(URL_PATTERN, (url) => {
+    const safe = defang(url, 'url');
+    if (safe !== url) defanged = true;
+    return safe;
+  });
+  return { text: out, defanged };
 }
 
 const NEEDS_DEFANG = new Set<IndicatorKind>(['url', 'domain', 'ipv4', 'ipv6', 'email', 'command']);
