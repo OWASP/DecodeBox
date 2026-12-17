@@ -22,7 +22,8 @@
     "test": "vitest",
     "test:browser": "node scripts/test-browser.mjs",
     "build:sdk": "node scripts/build-sdk.mjs",
-    "check:sdk-dist": "node scripts/check-sdk-dist.mjs"
+    "check:sdk-dist": "node scripts/check-sdk-dist.mjs",
+    "test:sdk-types": "tsc -p tests/sdk-types/tsconfig.json"
   },
   "dependencies": {
     "@exodus/bytes": "1.16.0",
