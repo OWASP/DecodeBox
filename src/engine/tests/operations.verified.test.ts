@@ -469,6 +469,11 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(await text('café\ncafe', 'levenshtein-distance')).toBe('1');
   });
 
+  it('Wrap lines takes a whole number of Unicode code points per line', async () => {
+    expect(await text('1234567😀x', ['wrap-lines', { Width: 8 }])).toBe('1234567😀\nx');
+    expect(await refusal('1234567😀x', ['wrap-lines', { Width: 8.5 }])).toMatch(/whole number/);
+  });
+
   it('identifier conventions keep letters beyond ASCII', async () => {
     expect(await text('café au lait', 'to-kebab-case')).toBe('café-au-lait');
     expect(await text('café au lait', 'to-snake-case')).toBe('café_au_lait');
