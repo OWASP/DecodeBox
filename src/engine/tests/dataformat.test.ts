@@ -521,3 +521,112 @@ describe('character sets', () => {
     expect(report.split('\n').length).toBeGreaterThan(20);
   });
 });
+
+describe('Base62 at scale', () => {
+  const ALPHABETS: Record<string, string> = {
+    '0-9A-Za-z': '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+    '0-9a-zA-Z': '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',
+    'A-Za-z0-9': 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+    'a-zA-Z0-9': 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+  };
+
+  // The digit-by-digit long division Base62 used before, kept as the reference.
+  function longDivision(digits: number[], from: number, to: number): number[] {
+    let source = digits;
+    const out: number[] = [];
+    while (source.length > 0) {
+      const quotient: number[] = [];
+      let remainder = 0;
+      for (const digit of source) {
+        const accumulator = remainder * from + digit;
+        const q = Math.floor(accumulator / to);
+        remainder = accumulator % to;
+        if (quotient.length > 0 || q > 0) quotient.push(q);
+      }
+      out.unshift(remainder);
+      source = quotient;
+    }
+    return out;
+  }
+
+  function referenceEncode(bytes: number[], alphabet: string): string {
+    let zeros = 0;
+    while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+    const rest = bytes.slice(zeros);
+    const digits = rest.length > 0 ? longDivision(rest, 256, 62) : [];
+    return alphabet[0]!.repeat(zeros) + digits.map((d) => alphabet[d]!).join('');
+  }
+
+  async function b62(id: string, input: string, alphabet = '0-9A-Za-z'): Promise<string> {
+    const op = getOperation(id)!;
+    return op.run(input, op.args.map((a) => ({ ...a, value: a.name === 'Alphabet' ? alphabet : a.value })));
+  }
+
+  function latin1(bytes: number[]): string {
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode(...bytes.slice(i, i + 8192));
+    return out;
+  }
+
+  function randomBytes(seed: number, length: number): number[] {
+    let state = seed;
+    return Array.from({ length }, () => {
+      state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+      return state >>> 24;
+    });
+  }
+
+  function bigIntBytes(value: bigint): number[] {
+    let hex = value.toString(16);
+    if (hex.length % 2) hex = '0' + hex;
+    return Array.from({ length: hex.length / 2 }, (_, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+  }
+
+  it('matches the long-division result for every length up to 300 bytes, in every alphabet', async () => {
+    for (const [name, alphabet] of Object.entries(ALPHABETS)) {
+      for (let length = 1; length <= 300; length++) {
+        const bytes = randomBytes(length * 31 + name.length, length);
+        if (length % 7 === 0) bytes.fill(0, 0, Math.min(3, length));
+        const expected = referenceEncode(bytes, alphabet);
+        expect(await b62('to-base62', latin1(bytes), name)).toBe(expected);
+        expect(await b62('from-base62', expected, name)).toBe(latin1(bytes));
+      }
+    }
+  });
+
+  it('keeps the zero digits inside exact powers of 62', async () => {
+    const alphabet = ALPHABETS['0-9A-Za-z']!;
+    for (const k of [1, 2, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 200, 1000, 4096]) {
+      const power = 62n ** BigInt(k);
+      const cases: Array<[bigint, string]> = [
+        [power, '1' + '0'.repeat(k)],
+        [power - 1n, alphabet[61]!.repeat(k)],
+        [power + 1n, '1' + '0'.repeat(k - 1) + '1'],
+      ];
+      for (const [value, digits] of cases) {
+        const bytes = latin1(bigIntBytes(value));
+        expect(await b62('to-base62', bytes)).toBe(digits);
+        expect(await b62('from-base62', digits)).toBe(bytes);
+      }
+    }
+  });
+
+  it('keeps inputs made only of zeros, and zeros in front of a long value', async () => {
+    expect(await b62('to-base62', '\0'.repeat(500))).toBe('0'.repeat(500));
+    expect(await b62('from-base62', '0'.repeat(500))).toBe('\0'.repeat(500));
+    const tail = randomBytes(99, 5000);
+    tail[0] = 1;
+    const bytes = latin1([0, 0, 0, ...tail]);
+    const encoded = await b62('to-base62', bytes);
+    expect(encoded.startsWith('000') && encoded[3] !== '0').toBe(true);
+    expect(await b62('from-base62', encoded)).toBe(bytes);
+  });
+
+  it('round-trips 256 KB of random data quickly in both directions', async () => {
+    const bytes = latin1(randomBytes(2024, 256 * 1024));
+    const started = Date.now();
+    const encoded = await b62('to-base62', bytes);
+    expect(await b62('from-base62', encoded)).toBe(bytes);
+    expect(Date.now() - started).toBeLessThan(10000);
+  }, 20000);
+});
