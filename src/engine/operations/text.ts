@@ -298,9 +298,12 @@ export const textOperations: Operation[] = [
     args: [{ name: 'Width', type: 'number', value: 80, min: 8, max: 500 }],
     run: (input, args) => {
       const width = Number(arg(args, 'Width', 80));
+      if (!Number.isSafeInteger(width) || width <= 0) {
+        throw new OperationError('Width must be a positive whole number.');
+      }
       return input
         .split('\n')
-        .flatMap((line) => line.match(new RegExp(`.{1,${width}}`, 'g')) ?? [''])
+        .flatMap((line) => line.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [''])
         .join('\n');
     },
   },
