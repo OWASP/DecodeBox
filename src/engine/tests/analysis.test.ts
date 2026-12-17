@@ -332,22 +332,23 @@ describe('analysis', () => {
     const [b64Analysis, b64Ctf] = await Promise.all([analyse(doubleB64), hints(doubleB64)]);
     const b64Md = toMarkdown(b64Analysis, b64Ctf.flags);
     expect(b64Md).toContain('## Flags');
-    expect(b64Md).toContain('flag{double_base64}');
-    expect(b64Md).toContain(b64Ctf.flags[0]!.path);
+    expect(b64Md).toContain(`- \`flag{double_base64}\` — ${b64Ctf.flags[0]!.path}`);
 
     const directInput = 'flag{in_original_input}';
     const [directAnalysis, directCtf] = await Promise.all([analyse(directInput), hints(directInput)]);
     const directMd = toMarkdown(directAnalysis, directCtf.flags);
-    expect(directMd).toContain('| `flag{in_original_input}` | in the input |');
+    expect(directMd).toContain('- `flag{in_original_input}` — in the input');
 
     const multiMd = toMarkdown(b64Analysis, [
       { text: 'flag{first}', depth: 0, path: 'Input', known: true },
       { text: 'flag{a\\|b`c*d\ne}', depth: 1, path: 'Base64 | Hex', known: true },
+      { text: '`edge`', depth: 1, path: 'Base64', known: true },
       { text: 'flag{https://evil.example/payload}', depth: 1, path: 'Base64', known: true },
     ]);
-    expect(multiMd).toContain('| `flag{first}` | in the input |');
-    expect(multiMd).toContain("| `flag{a\\\\\\|b'c*d e}` | Base64 \\| Hex |");
-    expect(multiMd).toContain('| `flag{hxxps[://]evil[.]example/payload}` *(defanged)* | Base64 |');
+    expect(multiMd).toContain('- `flag{first}` — in the input');
+    expect(multiMd).toContain('- ``flag{a\\|b`c*d e}`` — Base64 | Hex');
+    expect(multiMd).toContain('- `` `edge` `` — Base64');
+    expect(multiMd).toContain('- `flag{hxxps[://]evil[.]example/payload}` *(defanged)* — Base64');
     expect(multiMd).not.toContain('https://evil.example');
   });
 

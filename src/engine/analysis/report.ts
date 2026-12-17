@@ -7,6 +7,19 @@ export function flatten(node: AnalysisNode): AnalysisNode[] {
   return [node, ...node.children.flatMap(flatten)];
 }
 
+function codeSpan(text: string): string {
+  const normalized = text.replace(/[\r\n]+/g, ' ');
+  const maxTicks = Math.max(0, ...(normalized.match(/`+/g) ?? []).map((m) => m.length));
+  const fence = '`'.repeat(maxTicks + 1);
+  const pad =
+    normalized.startsWith('`') ||
+    normalized.endsWith('`') ||
+    (normalized.startsWith(' ') && normalized.endsWith(' ') && normalized.trim().length > 0)
+      ? ' '
+      : '';
+  return `${fence}${pad}${normalized}${pad}${fence}`;
+}
+
 export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   const lines: string[] = ['# DecodeBox analysis', ''];
 
@@ -23,14 +36,11 @@ export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   );
 
   if (flags && flags.length > 0) {
-    const escapeCell = (s: string) =>
-      s.replace(/[\r\n]+/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
-    lines.push('## Flags', '', '| Flag | Path |', '| --- | --- |');
+    lines.push('## Flags', '');
     for (const flag of flags) {
       const { text: safeText, defanged } = defangUrls(flag.text);
-      const cell = `\`${escapeCell(safeText).replace(/`/g, "'")}\`${defanged ? ' *(defanged)*' : ''}`;
-      const path = flag.depth === 0 ? 'in the input' : escapeCell(flag.path);
-      lines.push(`| ${cell} | ${path} |`);
+      const path = flag.depth === 0 ? 'in the input' : flag.path.replace(/[\r\n]+/g, ' ');
+      lines.push(`- ${codeSpan(safeText)}${defanged ? ' *(defanged)*' : ''} — ${path}`);
     }
     lines.push('');
   }
