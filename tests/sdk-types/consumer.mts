@@ -7,15 +7,12 @@ import DecodeBox, {
 } from '../../dist/sdk/decodebox.mjs';
 
 const input: Input = 'SGVsbG8=';
-const step: Step = { opId: 'base64-decode' };
+const step: Step = { opId: 'from-base64' };
 
 const operations: OperationDef[] = DecodeBox.listOperations();
 const operation: OperationDef | null = DecodeBox.getOperation('to-base64');
 
-type BakeReturn = Awaited<ReturnType<typeof DecodeBox.bake>>;
-type AnalysisReturn = Awaited<ReturnType<typeof DecodeBox.analyse>>;
-
-const bakeResult: BakeResult = null as unknown as BakeReturn;
-const analysisResult: Analysis = null as unknown as AnalysisReturn;
+const bakeResult: BakeResult = await DecodeBox.bake(input, [step]);
+const analysisResult: Analysis = await DecodeBox.analyse(input);
 
 void [input, step, operations, operation, bakeResult, analysisResult];
