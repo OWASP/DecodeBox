@@ -435,6 +435,13 @@ function decodePunycode(domain: string): string {
 }
 
 
+const CHARCODE_PATTERNS: Record<number, RegExp> = {
+  2: /^[+-]?[01]+$/,
+  8: /^[+-]?[0-7]+$/,
+  10: /^[+-]?\d+$/,
+  16: /^[+-]?(?:0x)?[0-9a-f]+$/i,
+};
+
 const NATO: Record<string, string> = {
   a: 'Alfa', b: 'Bravo', c: 'Charlie', d: 'Delta', e: 'Echo', f: 'Foxtrot', g: 'Golf',
   h: 'Hotel', i: 'India', j: 'Juliett', k: 'Kilo', l: 'Lima', m: 'Mike', n: 'November',
@@ -624,12 +631,13 @@ export const encodingOperations: Operation[] = [
     args: [{ name: 'Base', type: 'option', value: '16', options: ['16', '10', '8', '2'] }],
     run: (input, args) => {
       const base = Number(arg(args, 'Base', '16'));
+      const pattern = CHARCODE_PATTERNS[base];
       return input
         .split(/[\s,]+/)
         .filter(Boolean)
         .map((part) => {
+          if (!pattern?.test(part)) throw new OperationError(`'${part}' is not base-${base}.`);
           const code = parseInt(part, base);
-          if (Number.isNaN(code)) throw new OperationError(`'${part}' is not base-${base}.`);
           if (code < 0 || code > 0x10ffff) {
             throw new OperationError(
               `'${part}' is ${code} in base-${base}, past the highest code point (0x10FFFF).`,

@@ -94,6 +94,38 @@ describe('text and encoding operations give the published answers', () => {
     expect(await roundTrip('Hello', ['to-charcode', { Base: '10' }], ['from-charcode', { Base: '10' }])).toBe('Hello');
   });
 
+  it.each([
+    ['10', '65, +066\n67', 'ABC'],
+    ['16', '41 0x41 0X41 4a 4B', 'AAAJK'],
+    ['16', '+0x41 +0X41 -0x0', 'AA\0'],
+    ['2', '1000001', 'A'],
+    ['8', '101', 'A'],
+  ])('From Charcode decodes base-%s input %s', async (base, input, expected) => {
+    expect(await text(input, ['from-charcode', { Base: base }])).toBe(expected);
+  });
+
+  it.each([
+    ['10', '65xyz', '65xyz'],
+    ['16', '41ZZ', '41ZZ'],
+    ['16', '0x', '0x'],
+    ['16', '00x41', '00x41'],
+    ['2', '102', '102'],
+    ['8', '101x', '101x'],
+    ['10', '65 66 67xyz', '67xyz'],
+    ['16', '0x41Z,42', '0x41Z'],
+    ['2', '1000001 102 1000010', '102'],
+    ['8', '101\n108', '108'],
+  ])('From Charcode rejects malformed base-%s input %s', async (base, input, invalid) => {
+    expect(await refusal(input, ['from-charcode', { Base: base }])).toBe(`'${invalid}' is not base-${base}.`);
+  });
+
+  it('From Charcode preserves the Unicode code point limits', async () => {
+    expect(await text('1F600 10FFFF', 'from-charcode')).toBe('😀\u{10FFFF}');
+    expect(await refusal('-1', 'from-charcode')).toMatch(/highest code point/);
+    expect(await refusal('-0x41', 'from-charcode')).toMatch(/highest code point/);
+    expect(await refusal('110000', 'from-charcode')).toMatch(/highest code point/);
+  });
+
   it('Data URIs carry the payload as Base64', async () => {
     expect(await text('hello', 'to-data-uri')).toContain('base64,aGVsbG8=');
     expect(await text('data:text/plain;base64,aGVsbG8=', 'from-data-uri')).toBe('hello');
