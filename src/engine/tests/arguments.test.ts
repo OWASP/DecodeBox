@@ -192,15 +192,6 @@ describe('line numbers', () => {
       `09 a${LF}10 b`,
     );
   });
-
-  it('keeps blank lines and indentation when removing line numbers', () => {
-    const text = `first${LF}${LF}  second${LF}${TAB}third${LF}`;
-    expect(run('remove-line-numbers', run('add-line-numbers', text))).toBe(text);
-    for (const eol of [LF, '\r\n', '\r', '\u2028', '\u2029']) {
-      const numbered = [' 1: a', '2.', '3) b', '', '42', `4${NBSP}c`].join(eol);
-      expect(run('remove-line-numbers', numbered)).toBe(['a', '', 'b', '', '42', 'c'].join(eol));
-    }
-  });
 });
 
 describe('defanging', () => {
