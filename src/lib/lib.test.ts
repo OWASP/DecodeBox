@@ -2,7 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bake, listOperations, type OperationDef, type RecipeStep } from '../engine';
 import { decodeShare, encodeShare, MAX_SHARE_BYTES, ShareTooLargeError } from './share';
-import { fromText, toText } from './recipeText';
+import { checkText, fromText, toText } from './recipeText';
 import { loadRecipes } from './recipes';
 
 let cached: OperationDef[] | null = null;
@@ -250,11 +250,36 @@ describe('recipe as text', () => {
     expect(key.toggleValue).toBe('Hex');
   });
 
+  it.each([
+    ['[{"op":"salsa20","toggles":[]}]', '"toggles" must be an object'],
+    ['[{"op":"to-hex","args":[]}]', '"args" must be an object'],
+    ['[[]]', 'not an object'],
+    ['[{"op":"to-hex","disabled":"true"}]', '"disabled" must be true or false'],
+    ['[{"op":"salsa20","toggles":{"Key":"InvalidFormat"}}]', 'format of "Key"'],
+    ['[{"op":"to-hex","args":{"Delimiter":"Nope"}}]', 'must be one of Space, None, Comma'],
+    ['[{"op":"to-hex","args":{"Delimiter":null}}]', '"Delimiter" must be one of'],
+    ['[{"op":"to-hex","disable":true}]', 'unknown property "disable"'],
+  ])('tells the editor what is wrong with %s', async (text, message) => {
+    expect(checkText(text, await ops(), [])).toContain(message);
+  });
+
+  it('accepts a setting the step already holds, so it does not block other edits', async () => {
+    const all = await ops();
+    const before = await steps('salsa20');
+    before[0]!.args.find((a) => a.name === 'Key')!.toggleValue = 'Klingon';
+
+    const parsed = fromText(toText(before, all), all, before, { strict: true });
+    expect(parsed.error).toBeUndefined();
+    expect(parsed.steps![0]!.args.find((a) => a.name === 'Key')!.toggleValue).toBe('Klingon');
+  });
+
   it('rejects toggles for an unknown argument or one with no format switch', async () => {
     const all = await ops();
     expect(fromText('[{"op":"salsa20","toggles":{"Nope":"Hex"}}]', all).error).toContain('Nope');
-    expect(fromText('[{"op":"to-hex","toggles":{"Delimiter":"Hex"}}]', all).error).toContain('Delimiter');
-    expect(fromText('[{"op":"to-hex","toggles":[]}]', all).error).toBeUndefined();
+    expect(fromText('[{"op":"to-hex","toggles":{"Delimiter":"Hex"}}]', all).error).toContain(
+      'Delimiter',
+    );
+    expect(fromText('[{"op":"to-hex","toggles":[]}]', all).error).toContain('toggles');
     expect(fromText('[{"op":"to-hex","toggles":"x"}]', all).error).toContain('toggles');
   });
 

@@ -34,6 +34,7 @@ import {
   type SavedRecipe,
   type ImportResult,
 } from '../lib/recipes';
+import { toText } from '../lib/recipeText';
 
 type Theme = 'light' | 'dark' | 'system';
 export type Activity = 'operations' | 'detection' | 'search';
@@ -42,6 +43,13 @@ const MOBILE_PANES = ['input', 'recipe', 'output', 'operations'] as const;
 export type MobilePane = (typeof MOBILE_PANES)[number];
 export type View = 'workspace' | 'ctf';
 export type Dialog = 'help' | 'share' | 'library' | 'download' | null;
+
+/** Unapplied JSON edits. Held in memory only, because recipes can carry keys and passwords. */
+export interface RecipeDraft {
+  text: string;
+  /** The recipe, as text, that the edits were started from. */
+  base: string;
+}
 
 interface State {
   input: string;
@@ -85,6 +93,7 @@ interface State {
   activity: Activity;
   sidebarOpen: boolean;
   recipeView: 'visual' | 'text';
+  recipeDraft: RecipeDraft | null;
   theme: Theme;
   dialog: Dialog;
 
@@ -145,6 +154,7 @@ interface State {
   setActivity: (activity: Activity) => void;
   setSidebarOpen: (open: boolean) => void;
   setRecipeView: (view: 'visual' | 'text') => void;
+  setRecipeDraft: (draft: RecipeDraft | null) => void;
   setTheme: (theme: Theme) => void;
   setDialog: (dialog: Dialog) => void;
 }
@@ -306,6 +316,7 @@ export const useStore = create<State>((set, get) => ({
   view: viewFor(read('decodebox-activity', 'operations' as Activity)),
   sidebarOpen: read('decodebox-sidebar-open', true),
   recipeView: 'visual',
+  recipeDraft: null,
   theme: readTheme(),
   dialog: null,
 
@@ -475,7 +486,7 @@ export const useStore = create<State>((set, get) => ({
       selectedStepUid: state.selectedStepUid && kept.has(state.selectedStepUid) ? state.selectedStepUid : null,
     }));
     if (get().autoBake) void get().runRecipe();
-    else set({ stale: true });
+    else set({ stale: steps.length > 0 });
   },
 
   clearRecipe: () => {
@@ -796,6 +807,7 @@ export const useStore = create<State>((set, get) => ({
     write('decodebox-sidebar-open', open);
   },
   setRecipeView: (view) => set({ recipeView: view }),
+  setRecipeDraft: (draft) => set({ recipeDraft: draft }),
 
   setTheme: (theme) => {
     applyTheme(theme);
@@ -804,5 +816,24 @@ export const useStore = create<State>((set, get) => ({
 
   setDialog: (dialog) => set({ dialog }),
 }));
+
+/*
+ * A run belongs to the steps it started with. Once they change, its result must
+ * not land, whether or not another run follows.
+ */
+useStore.subscribe((state, previous) => {
+  if (state.steps === previous.steps) return;
+  bakeToken += 1;
+
+  const empty = state.steps.length === 0;
+  // A draft that now matches the recipe has nothing left to apply.
+  const settled =
+    state.recipeDraft !== null && state.recipeDraft.text === toText(state.steps, state.operations);
+  useStore.setState({
+    baking: false,
+    ...(empty ? { bakeResult: null, stale: false, pausedAt: null } : {}),
+    ...(settled ? { recipeDraft: null } : {}),
+  });
+});
 
 applyTheme(readTheme());

@@ -26,6 +26,7 @@ beforeEach(() => {
     breakpoints: ['keep-me', 'gone'],
     selectedStepUid: 'keep-me',
     skippedShareSteps: [],
+    recipeDraft: null,
   });
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
@@ -41,6 +42,13 @@ afterEach(() => {
 const area = () => container.querySelector('textarea')!;
 const button = (label: string) =>
   [...container.querySelectorAll('button')].find((b) => b.textContent === label)!;
+
+/** Takes the editor off the page, as switching panes does, then brings it back. */
+function remount(meanwhile: () => void = () => undefined) {
+  act(() => root.render(null));
+  act(meanwhile);
+  act(() => root.render(<RecipeTextEditor onDone={done} />));
+}
 
 function type(value: string) {
   act(() => {
@@ -77,17 +85,93 @@ describe('recipe text editor', () => {
     expect(useStore.getState().steps.map((s) => s.opId)).toEqual(['to-hex']);
   });
 
-  it('keeps an unapplied draft while hidden and when shown again', () => {
+  it('keeps an unapplied draft across unmount and remount', () => {
     type('[{"op":"to-hex","args":{"Delimiter":"Colon"}}]');
-
-    act(() => root.render(<RecipeTextEditor onDone={done} hidden />));
-    expect(container.firstElementChild!.hasAttribute('hidden')).toBe(true);
-    expect(useStore.getState().steps[0]!.args.find((a) => a.name === 'Delimiter')!.value).toBe('Space');
-
-    act(() => root.render(<RecipeTextEditor onDone={done} />));
-    expect(container.firstElementChild!.hasAttribute('hidden')).toBe(false);
+    remount();
     expect(area().value).toContain('Colon');
-    expect((button('Apply') as HTMLButtonElement).disabled).toBe(false);
+    expect(button('Apply').disabled).toBe(false);
+  });
+
+  describe('when the recipe changes under a draft', () => {
+    const DRAFT = '[{"op":"to-hex","args":{"Delimiter":"Comma"}}]';
+
+    beforeEach(() => {
+      type(DRAFT);
+      remount(() => useStore.getState().toggleStep('keep-me'));
+    });
+
+    it('keeps the draft, warns, and offers no plain Apply', () => {
+      expect(area().value).toBe(DRAFT);
+      expect(container.querySelector('[role="alert"]')!.textContent).toContain('recipe changed');
+      expect(button('Apply')).toBeUndefined();
+      expect(container.textContent).toContain('Run and Ctrl/⌘+Enter use the current recipe');
+      expect(useStore.getState().steps[0]!.disabled).toBe(true);
+    });
+
+    it('reloads the current recipe on request', () => {
+      act(() => button('Reload current recipe').click());
+      expect(JSON.parse(area().value)).toEqual([{ op: 'to-hex', disabled: true }]);
+      expect(useStore.getState().recipeDraft).toBeNull();
+    });
+
+    it('overwrites only on request', () => {
+      act(() => button('Overwrite with draft').click());
+      expect(useStore.getState().steps[0]!.disabled).toBe(false);
+      expect(useStore.getState().recipeDraft).toBeNull();
+    });
+
+    it('stays in conflict through further changes, including Clear', () => {
+      act(() => useStore.getState().clearRecipe());
+      expect(area().value).toBe(DRAFT);
+      expect(button('Overwrite with draft')).toBeDefined();
+    });
+  });
+
+  it('round-trips several steps with disabled steps, settings and toggles', () => {
+    const recipe = [
+      { op: 'to-hex', args: { Delimiter: 'Comma' }, disabled: true },
+      { op: 'salsa20', args: { Key: 'k' }, toggles: { Key: 'UTF-8', Nonce: 'Base64' } },
+      { op: 'from-hex' },
+    ];
+    type(JSON.stringify(recipe));
+    act(() => button('Apply').click());
+    expect(JSON.parse(area().value)).toEqual(recipe);
+  });
+
+  it('never changes or runs the recipe while typing, and runs an applied edit once', () => {
+    const run = vi.fn(async () => undefined);
+    const original = useStore.getState().runRecipe;
+    useStore.setState({ autoBake: true, runRecipe: run });
+    const before = useStore.getState().steps;
+
+    type('[{"op":');
+    type('[]');
+    expect(useStore.getState().steps).toBe(before);
+    expect(run).not.toHaveBeenCalled();
+
+    act(() => button('Apply').click());
+    expect(run).toHaveBeenCalledTimes(1);
+    useStore.setState({ runRecipe: original });
+  });
+
+  it('runs a non-empty applied edit exactly once', () => {
+    const run = vi.fn(async () => undefined);
+    const original = useStore.getState().runRecipe;
+    useStore.setState({ autoBake: true, runRecipe: run });
+
+    type('[{"op":"to-hex","args":{"Delimiter":"Comma"}}]');
+    expect(run).not.toHaveBeenCalled();
+    act(() => button('Apply').click());
+
+    expect(run).toHaveBeenCalledTimes(1);
+    useStore.setState({ runRecipe: original });
+  });
+
+  it('drops the selection and breakpoint of a removed step', () => {
+    type('[]');
+    act(() => button('Apply').click());
+    expect(useStore.getState().selectedStepUid).toBeNull();
+    expect(useStore.getState().breakpoints).toEqual([]);
   });
 
   it('counts an applied draft as saved, whatever its formatting', () => {
@@ -152,16 +236,8 @@ describe('recipe text editor', () => {
       type('[]');
 
       expect(container.querySelector('[role="alert"]')).toBeNull();
-      expect(container.querySelector('[role="status"]')!.textContent).toBe('Ready to apply.');
+      expect(container.querySelector('[role="status"]')!.textContent).toContain('Ready to apply.');
       expect(area().getAttribute('aria-invalid')).toBeNull();
-    });
-
-    it('takes the hidden editor out of the page so it cannot be tabbed into', () => {
-      act(() => root.render(<RecipeTextEditor onDone={done} hidden />));
-      const wrapper = container.firstElementChild!;
-      expect(wrapper.hasAttribute('hidden')).toBe(true);
-      expect(wrapper.classList.contains('hidden')).toBe(true);
-      expect(wrapper.classList.contains('flex')).toBe(false);
     });
   });
 

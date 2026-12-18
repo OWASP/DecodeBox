@@ -273,7 +273,12 @@ export function Pipeline() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
   const [dropping, setDropping] = useState(false);
-  const [textMode, setTextMode] = useState(false);
+  const textMode = useStore((s) => s.recipeView === 'text');
+  const setRecipeView = useStore((s) => s.setRecipeView);
+  const pending = useStore((s) => s.recipeDraft !== null);
+  const viewToggle = useRef<HTMLButtonElement | null>(null);
+  // Set only by the toggle, so that returning to this pane does not open a phone keyboard.
+  const focusEditor = useRef(false);
 
   const paneRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -295,6 +300,12 @@ export function Pipeline() {
     if (el) blocks.current.set(uid, el);
     else blocks.current.delete(uid);
   }, []);
+
+  useEffect(() => {
+    if (!textMode || !focusEditor.current) return;
+    focusEditor.current = false;
+    paneRef.current?.querySelector<HTMLTextAreaElement>('textarea#recipe-text')?.focus();
+  }, [textMode]);
 
   const paused = pausedAt !== null;
   const empty = steps.length === 0;
@@ -418,7 +429,7 @@ export function Pipeline() {
     event.preventDefault();
     event.stopPropagation();
     const opId = event.dataTransfer.getData(OP_MIME);
-    if (opId && !textMode) addStep(opId, index);
+    if (opId) addStep(opId, index);
     setSlot(null);
     setDropping(false);
   };
@@ -428,7 +439,8 @@ export function Pipeline() {
       ref={paneRef}
       aria-label={t.recipe.title}
       onDragOver={(event) => {
-        if (!carriesOperation(event)) return;
+        // No drop target over the JSON editor: an operation dropped there would be ignored.
+        if (textMode || !carriesOperation(event)) return;
         event.preventDefault();
         setDropping(true);
       }}
@@ -465,8 +477,12 @@ export function Pipeline() {
 
         <span className="ms-auto flex items-center gap-0.5">
           <button
+            ref={viewToggle}
             type="button"
-            onClick={() => setTextMode((on) => !on)}
+            onClick={() => {
+              focusEditor.current = !textMode;
+              setRecipeView(textMode ? 'visual' : 'text');
+            }}
             aria-label={textMode ? t.recipe.showVisual : t.recipe.showText}
             title={textMode ? t.recipe.showVisual : t.recipe.showText}
             className="grid h-6 w-6 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-3 hover:text-text"
@@ -549,8 +565,20 @@ export function Pipeline() {
         </p>
       )}
 
-      {/* Stays mounted while hidden, so a draft that was not applied is still there on return. */}
-      <RecipeTextEditor hidden={!textMode} onDone={() => setTextMode(false)} />
+      {textMode && (
+        <RecipeTextEditor
+          onDone={() => {
+            setRecipeView('visual');
+            viewToggle.current?.focus();
+          }}
+        />
+      )}
+
+      {!textMode && pending && (
+        <p role="status" className="shrink-0 border-b border-line px-2 py-1 text-micro text-muted">
+          {t.recipe.textPending}
+        </p>
+      )}
 
       <div ref={listRef} hidden={textMode} className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
         <DropSlot index={0} active={slot === 0} onEnter={setSlot} onDrop={onOperationDrop} />
