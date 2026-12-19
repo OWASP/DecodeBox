@@ -27,14 +27,14 @@ export function RecipeTextEditor({ onDone }: { onDone: () => void }) {
 
   // Deferred so that checking a large recipe does not hold up typing.
   const deferred = useDeferredValue(text);
-  const error = useMemo(
+  const { error, warning } = useMemo(
     () => checkText(deferred, operations, steps),
     [deferred, operations, steps],
   );
 
   const edit = (next: string) => {
-    const base = draft?.base ?? current;
-    setDraft(next === base || next === current ? null : { text: next, base });
+    // During a conflict the original base and the current recipe differ.
+    setDraft(next === current ? null : { text: next, base: draft?.base ?? current });
   };
 
   const apply = () => {
@@ -70,6 +70,7 @@ export function RecipeTextEditor({ onDone }: { onDone: () => void }) {
         className="text-micro break-words text-faint"
       >
         {conflict && <p style={{ color: 'var(--amber)' }}>{t.recipe.textConflict}</p>}
+        {warning && <p style={{ color: 'var(--amber)' }}>{warning}</p>}
         {error ? (
           <p style={{ color: 'var(--red)' }}>{error}</p>
         ) : conflict ? null : (
