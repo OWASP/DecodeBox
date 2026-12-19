@@ -43,6 +43,7 @@ export function toText(steps: RecipeStep[], operations: OperationDef[]): string 
 export interface ParseResult {
   steps?: RecipeStep[];
   error?: string;
+  warning?: string;
 }
 
 const STEP_KEYS = new Set(['op', 'args', 'toggles', 'disabled']);
@@ -62,8 +63,8 @@ export interface ParseOptions {
  *
  * The shape of the text is always checked. A bad value or format falls back to the default, as
  * it does for imports and share links, unless `strict` is set: the editor sets it, because there
- * the person can still fix the text. A value the step already holds is always kept, so an
- * untouched step never blocks an edit.
+ * the person can still fix the text. On a matching step, warn about the first unsupported
+ * setting kept unchanged without exposing its value or blocking unrelated edits.
  */
 export function fromText(
   text: string,
@@ -72,8 +73,8 @@ export function fromText(
   { strict = false, makeUid = randomId }: ParseOptions = {},
 ): ParseResult {
   const trimmed = text.trim();
-  if (trimmed.length === 0) return { steps: [] };
   const errors = t.recipe.textError;
+  if (!trimmed) return strict ? { error: errors.empty } : { steps: [] };
 
   let parsed: unknown;
   try {
@@ -85,6 +86,7 @@ export function fromText(
   if (!Array.isArray(parsed)) return { error: errors.notArray };
 
   const steps: RecipeStep[] = [];
+  let warning: string | undefined;
 
   for (const [index, entry] of parsed.entries()) {
     const at = index + 1;
@@ -116,9 +118,12 @@ export function fromText(
 
       if (Object.hasOwn(args, arg.name)) {
         const given = args[arg.name];
-        if (held !== undefined && given === held.value) value = held.value;
-        else if (normalizeArgValue(arg, given) === given) value = given as typeof value;
-        else if (strict) {
+        const normalized = normalizeArgValue(arg, given);
+        if (normalized === given) value = normalized;
+        else if (held && given === held.value) {
+          value = held.value;
+          if (strict) warning ??= t.recipe.textWarning(at, arg.name);
+        } else if (strict) {
           return {
             error: arg.options
               ? errors.badOption(at, arg.name, arg.options.join(', '))
@@ -129,11 +134,15 @@ export function fromText(
 
       if (Object.hasOwn(toggles, arg.name)) {
         const given = toggles[arg.name];
-        if (!arg.toggleValues) return { error: errors.noFormat(at, arg.name) };
-        const known = typeof given === 'string' && arg.toggleValues.includes(given);
-        if (known || (held !== undefined && given === held.toggleValue))
-          toggleValue = given as string;
-        else if (strict) {
+        if (typeof given === 'string' && arg.toggleValues?.includes(given)) {
+          toggleValue = given;
+        } else if (held && given === held.toggleValue) {
+          // Older shares can carry format metadata even on arguments without a selector.
+          toggleValue = held.toggleValue;
+          if (strict) warning ??= t.recipe.textWarning(at, arg.name);
+        } else if (!arg.toggleValues) {
+          return { error: errors.noFormat(at, arg.name) };
+        } else if (strict) {
           return { error: errors.badFormat(at, arg.name, arg.toggleValues.join(', ')) };
         }
       }
@@ -144,7 +153,7 @@ export function fromText(
     steps.push({ uid: before?.uid ?? makeUid(op), opId: op, args: resolved, disabled });
   }
 
-  return { steps };
+  return warning ? { steps, warning } : { steps };
 }
 
 /** The same checks without creating step ids, for feedback while the person types. */
@@ -152,6 +161,7 @@ export function checkText(
   text: string,
   operations: OperationDef[],
   previous: RecipeStep[],
-): string | undefined {
-  return fromText(text, operations, previous, { strict: true, makeUid: () => '' }).error;
+): Pick<ParseResult, 'error' | 'warning'> {
+  const { error, warning } = fromText(text, operations, previous, { strict: true, makeUid: () => '' });
+  return { error, warning };
 }
