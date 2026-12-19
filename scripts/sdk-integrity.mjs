@@ -15,9 +15,27 @@ export async function assertDirectoryPath(root, relativeDir = '') {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
-function sameFile(a, b) {
-  return a.dev === b.dev && a.ino === b.ino && a.size === b.size &&
+function sameFileMetadata(a, b) {
+  return a.ino === b.ino && a.size === b.size &&
     a.ctimeNs === b.ctimeNs && a.mtimeNs === b.mtimeNs;
+}
+
+function sameFile(a, b) {
+  return a.dev === b.dev && sameFileMetadata(a, b);
+}
+
+async function matchesPath(path, entry, file) {
+  if (!entry.isFile() || !sameFileMetadata(entry, file)) return false;
+  if (process.platform !== 'win32' || entry.dev !== 0n) return entry.dev === file.dev;
+  if (file.dev === 0n) return false;
+
+  // Some Node versions on Windows omit the device ID from lstat(). Once the
+  // other metadata matches, use a second handle to check the device ID as well.
+  const handle = await open(path, READ_FLAGS);
+  try {
+    const current = await handle.stat(bigint);
+    return current.isFile() && sameFile(current, file);
+  } finally { await handle.close(); }
 }
 
 async function readChild(path) {
@@ -26,10 +44,10 @@ async function readChild(path) {
     const before = await handle.stat(bigint);
     const entry = await lstat(path, bigint);
     if (!before.isFile() || !entry.isFile()) throw new Error('Expected regular file, refusing symbolic link or directory: ' + path);
-    if (!sameFile(entry, before)) throw new Error('Replaced file: ' + path);
+    if (!(await matchesPath(path, entry, before))) throw new Error('Replaced file: ' + path);
     const bytes = await handle.readFile();
     if (!sameFile(before, await handle.stat(bigint)) || BigInt(bytes.length) !== before.size ||
-        !sameFile(before, await lstat(path, bigint))) throw new Error('Replaced file during read: ' + path);
+        !(await matchesPath(path, await lstat(path, bigint), before))) throw new Error('Replaced file during read: ' + path);
     return bytes;
   } finally { await handle.close(); }
 }

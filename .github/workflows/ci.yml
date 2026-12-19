@@ -149,6 +149,9 @@ jobs:
         include:
           - platform: Windows
             os: windows-2025
+          - platform: Windows (Node.js 22.14.0)
+            os: windows-2025
+            node: '22.14.0'
           - platform: macOS
             os: macos-15
     runs-on: ${{ matrix.os }}
@@ -159,7 +162,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
+          node-version-file: ${{ !matrix.node && '.nvmrc' || '' }}
           cache: npm
       - name: Install clean packages
         id: install
@@ -171,9 +175,12 @@ jobs:
           npm run build:sdk
       - name: Verify SDK filesystem integrity
         if: runner.os == 'Windows'
-        run: npm test -- --run scripts/sdk-distribution.test.mjs -t "filesystem integrity"
+        run: npm test -- --run scripts/sdk-distribution.test.mjs scripts/sdk-integrity-dev.test.mjs -t "filesystem integrity"
+      - name: Build the SDK on Windows with Node.js 22.14.0
+        if: matrix.node == '22.14.0'
+        run: npm run build:sdk
       - name: Run browser regressions
-        if: ${{ !cancelled() && runner.os == 'Windows' && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'Windows' && !matrix.node && steps.install.outcome == 'success' }}
         shell: bash
         run: *browser-regressions
 
