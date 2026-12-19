@@ -85,6 +85,43 @@ describe('recipe text editor', () => {
     expect(useStore.getState().steps.map((s) => s.opId)).toEqual(['to-hex']);
   });
 
+  it.each(['', '  \n\t'])('requires an explicit [] to clear the recipe instead of %j', (blank) => {
+    const before = useStore.getState();
+    type(blank);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('[]');
+    expect(button('Apply').disabled).toBe(true);
+    act(() => button('Apply').click());
+    expect(useStore.getState().steps).toBe(before.steps);
+    expect(useStore.getState().breakpoints).toBe(before.breakpoints);
+    expect(useStore.getState().selectedStepUid).toBe(before.selectedStepUid);
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it('warns about an inherited format without echoing it or blocking unrelated edits', () => {
+    const original = step('salsa20', 'legacy');
+    original.args.find((arg) => arg.name === 'Key')!.toggleValue = 'private-format';
+    act(() => useStore.setState({ steps: [original] }));
+    type(JSON.stringify([...JSON.parse(area().value), { op: 'to-hex' }]));
+
+    const status = container.querySelector('[role="status"]')!.textContent;
+    expect(status).toContain('Step 1');
+    expect(status).toContain('"Key"');
+    expect(status).not.toContain('private-format');
+    expect(area().hasAttribute('aria-invalid')).toBe(false);
+    expect(button('Apply').disabled).toBe(false);
+    act(() => button('Apply').click());
+    expect(useStore.getState().steps[0]).toEqual(original);
+    expect(useStore.getState().steps).toHaveLength(2);
+  });
+
+  it('clears a draft when reverting to the current recipe', () => {
+    const current = area().value;
+    type('[]');
+    type(current);
+    expect(useStore.getState().recipeDraft).toBeNull();
+    expect(button('Apply').disabled).toBe(true);
+  });
+
   it('keeps an unapplied draft across unmount and remount', () => {
     type('[{"op":"to-hex","args":{"Delimiter":"Colon"}}]');
     remount();
@@ -105,6 +142,16 @@ describe('recipe text editor', () => {
       expect(container.querySelector('[role="alert"]')!.textContent).toContain('recipe changed');
       expect(button('Apply')).toBeUndefined();
       expect(container.textContent).toContain('Run and Ctrl/⌘+Enter use the current recipe');
+      expect(useStore.getState().steps[0]!.disabled).toBe(true);
+    });
+
+    it('keeps the conflict when the draft returns to its original base', () => {
+      const { base } = useStore.getState().recipeDraft!;
+      type(base);
+      remount();
+      expect(area().value).toBe(base);
+      expect(button('Reload current recipe')).toBeDefined();
+      expect(button('Overwrite with draft').disabled).toBe(false);
       expect(useStore.getState().steps[0]!.disabled).toBe(true);
     });
 
@@ -170,6 +217,7 @@ describe('recipe text editor', () => {
   it('drops the selection and breakpoint of a removed step', () => {
     type('[]');
     act(() => button('Apply').click());
+    expect(useStore.getState().steps).toEqual([]);
     expect(useStore.getState().selectedStepUid).toBeNull();
     expect(useStore.getState().breakpoints).toEqual([]);
   });
