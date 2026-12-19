@@ -2,7 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bake, listOperations, type OperationDef, type RecipeStep } from '../engine';
 import { decodeShare, encodeShare, MAX_SHARE_BYTES, ShareTooLargeError } from './share';
-import { fromText, toText } from './recipeText';
+import { checkText, fromText, toText } from './recipeText';
 import { loadRecipes } from './recipes';
 
 let cached: OperationDef[] | null = null;
@@ -220,6 +220,111 @@ describe('recipe as text', () => {
     expect(fromText('[{"op":"nope"}]', all).error).toContain('nope');
     expect(fromText('[{"nope":1}]', all).error).toContain('"op"');
     expect(fromText('[{"op":"to-hex","args":{"Nope":1}}]', all).error).toContain('Nope');
+  });
+
+  it('keeps a chosen format switch through the text form', async () => {
+    const all = await ops();
+    const recipe = await steps('salsa20');
+    const key = recipe[0]!.args.find((a) => a.name === 'Key')!;
+    expect(key.toggleValue).toBe('Hex');
+    key.toggleValue = 'Base64';
+    key.value = 'c2VjcmV0';
+
+    const text = toText(recipe, all);
+    expect(JSON.parse(text)[0].toggles).toEqual({ Key: 'Base64' });
+
+    const back = fromText(text, all).steps![0]!.args.find((a) => a.name === 'Key')!;
+    expect(back.toggleValue).toBe('Base64');
+    expect(back.value).toBe('c2VjcmV0');
+  });
+
+  it('writes no toggles for a format switch left at its default', async () => {
+    const all = await ops();
+    expect(JSON.parse(toText(await steps('salsa20'), all))[0].toggles).toBeUndefined();
+  });
+
+  it('falls back to the default format for one the argument does not offer', async () => {
+    const all = await ops();
+    const text = JSON.stringify([{ op: 'salsa20', toggles: { Key: 'Klingon' } }]);
+    const key = fromText(text, all).steps![0]!.args.find((a) => a.name === 'Key')!;
+    expect(key.toggleValue).toBe('Hex');
+  });
+
+  it.each([
+    ['[{"op":"salsa20","toggles":[]}]', '"toggles" must be an object'],
+    ['[{"op":"to-hex","args":[]}]', '"args" must be an object'],
+    ['[[]]', 'not an object'],
+    ['[{"op":"to-hex","disabled":"true"}]', '"disabled" must be true or false'],
+    ['[{"op":"salsa20","toggles":{"Key":"InvalidFormat"}}]', 'format of "Key"'],
+    ['[{"op":"to-hex","args":{"Delimiter":"Nope"}}]', 'must be one of Space, None, Comma'],
+    ['[{"op":"to-hex","args":{"Delimiter":null}}]', '"Delimiter" must be one of'],
+    ['[{"op":"to-hex","disable":true}]', 'unknown property "disable"'],
+  ])('tells the editor what is wrong with %s', async (text, message) => {
+    expect(checkText(text, await ops(), []).error).toContain(message);
+  });
+
+  it('accepts a setting the step already holds, so it does not block other edits', async () => {
+    const all = await ops();
+    const before = await steps('salsa20');
+    before[0]!.args.find((a) => a.name === 'Key')!.toggleValue = 'Klingon';
+
+    const parsed = fromText(toText(before, all), all, before, { strict: true });
+    expect(parsed.error).toBeUndefined();
+    expect(parsed.steps![0]!.args.find((a) => a.name === 'Key')!.toggleValue).toBe('Klingon');
+  });
+
+  it('preserves an unused format from a share link only while it stays unchanged', async () => {
+    const all = await ops();
+    const original = await steps('to-hex');
+    original[0]!.args.find((a) => a.name === 'Delimiter')!.toggleValue = 'Legacy';
+    const shared = await decodeShare(await encodeShare(original, all), all);
+    const before = shared!.steps;
+    const text = toText([...before, ...(await steps('from-hex'))], all);
+    const parsed = fromText(text, all, before, { strict: true });
+    expect(parsed.steps?.[0]).toEqual(before[0]);
+    expect(parsed.steps?.[1]?.opId).toBe('from-hex');
+    expect(parsed.warning).toContain('"Delimiter"');
+    expect(parsed.warning).not.toContain('Legacy');
+    expect(fromText(text, all, [], { strict: true }).error).toContain('no format');
+    expect(fromText(text.replace('Legacy', 'Other'), all, before, { strict: true }).error)
+      .toContain('no format');
+  });
+
+  it('warns about an existing unsupported option until it is corrected', async () => {
+    const all = await ops();
+    const before = await steps('to-hex');
+    before[0]!.args.find((a) => a.name === 'Delimiter')!.value = 'Old';
+    const text = toText(before, all);
+    const parsed = fromText(text, all, before, { strict: true });
+    expect(parsed.steps).toEqual(before);
+    expect(parsed.warning).toContain('"Delimiter"');
+    expect(parsed.warning).not.toContain('Old');
+    const fixed = fromText(text.replace('Old', 'Comma'), all, before, { strict: true });
+    expect(fixed.error).toBeUndefined();
+    expect(fixed.warning).toBeUndefined();
+    expect(fromText(text.replace('Old', 'Other'), all, before, { strict: true }).error)
+      .toContain('must be one of');
+  });
+
+  it('rejects toggles for an unknown argument or one with no format switch', async () => {
+    const all = await ops();
+    expect(fromText('[{"op":"salsa20","toggles":{"Nope":"Hex"}}]', all).error).toContain('Nope');
+    expect(fromText('[{"op":"to-hex","toggles":{"Delimiter":"Hex"}}]', all).error).toContain(
+      'Delimiter',
+    );
+    expect(fromText('[{"op":"to-hex","toggles":[]}]', all).error).toContain('toggles');
+    expect(fromText('[{"op":"to-hex","toggles":"x"}]', all).error).toContain('toggles');
+  });
+
+  it('keeps the uid of a step whose position and operation are unchanged', async () => {
+    const all = await ops();
+    const before = await steps('to-hex', 'gunzip');
+    const text = JSON.stringify([{ op: 'to-hex', args: { Delimiter: 'Comma' } }, { op: 'from-hex' }]);
+
+    const after = fromText(text, all, before).steps!;
+    expect(after[0]!.uid).toBe(before[0]!.uid);
+    expect(after[1]!.uid).not.toBe(before[1]!.uid);
+    expect(fromText(text, all).steps![0]!.uid).not.toBe(before[0]!.uid);
   });
 
   it('treats empty text as an empty recipe', async () => {

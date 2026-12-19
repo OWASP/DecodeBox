@@ -13,7 +13,7 @@ export const t = {
 
   header: {
     commandEmpty: 'DecodeBox — search operations',
-    commandSteps: (n: number) => `recipe.yaml — ${n} step${n === 1 ? '' : 's'}`,
+    commandSteps: (n: number) => `recipe.json — ${n} step${n === 1 ? '' : 's'}`,
     download: 'Download DecodeBox',
     documentation: 'Documentation',
     menu: 'Main menu',
@@ -139,7 +139,39 @@ export const t = {
     showText: 'Edit the recipe as text',
     showVisual: 'Back to the step list',
     textLabel: 'Recipe as JSON',
-    textHint: 'Edit as JSON. Only arguments that differ from the default are shown.',
+    textHint: 'Edit as JSON. Only settings that differ from the default are shown.',
+    applyText: 'Apply',
+    discardText: 'Discard changes',
+    textUnchanged: 'No changes yet.',
+    textReady: 'Ready to apply.',
+    textRunNote: 'Run and Ctrl/⌘+Enter use the current recipe, not this draft.',
+    textConflict:
+      'The recipe changed after you started editing. Reload it and lose your draft, or overwrite it with your draft.',
+    textReload: 'Reload current recipe',
+    textOverwrite: 'Overwrite with draft',
+    textPending: 'Unapplied JSON draft. Run uses the recipe shown here.',
+    textWarning: (n: number, name: string) =>
+      `Step ${n} has an unsupported setting for "${name}". You can keep it unchanged and apply other edits.`,
+    textError: {
+      empty: 'Enter a JSON array of steps. Use [] to clear the recipe.',
+      notJson: (detail: string) => `Not valid JSON. ${detail}`,
+      notArray: 'The recipe must be an array of steps.',
+      notObject: (n: number) => `Step ${n} is not an object.`,
+      unknownKey: (n: number, key: string) => `Step ${n}: unknown property "${key}".`,
+      noOp: (n: number) => `Step ${n} has no "op" name.`,
+      unknownOp: (n: number, op: string) => `Step ${n}: no operation called "${op}".`,
+      mustBeObject: (n: number, key: string) => `Step ${n}: "${key}" must be an object.`,
+      disabledType: (n: number) => `Step ${n}: "disabled" must be true or false.`,
+      unknownArg: (n: number, op: string, name: string) =>
+        `Step ${n}: "${op}" has no argument "${name}".`,
+      badOption: (n: number, name: string, allowed: string) =>
+        `Step ${n}: "${name}" must be one of ${allowed}.`,
+      badValue: (n: number, name: string) =>
+        `Step ${n}: "${name}" has a value that is not allowed.`,
+      noFormat: (n: number, name: string) => `Step ${n}: "${name}" has no format to switch.`,
+      badFormat: (n: number, name: string, allowed: string) =>
+        `Step ${n}: the format of "${name}" must be one of ${allowed}.`,
+    },
     stepFailed: (n: number) => `Step ${n} failed`,
   },
 

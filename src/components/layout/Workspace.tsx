@@ -66,8 +66,8 @@ export function Workspace() {
                 tabs={[
                   {
                     id: 'recipe',
-                    name: 'recipe.yaml',
-                    kind: 'yaml',
+                    name: 'recipe.json',
+                    kind: 'json',
                     dirty: steps.length > 0,
                   },
                 ]}
