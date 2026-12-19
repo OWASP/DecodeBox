@@ -260,7 +260,7 @@ describe('recipe as text', () => {
     ['[{"op":"to-hex","args":{"Delimiter":null}}]', '"Delimiter" must be one of'],
     ['[{"op":"to-hex","disable":true}]', 'unknown property "disable"'],
   ])('tells the editor what is wrong with %s', async (text, message) => {
-    expect(checkText(text, await ops(), [])).toContain(message);
+    expect(checkText(text, await ops(), []).error).toContain(message);
   });
 
   it('accepts a setting the step already holds, so it does not block other edits', async () => {
@@ -271,6 +271,39 @@ describe('recipe as text', () => {
     const parsed = fromText(toText(before, all), all, before, { strict: true });
     expect(parsed.error).toBeUndefined();
     expect(parsed.steps![0]!.args.find((a) => a.name === 'Key')!.toggleValue).toBe('Klingon');
+  });
+
+  it('preserves an unused format from a share link only while it stays unchanged', async () => {
+    const all = await ops();
+    const original = await steps('to-hex');
+    original[0]!.args.find((a) => a.name === 'Delimiter')!.toggleValue = 'Legacy';
+    const shared = await decodeShare(await encodeShare(original, all), all);
+    const before = shared!.steps;
+    const text = toText([...before, ...(await steps('from-hex'))], all);
+    const parsed = fromText(text, all, before, { strict: true });
+    expect(parsed.steps?.[0]).toEqual(before[0]);
+    expect(parsed.steps?.[1]?.opId).toBe('from-hex');
+    expect(parsed.warning).toContain('"Delimiter"');
+    expect(parsed.warning).not.toContain('Legacy');
+    expect(fromText(text, all, [], { strict: true }).error).toContain('no format');
+    expect(fromText(text.replace('Legacy', 'Other'), all, before, { strict: true }).error)
+      .toContain('no format');
+  });
+
+  it('warns about an existing unsupported option until it is corrected', async () => {
+    const all = await ops();
+    const before = await steps('to-hex');
+    before[0]!.args.find((a) => a.name === 'Delimiter')!.value = 'Old';
+    const text = toText(before, all);
+    const parsed = fromText(text, all, before, { strict: true });
+    expect(parsed.steps).toEqual(before);
+    expect(parsed.warning).toContain('"Delimiter"');
+    expect(parsed.warning).not.toContain('Old');
+    const fixed = fromText(text.replace('Old', 'Comma'), all, before, { strict: true });
+    expect(fixed.error).toBeUndefined();
+    expect(fixed.warning).toBeUndefined();
+    expect(fromText(text.replace('Old', 'Other'), all, before, { strict: true }).error)
+      .toContain('must be one of');
   });
 
   it('rejects toggles for an unknown argument or one with no format switch', async () => {
