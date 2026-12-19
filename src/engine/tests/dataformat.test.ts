@@ -515,6 +515,44 @@ describe('character sets', () => {
     ).toBe('80');
   });
 
+  it('encodes and decodes four-byte GB18030 sequences', async () => {
+    expect(
+      outputHex(await rawRun('𠀀', ['encode-text', { Encoding: 'GB18030 (Simplified Chinese)' }])),
+    ).toBe('95328236');
+    expect(
+      await run('95328236', 'from-hex', [
+        'decode-text',
+        { Encoding: 'GB18030 (Simplified Chinese)' },
+      ]),
+    ).toBe('𠀀');
+
+    const samples = [
+      'A',
+      '€',
+      '中文',
+      '\u0080',
+      '\uE7C7',
+      '𐀀',
+      '𠀀',
+      '😀',
+      '\u{10FFFF}',
+      'A中文𠀀😀!',
+    ];
+    for (const sample of samples) {
+      const encoded = await rawRun(sample, [
+        'encode-text',
+        { Encoding: 'GB18030 (Simplified Chinese)' },
+      ]);
+      const hex = outputHex(encoded);
+      expect(
+        await run(hex, 'from-hex', [
+          'decode-text',
+          { Encoding: 'GB18030 (Simplified Chinese)' },
+        ]),
+      ).toBe(sample);
+    }
+  });
+
   it('lists every reading when the encoding is unknown', async () => {
     const report = await run('93fa967b8cea', 'from-hex', 'text-encoding-brute-force');
     expect(report).toContain('日本語');
