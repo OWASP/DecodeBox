@@ -26,59 +26,59 @@ export function parseIPv4(text: string): number {
 // Same rule as packets.ts: four 0-255 octets, no leading zeros or spaces.
 const EMBEDDED_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 
-function embeddedIPv4ToHex(text: string): string {
-  const mixed = /^(.*:)([^:]*\.[^:]*)$/.exec(text);
-  if (!mixed) return text;
-  if (!EMBEDDED_IPV4.test(mixed[2]!)) {
-    throw new OperationError(`'${mixed[2]}' is not an IPv4 address.`);
+// Return the groups or the diagnostic. Only operations that require an address throw.
+function parseIPv6(text: string): string[] | string {
+  const mixed = text.includes('.') && /^(.*:)([^:]*\.[^:]*)$/.exec(text);
+  if (mixed) {
+    if (!EMBEDDED_IPV4.test(mixed[2]!)) return `'${mixed[2]}' is not an IPv4 address.`;
+    const value = parseIPv4(mixed[2]!);
+    text = `${mixed[1]}${(value >>> 16).toString(16)}:${(value & 0xffff).toString(16)}`;
   }
-  const value = parseIPv4(mixed[2]!);
-  return `${mixed[1]}${(value >>> 16).toString(16)}:${(value & 0xffff).toString(16)}`;
+
+  let groups: string[];
+  if (text.includes('::')) {
+    const halves = text.split('::');
+    if (halves.length > 2) return 'An IPv6 address may contain only one "::".';
+
+    // Keep empty groups so a stray ':' or ':::' fails the group check below.
+    const head = halves[0] ? halves[0].split(':') : [];
+    const tail = halves[1] ? halves[1].split(':') : [];
+    const missing = 8 - head.length - tail.length;
+    if (missing < 0) return 'Too many groups for an IPv6 address.';
+    if (missing === 0) return 'The "::" in an IPv6 address must stand for at least one group.';
+    groups = [...head, ...Array<string>(missing).fill('0'), ...tail];
+  } else {
+    groups = text.split(':');
+    if (groups.length !== 8) return 'A full IPv6 address needs eight groups.';
+  }
+
+  for (const group of groups) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(group)) return `'${group}' is not a valid IPv6 group.`;
+  }
+  return groups;
 }
 
 export function expandIPv6(text: string): string {
-  const trimmed = embeddedIPv4ToHex(text.trim());
-  const halves = trimmed.split('::');
-  if (halves.length > 2) throw new OperationError('An IPv6 address may contain only one "::".');
-
-  // Keep empty groups so a stray ':' (leading, trailing or ':::') fails the group check below.
-  const readGroups = (part: string): string[] => (part === '' ? [] : part.split(':'));
-  const head = readGroups(halves[0] as string);
-  const tail = halves.length === 2 ? readGroups(halves[1] as string) : [];
-  const missing = 8 - head.length - tail.length;
-
-  if (halves.length === 1 && head.length !== 8) {
-    throw new OperationError('A full IPv6 address needs eight groups.');
-  }
-  if (missing < 0) throw new OperationError('Too many groups for an IPv6 address.');
-  if (halves.length === 2 && missing < 1) {
-    throw new OperationError('The "::" in an IPv6 address must stand for at least one group.');
-  }
-
-  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail];
-  return groups
-    .map((group) => {
-      if (!/^[0-9a-fA-F]{1,4}$/.test(group)) {
-        throw new OperationError(`'${group}' is not a valid IPv6 group.`);
-      }
-      return group.toLowerCase().padStart(4, '0');
-    })
-    .join(':');
+  const groups = parseIPv6(text.trim());
+  if (typeof groups === 'string') throw new OperationError(groups);
+  return groups.map((group) => group.toLowerCase().padStart(4, '0')).join(':');
 }
 
-// Do not split at defanged separators, even before an escaped colon.
-// Only a period or an ellipsis may separate the address from a text boundary.
-export const IPV6_CANDIDATE =
-  /(?<![\w:.]|[([{][.:][)\]}]\\?)[a-f\d]*:[a-f\d]*:[a-f\d:.]*(?<!\.)(?![([{][.:][)\]}])(?=(?:\.{3}|\.)?(?![\w:.]))/gi;
+// A standalone label must contain a non-hex letter. Never restart inside an address.
+const START = /(?<![\w:.]|[([{][.:][)\]}]\\?)/;
+const LABEL = /(?<=(?:^|[\s,;])[a-f]*[g-z][a-z]*:)(?=[a-f\d])/;
+// Leave a single colon before whitespace or end of input outside the match, keeping "::".
+const ADDRESS = /[a-f\d]*:[a-f\d]*:[a-f\d:.]*(?<!\.|[^:]:)/;
+const END = /(?![([{][.:][)\]}])(?=(?:\.{3}|\.)?(?![\w:.])|(?<!:):(?=\s|$))/;
+
+export const IPV6_CANDIDATE = new RegExp(
+  `(?:${START.source}|${LABEL.source})${ADDRESS.source}${END.source}`,
+  'gi',
+);
 
 export function isIPv6(text: string): boolean {
+  // Without "::", even eight single-digit groups need seven separators.
+  if (text.length < 15 && !text.includes('::')) return false;
   // At most six four-digit groups, six colons and a 15-character IPv4 tail.
-  if (text.length > 45 || !text.includes(':')) return false;
-  try {
-    expandIPv6(text);
-    return true;
-  } catch (error) {
-    if (error instanceof OperationError) return false;
-    throw error;
-  }
+  return text.length <= 45 && text.includes(':') && Array.isArray(parseIPv6(text.trim()));
 }

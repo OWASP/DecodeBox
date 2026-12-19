@@ -146,6 +146,39 @@ describe('IPv6 extraction', () => {
     expect(identifyArtefact(text).map((m) => m.name)).not.toContain('IPv6 address');
   });
 
+  it.each<[string, string[]]>([
+    ['ping fe80::1: no route', ['fe80::1']],
+    ['Connection from 2001:db8::1: refused', ['2001:db8::1']],
+    ['src:2001:db8::1 dst:fe80::2', ['2001:db8::1', 'fe80::2']],
+    ['inet6 addr:fe80::1/64', ['fe80::1']],
+    ['peer:FE80::1: ::ffff:192.0.2.1:', ['FE80::1', '::ffff:192.0.2.1']],
+    ['src:2001:db8:: 1:2:3:4:5:6:7:8:', ['2001:db8::', '1:2:3:4:5:6:7:8']],
+    ['https://[invalid:fe80::1]/ [zzzz:2001:db8::1] fe80::1:2::3', []],
+    ['12345:fe80::1 abcde:fe80::1 2001:zzzz:fe80::1 :fe80::1', []],
+    ['src:2001:db8:::1 dst:1::2::3 fe80::1:zzzz fe80::1:: ::1[:]bad', []],
+  ])('distinguishes labels and log punctuation from address groups in %s', async (text, expected) => {
+    await check(text, expected);
+  });
+
+  it('finds adjacent labelled fields without splitting a malformed address', async () => {
+    await check('src:fe80::1,dst:fe80::2;addr:2001:db8::1/64', ['fe80::1', 'fe80::2', '2001:db8::1']);
+    await check('src:1::2::3,destination:fe80::2;source:12345:db8::1', ['fe80::2']);
+  });
+
+  it('keeps short compressed addresses and the shortest uncompressed form', async () => {
+    await check('1:2:3 :: ::1 1:2:3:4:5:6:7:8', ['::', '::1', '1:2:3:4:5:6:7:8']);
+    expect(await failure(':1:2:3:4:5:6:7', 'expand-ipv6')).toBe("'' is not a valid IPv6 group.");
+  });
+
+  it('keeps malformed input errors for expansion and compression', async () => {
+    for (const op of ['expand-ipv6', 'compress-ipv6']) {
+      expect(await failure('1:2:3', op)).toBe('A full IPv6 address needs eight groups.');
+      expect(await failure('1::2::3', op)).toBe('An IPv6 address may contain only one "::".');
+      expect(await failure('fe80::1:', op)).toBe("'' is not a valid IPv6 group.");
+      expect(await failure('::ffff:192.0.2.256', op)).toBe("'192.0.2.256' is not an IPv4 address.");
+    }
+  });
+
   it('keeps addresses separate from punctuation, brackets and ports', async () => {
     await check(
       '[::1] (::1) [2001:db8::1] [2001:db8::1]:443 https://[2001:db8::1]:443/path',
