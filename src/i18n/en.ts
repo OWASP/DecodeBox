@@ -150,7 +150,10 @@ export const t = {
     textReload: 'Reload current recipe',
     textOverwrite: 'Overwrite with draft',
     textPending: 'Unapplied JSON draft. Run uses the recipe shown here.',
+    textWarning: (n: number, name: string) =>
+      `Step ${n} has an unsupported setting for "${name}". You can keep it unchanged and apply other edits.`,
     textError: {
+      empty: 'Enter a JSON array of steps. Use [] to clear the recipe.',
       notJson: (detail: string) => `Not valid JSON. ${detail}`,
       notArray: 'The recipe must be an array of steps.',
       notObject: (n: number) => `Step ${n} is not an object.`,
