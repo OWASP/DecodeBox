@@ -336,6 +336,7 @@ export const useStore = create<State>((set, get) => ({
         analysis: null,
         ctf: null,
         bakeResult: null,
+        pausedAt: null,
       });
     }
   },
@@ -364,6 +365,7 @@ export const useStore = create<State>((set, get) => ({
       analysis: null,
       ctf: null,
       bakeResult: null,
+      pausedAt: null,
       whyOpen: false,
       suggestionDismissed: false,
       stale: false,
@@ -818,14 +820,34 @@ export const useStore = create<State>((set, get) => ({
 }));
 
 /*
- * A run belongs to the steps it started with. Once they change, its result must
- * not land, whether or not another run follows.
+ * A run belongs to the input and the steps it started on. When either changes
+ * (the input, its encoding, or the recipe's steps), whatever is still running
+ * is for something else: it must not put its output back, and it must not
+ * leave `baking` set because it returns before the cleanup a finished run does.
+ *
+ * Watching the values, not the setters, covers every way they can change
+ * (typing, Clear, a new encoding, moving the output to the input, re-wrapping,
+ * applying or loading a recipe) and leaves a run alone when they are set to
+ * what they already were. A change is noticed here, not when the next run
+ * starts, so a run cannot finish inside the auto-run delay and slip in.
+ *
+ * What a dropped run would have written is left as it was, so `bakeResult` and
+ * `pausedAt` still describe each other. The setters that clear the output clear
+ * `pausedAt` with it.
  */
+function runsInvalidatedBy(state: State, previous: State): boolean {
+  return (
+    state.steps !== previous.steps ||
+    state.input !== previous.input ||
+    state.inputEncoding !== previous.inputEncoding
+  );
+}
+
 useStore.subscribe((state, previous) => {
-  if (state.steps === previous.steps) return;
+  if (!runsInvalidatedBy(state, previous)) return;
   bakeToken += 1;
 
-  const empty = state.steps.length === 0;
+  const empty = state.steps !== previous.steps && state.steps.length === 0;
   // A draft that now matches the recipe has nothing left to apply.
   const settled =
     state.recipeDraft !== null && state.recipeDraft.text === toText(state.steps, state.operations);
