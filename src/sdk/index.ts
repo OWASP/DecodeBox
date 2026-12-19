@@ -103,6 +103,24 @@ export class DecodeBoxError extends Error {
     super(message);
   }
 }
+
+const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+
+const getTypedArrayTag = Object.getOwnPropertyDescriptor(
+  typedArrayPrototype,
+  Symbol.toStringTag,
+)!.get!;
+
+const getTypedArrayByteLength = Object.getOwnPropertyDescriptor(
+  typedArrayPrototype,
+  'byteLength',
+)!.get!;
+
+const getArrayBufferByteLength = Object.getOwnPropertyDescriptor(
+  ArrayBuffer.prototype,
+  'byteLength',
+)!.get!;
+
 const MAX_INPUT = 4 * 1024 * 1024;
 const MAX_STEPS = 128;
 const bad = (message: string): never => {
@@ -117,10 +135,39 @@ function inputOf(value: Input) {
     checkLength(value.length, MAX_INPUT);
     return value;
   }
-  if (!(value instanceof Uint8Array || value instanceof ArrayBuffer))
+
+  let typedArrayTag: string | undefined;
+
+  try {
+    typedArrayTag = getTypedArrayTag.call(value);
+  } catch {
+    // Not a valid typed array.
+  }
+
+  const isUint8Array = typedArrayTag === 'Uint8Array';
+
+  let arrayBufferByteLength: number | undefined;
+
+  try {
+    arrayBufferByteLength = getArrayBufferByteLength.call(value);
+  } catch {
+    // Not an ArrayBuffer.
+  }
+
+  const isArrayBuffer = arrayBufferByteLength !== undefined;
+
+  if (!isUint8Array && !isArrayBuffer)
     return bad('Expected a string, Uint8Array or ArrayBuffer.');
-  checkLength(value.byteLength, MAX_INPUT);
-  return bytesToLatin1(value instanceof Uint8Array ? value : new Uint8Array(value));
+
+  const size = isUint8Array
+    ? getTypedArrayByteLength.call(value)
+    : arrayBufferByteLength!;
+
+  checkLength(size, MAX_INPUT);
+
+  return bytesToLatin1(
+    isUint8Array ? (value as Uint8Array) : new Uint8Array(value as ArrayBuffer),
+  );
 }
 function record(value: unknown): value is Record<string, unknown> {
   return (
