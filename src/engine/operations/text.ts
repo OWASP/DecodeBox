@@ -28,6 +28,9 @@ function delimiter(name: string): string {
 
 const DELIMITER_OPTIONS = Object.keys(DELIMITERS);
 
+const INLINE_WS = /[^\S\r\n\u2028\u2029]/.source;
+const LINE_NUMBER_PREFIX = new RegExp(`^${INLINE_WS}*\\d+(?:[:.)]${INLINE_WS}?|${INLINE_WS})`, 'gm');
+
 const SMART_CHARACTERS: Record<string, string> = {
   '“': '"',
   '”': '"',
@@ -419,7 +422,7 @@ export const textOperations: Operation[] = [
     description: 'Strips a leading line number from every line.',
     aliases: ['unnumber lines'],
     args: [],
-    run: (input) => input.replace(/^\s*\d+[:.)\s]\s?/gm, ''),
+    run: (input) => input.replace(LINE_NUMBER_PREFIX, ''),
   },
   {
     id: 'escape-smart-characters',

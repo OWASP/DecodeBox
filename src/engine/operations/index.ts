@@ -116,6 +116,7 @@ const READS_TEXT = new Set<string>([
   'count-occurrences',
   'regular-expression',
   'wrap-lines',
+  'remove-line-numbers',
   'levenshtein-distance',
   'fuzzy-match',
   'to-snake-case',

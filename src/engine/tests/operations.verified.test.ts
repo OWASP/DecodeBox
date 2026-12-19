@@ -474,6 +474,20 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(await refusal('1234567😀x', ['wrap-lines', { Width: 8.5 }])).toMatch(/whole number/);
   });
 
+  it('Remove line numbers keeps blank lines and indentation', async () => {
+    const input = 'first\n\n  second\n\tthird\n';
+    expect(await roundTrip(input, 'add-line-numbers', 'remove-line-numbers')).toBe(input);
+    expect(await text('1\u00a0  café', 'remove-line-numbers')).toBe('  café');
+  });
+
+  it.each([
+    ['LF', '\n'], ['CRLF', '\r\n'], ['CR', '\r'],
+    ['U+2028', '\u2028'], ['U+2029', '\u2029'],
+  ])('Remove line numbers preserves %s line breaks', async (_, eol) => {
+    const numbered = [' 1: a', '2.', '3) b', '', '42', '4 c'].join(eol);
+    expect(await text(numbered, 'remove-line-numbers')).toBe(['a', '', 'b', '', '42', 'c'].join(eol));
+  });
+
   it('identifier conventions keep letters beyond ASCII', async () => {
     expect(await text('café au lait', 'to-kebab-case')).toBe('café-au-lait');
     expect(await text('café au lait', 'to-snake-case')).toBe('café_au_lait');
@@ -491,6 +505,7 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(toHex(await bytesOut(fromHex('41ff008041e9'), find))).toBe('42ff008042e9');
     expect(toHex(await bytesOut(fromHex('41ff0080'), 'reverse'))).toBe('8000ff41');
     expect(toHex(await bytesOut(fromHex('41ff0a42'), ['filter-lines', { Pattern: 'A' }]))).toBe('41ff');
+    expect(toHex(await bytesOut('1 ' + fromHex('ff0080'), 'remove-line-numbers'))).toBe('ff0080');
   });
 
   it('no text operation turns non-ASCII input into invalid UTF-8', async () => {
