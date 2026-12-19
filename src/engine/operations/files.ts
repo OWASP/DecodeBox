@@ -624,7 +624,12 @@ export const fileOperations: Operation[] = [
           throw new OperationError('The data URI payload is not valid Base64.');
         }
       }
-      return decodeURIComponent(payload);
+      if (/%(?![0-9a-fA-F]{2})/.test(payload)) {
+        throw new OperationError('The data URI payload contains an invalid percent-escape sequence.');
+      }
+      return payload.replace(/%([0-9a-fA-F]{2})/g, (_, hex: string) =>
+        String.fromCharCode(parseInt(hex, 16)),
+      );
     },
     detection: {
       formatName: 'Data URI',

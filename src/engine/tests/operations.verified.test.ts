@@ -131,6 +131,13 @@ describe('text and encoding operations give the published answers', () => {
     expect(await text('data:text/plain;base64,aGVsbG8=', 'from-data-uri')).toBe('hello');
   });
 
+  it('From Data URI preserves raw percent-encoded bytes', async () => {
+    expect(await text('data:text/plain,%C3%A9', 'from-data-uri', 'to-hex')).toBe('c3 a9');
+    expect(await text('data:text/plain;base64,w6k=', 'from-data-uri', 'to-hex')).toBe('c3 a9');
+    expect(await text('data:application/octet-stream,%FF', 'from-data-uri', 'to-hex')).toBe('ff');
+    expect(await refusal('data:text/plain,%ZZ', 'from-data-uri')).toMatch(/percent-escape/);
+  });
+
   it('JSON escaping survives a round trip and really escapes', async () => {
     const source = 'a"b\\c\nd';
     const escaped = await text(source, 'json-escape');
