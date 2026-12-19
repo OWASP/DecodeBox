@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { extractIndicators } from '../analysis/indicators';
+import { identifyArtefact } from '../detection/artefacts';
 import { bake } from '../index';
 import { getOperation } from '../operations';
 import type { Recipe } from '../types';
@@ -111,5 +113,92 @@ describe('cidr-range', () => {
     expect(await failure('192.168.001.0/24', 'cidr-range')).toContain('leading zero');
     expect(await run('10.0.0.0/8', 'cidr-range')).toContain('Network:    10.0.0.0/8');
     expect(await run('0.0.0.0/0', 'cidr-range')).toContain('Network:    0.0.0.0/0');
+  });
+});
+
+describe('IPv6 extraction', () => {
+  const indicators = (text: string) =>
+    extractIndicators(text, 0, 'Input').filter((indicator) => indicator.kind === 'ipv6');
+
+  async function check(text: string, expected: string[]) {
+    expect.soft(indicators(text).map((i) => i.value)).toEqual(expected);
+    expect.soft(await run(text, ['extract-ipv6', { Unique: false }])).toBe(expected.join('\n') || '(nothing found)');
+  }
+
+  it.each([
+    '::1', '::', '2001:db8::', '::ffff:192.0.2.1', 'fe80::1', '2001:db8::1',
+    '2001:0db8:0000:0000:0000:ff00:0042:8329', '2001:db8:0:0:0:ff00:42:8329',
+    '1:2:3:4:5:6:7:8', '1:2:3:4:5:6:7::', '::1:2:3:4:5:6:7',
+    '::192.0.2.1', '2001:db8::192.0.2.1', 'FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF:FFFF',
+  ])('recognises the complete address %s', async (address) => {
+    await check(address, [address]);
+    expect(identifyArtefact(address).map((m) => m.name)).toContain('IPv6 address');
+  });
+
+  it.each([
+    '2001:db8:::1', '1:2:3:4:5:6:7::8', '12345:db8::1', '1::2::3', ':::', ':::1', '1:::',
+    '2001:db8::1::2', '1:2:3:4:5:6:7:8:9', '1:2:3:4:5:6:7', '2001:db8:zzzz::1',
+    '::ffff:192.0.2.256', '::ffff:999.999.999.999', '::ffff:192.0.2', '::ffff:192.0.02.1',
+    '11:02:14', '12:34:56', '00:00:00', 'AA:BB:CC:DD:EE:FF', '00:11:22:33:44:55',
+    '16:9', '4:3', '192.0.2.1', 'ordinary text', '',
+  ])('does not report IPv6 fragments in "%s"', async (text) => {
+    await check(text, []);
+    expect(identifyArtefact(text).map((m) => m.name)).not.toContain('IPv6 address');
+  });
+
+  it('keeps addresses separate from punctuation, brackets and ports', async () => {
+    await check(
+      '[::1] (::1) [2001:db8::1] [2001:db8::1]:443 https://[2001:db8::1]:443/path',
+      ['::1', '::1', '2001:db8::1', '2001:db8::1', '2001:db8::1'],
+    );
+    await check('Address: 2001:db8::1, ::1. IPv6 = fe80::1', ['2001:db8::1', '::1', 'fe80::1']);
+  });
+
+  it('skips malformed tokens in prose without losing nearby addresses', async () => {
+    await check(
+      'Client ::1 connected to [2001:db8::1]:443. Invalid 2001:db8:::1. ' +
+        'Mapped ::ffff:192.0.2.1 observed at 11:02:14. Malformed 12345:db8::1. Interface fe80::1.',
+      ['::1', '2001:db8::1', '::ffff:192.0.2.1', 'fe80::1'],
+    );
+  });
+
+  it('preserves spelling and order, removing duplicates only when requested', async () => {
+    const text = 'FE80::1 ::1 FE80::1 fe80::1';
+    expect(await run(text, 'extract-ipv6')).toBe('FE80::1\n::1\nfe80::1');
+    expect(await run(text, ['extract-ipv6', { Unique: false }])).toBe(text.replaceAll(' ', '\n'));
+  });
+
+  it.each(['::1[:]::2', '::1[:]\\::2', '2001:db8[:]fe80::1', '::1[:]zzzz', 'zzzz(:)fe80::1', '::1{:}bad'])(
+    'does not split partially defanged IPv6 tokens at a colon in %s',
+    async (text) => check(text, []),
+  );
+
+  it('keeps refanging explicit and still finds separate addresses', async () => {
+    await check('2001[:]db8::1 [::2] ::1[:] ::3', ['::2', '::3']);
+    expect(await run('2001[:]db8::1', 'refang', 'extract-ipv6')).toBe('2001:db8::1');
+  });
+
+  it('allows sentence-ending ellipses without accepting broken dotted tails', async () => {
+    await check('::1... 2001:db8::1… ::ffff:192.0.2.1...', ['::1', '2001:db8::1', '::ffff:192.0.2.1']);
+    await check('::1...2 ::ffff:192..0.2.1 ::ffff:192.0.2.1...256', []);
+  });
+
+  it('does not truncate a mapped address at a defanged dot', async () => {
+    await check('::ffff:192[.]0[.]2[.]1 ::ffff:192(.)0(.)2(.)1 ::ffff:192{.}0{.}2{.}1', []);
+  });
+
+  it('does not treat the end of the analysis sample as a token boundary', () => {
+    const text = '::1'.padStart(256 * 1024) + '2345';
+    expect(indicators(text)).toEqual([]);
+    expect(indicators('::1'.padStart(256 * 1024) + '...2')).toEqual([]);
+    expect(indicators('::1'.padStart(256 * 1024) + '. next')[0]?.value).toBe('::1');
+  });
+
+  it('defangs colons and still reports the embedded IPv4 separately', async () => {
+    const text = '::ffff:192.0.2.1';
+    const defanged = '[:][:]ffff[:]192.0.2.1';
+    expect(indicators(text)[0]?.defanged).toBe(defanged);
+    expect(await run(defanged, 'refang')).toBe(text);
+    expect(extractIndicators(text, 0, 'Input').find((i) => i.kind === 'ipv4')?.value).toBe('192.0.2.1');
   });
 });
