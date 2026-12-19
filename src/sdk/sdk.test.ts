@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import sdk from './index';
 import { browserProvider } from '../engine/runtime/browser';
@@ -9,6 +10,68 @@ describe('public SDK v1', () => {
     expect(sdk.engineVersion).toMatch(/^\d+\.\d+\.\d+/);
     expect(typeof sdk.buildId).toBe('string');
     expect(sdk.buildId.length).toBeGreaterThan(0);
+  });
+  it('accepts cross-realm Uint8Array inputs', async () => {
+    const foreignBytes = runInNewContext(
+      'new Uint8Array([65, 66, 67])',
+    );
+
+    await expect(sdk.detect(foreignBytes)).resolves.toBeDefined();
+  });
+
+  it('accepts cross-realm ArrayBuffer inputs', async () => {
+    const foreignBuffer = runInNewContext(
+      'new Uint8Array([65, 66, 67]).buffer',
+    );
+
+    await expect(sdk.detect(foreignBuffer)).resolves.toBeDefined();
+  });
+
+  it('rejects cross-realm Int16Array inputs', async () => {
+    const foreignBytes = runInNewContext(
+      'new Int16Array([65, 66, 67])',
+    );
+
+    await expect(sdk.detect(foreignBytes)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('rejects cross-realm DataView inputs', async () => {
+    const foreignView = runInNewContext(
+      'new DataView(new ArrayBuffer(3))',
+    );
+
+    await expect(sdk.detect(foreignView)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('preserves byte boundaries of cross-realm Uint8Array views', async () => {
+    const foreignBytes = runInNewContext(`
+      const buffer = new Uint8Array([10, 20, 65, 66, 67, 30, 40]);
+      buffer.subarray(2, 5);
+    `);
+
+    const result = await sdk.bake(foreignBytes, []);
+
+    expect(result.error).toBeUndefined();
+    expect(result.output).toBe('ABC');
+  });
+
+  it('rejects null and spoofed Uint8Array inputs', async () => {
+    await expect(sdk.detect(null as never)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+
+    const fakeBytes = {
+      [Symbol.toStringTag]: 'Uint8Array',
+      byteLength: 3,
+    };
+
+    await expect(sdk.detect(fakeBytes as never)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
   });
   it('returns detached definitions and accepts engine recipes returned by detection', async () => {
     const op = sdk.getOperation('to-base64')!;
