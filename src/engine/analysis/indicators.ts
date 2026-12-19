@@ -1,3 +1,4 @@
+import { IPV6_CANDIDATE, isIPv6 } from '../core/ip';
 import type { Indicator, IndicatorKind } from './types';
 
 
@@ -25,16 +26,8 @@ const RULES: Rule[] = [
   },
   {
     kind: 'ipv6',
-    /*
-     * The old rule asked for three or more colon-separated hex groups, which
-     * is also the shape of a clock: `11:02:14` in a log timestamp was being
-     * reported as an IPv6 address, and `fe80::1` was not reported at all.
-     * An address is either written out in full, with eight groups, or
-     * compressed with exactly one `::` — and nothing else counts.
-     */
-    pattern: /\b(?:[0-9a-fA-F]{1,4}:{1,2}){1,7}[0-9a-fA-F]{1,4}\b/g,
-    reject: (value) =>
-      value.includes('::') ? value.split('::').length > 2 : value.split(':').length !== 8,
+    pattern: IPV6_CANDIDATE,
+    reject: (value) => !isIPv6(value),
   },
   {
     kind: 'domain',
@@ -114,7 +107,10 @@ export function extractIndicators(text: string, depth: number, path: string): In
 
   for (const rule of RULES) {
     let count = 0;
-    for (const match of sample.matchAll(rule.pattern)) {
+    // Check for a defanged separator or the character after an ellipsis at the cutoff.
+    const source = rule.kind === 'ipv6' ? text.slice(0, sample.length + 4) : sample;
+    for (const match of source.matchAll(rule.pattern)) {
+      if (match.index + match[0].length > sample.length) break;
       const value = clip(match[0].trim());
       if (value.length === 0) continue;
       if (rule.reject?.(value)) continue;
