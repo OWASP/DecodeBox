@@ -1,4 +1,5 @@
 import { OperationError } from '../types';
+import { checkSize } from '../runtime/limits';
 import { removeAll } from '../core/strip';
 import { arg, type Operation } from './types';
 
@@ -405,14 +406,16 @@ export const textOperations: Operation[] = [
       const start = Number(arg(args, 'Start at', 1));
       const separator = String(arg(args, 'Separator', ' '));
       const zeros = Boolean(arg(args, 'Pad with zeros', false));
-      const lines = input.split('\n');
-      const width = String(start + lines.length - 1).length;
-      return lines
-        .map((line, i) => {
-          const n = String(start + i);
-          return (zeros ? n.padStart(width, '0') : n.padStart(width)) + separator + line;
-        })
-        .join('\n');
+      // Match the same boundaries as Remove line numbers, treating CRLF as one break.
+      const breaks = /\r\n|[\r\n\u2028\u2029]/g;
+      let count = 1;
+      while (breaks.test(input)) count++;
+
+      const width = String(start + count - 1).length;
+      checkSize(input.length + count * (width + separator.length));
+      let index = 0;
+      const prefix = () => String(start + index++).padStart(width, zeros ? '0' : ' ') + separator;
+      return prefix() + input.replace(breaks, (eol) => eol + prefix());
     },
   },
   {
