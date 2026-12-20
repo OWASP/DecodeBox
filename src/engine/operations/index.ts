@@ -116,6 +116,8 @@ const READS_TEXT = new Set<string>([
   'count-occurrences',
   'regular-expression',
   'wrap-lines',
+  'add-line-numbers',
+  'remove-line-numbers',
   'levenshtein-distance',
   'fuzzy-match',
   'to-snake-case',
@@ -147,15 +149,22 @@ function asTextOperation(op: Operation): Operation {
   const decodeInput = READS_TEXT.has(op.id) || READS_TEXT_ONLY.has(op.id);
   const encodeOutput = READS_TEXT.has(op.id) || WRITES_TEXT_ONLY.has(op.id);
   if (!decodeInput && !encodeOutput) return op;
+  const preserveBom = op.id === 'add-line-numbers' || op.id === 'remove-line-numbers';
   const run = op.run;
   return {
     ...op,
     run: (input, args) => {
-      const text = decodeInput ? tryDecodeUtf8(asBytes(input)) : null;
+      const bytes = decodeInput ? asBytes(input) : null;
+      const text = bytes ? tryDecodeUtf8(bytes) : null;
       const out = run(text ?? input, args);
       if (!encodeOutput) return out;
-      const encode = (value: string): string =>
-        decodeInput && text === null && fitsInBytes(value) ? value : asUtf8(value);
+      // Keep the BOM before the first line, outside the number prefix.
+      const keepBom = preserveBom && text !== null &&
+        bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      const encode = (value: string): string => {
+        if (decodeInput && text === null && fitsInBytes(value)) return value;
+        return asUtf8(keepBom ? '\ufeff' + value : value);
+      };
       return typeof out === 'string' ? encode(out) : out.then(encode);
     },
   };

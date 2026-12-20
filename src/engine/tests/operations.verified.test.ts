@@ -474,6 +474,54 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(await refusal('1234567😀x', ['wrap-lines', { Width: 8.5 }])).toMatch(/whole number/);
   });
 
+  it('Remove line numbers keeps blank lines and indentation', async () => {
+    const input = 'first\n\n  second\n\tthird\n';
+    expect(await roundTrip(input, 'add-line-numbers', 'remove-line-numbers')).toBe(input);
+    expect(await text('1\u00a0  café', 'remove-line-numbers')).toBe('  café');
+  });
+
+  it('numbers mixed line breaks without changing them or counting CRLF twice', async () => {
+    const input = 'a\r\nb\rc\nd\u2028e\u2029';
+    const numbered = '09: a\r\n10: b\r11: c\n12: d\u202813: e\u202914: ';
+    const options = { 'Start at': 9, 'Pad with zeros': true, Separator: ': ' };
+    expect(await text(input, ['add-line-numbers', options])).toBe(numbered);
+    expect(await text(numbered, 'remove-line-numbers')).toBe(input);
+  });
+
+  it('checks the output limit before inserting repeated prefixes', async () => {
+    const options = { Separator: ' '.repeat(4096) };
+    expect(await refusal('\n'.repeat(4096), ['add-line-numbers', options])).toMatch(/processing limit/);
+  });
+
+  it('keeps the UTF-8 BOM ahead of the first line number', async () => {
+    const bom = fromHex('efbbbf');
+    const input = bom + '2026 report';
+    const numbered = await bytesOut(input, 'add-line-numbers');
+    expect(numbered).toBe(bom + '1 2026 report');
+    expect(await bytesOut(numbered, 'remove-line-numbers')).toBe(input);
+  });
+
+  it('round-trips non-UTF-8 bytes across numbered lines', async () => {
+    const input = fromHex('ff00800d3230323620fe');
+    expect(await bytesOut(input, 'add-line-numbers', 'remove-line-numbers')).toBe(input);
+  });
+
+  it.each(['abc', '1 abc'])('Remove line numbers preserves the UTF-8 BOM before "%s"', async (line) => {
+    const bom = fromHex('efbbbf');
+    expect(await bytesOut(bom + line, 'remove-line-numbers')).toBe(bom + 'abc');
+  });
+
+  it.each([
+    ['LF', '\n'], ['CRLF', '\r\n'], ['CR', '\r'],
+    ['U+2028', '\u2028'], ['U+2029', '\u2029'],
+  ])('line numbering preserves %s breaks and numeric content', async (_, eol) => {
+    const input = ['alpha', '2026 report', '', '  42. item', ''].join(eol);
+    expect(await roundTrip(input, 'add-line-numbers', 'remove-line-numbers')).toBe(input);
+
+    const numbered = [' 1: a', '2.', '3) b', '', '42', '4 c'].join(eol);
+    expect(await text(numbered, 'remove-line-numbers')).toBe(['a', '', 'b', '', '42', 'c'].join(eol));
+  });
+
   it('identifier conventions keep letters beyond ASCII', async () => {
     expect(await text('café au lait', 'to-kebab-case')).toBe('café-au-lait');
     expect(await text('café au lait', 'to-snake-case')).toBe('café_au_lait');
@@ -491,6 +539,7 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(toHex(await bytesOut(fromHex('41ff008041e9'), find))).toBe('42ff008042e9');
     expect(toHex(await bytesOut(fromHex('41ff0080'), 'reverse'))).toBe('8000ff41');
     expect(toHex(await bytesOut(fromHex('41ff0a42'), ['filter-lines', { Pattern: 'A' }]))).toBe('41ff');
+    expect(toHex(await bytesOut('1 ' + fromHex('ff0080'), 'remove-line-numbers'))).toBe('ff0080');
   });
 
   it('no text operation turns non-ASCII input into invalid UTF-8', async () => {
