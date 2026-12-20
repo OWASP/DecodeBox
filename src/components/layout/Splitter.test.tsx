@@ -117,17 +117,51 @@ describe('Splitter', () => {
       separator.dispatchEvent(new PointerEvent('pointerdown', { clientX: 100, pointerId: 1, bubbles: true }));
     });
     act(() => {
-      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 130 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 130, pointerId: 1 }));
     });
     expect(onChange).toHaveBeenLastCalledWith(230);
 
     act(() => {
-      window.dispatchEvent(new PointerEvent('pointercancel'));
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
     });
 
     onChange.mockClear();
     act(() => {
-      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 180 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 180, pointerId: 1 }));
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores unrelated pointers during an active drag', () => {
+    const { separator, onChange } = renderSplitter({ value: 200, min: 100, max: 400 });
+
+    act(() => {
+      separator.dispatchEvent(new PointerEvent('pointerdown', { clientX: 100, pointerId: 1, bubbles: true }));
+    });
+    act(() => {
+      separator.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, pointerId: 2, bubbles: true }));
+    });
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 350, pointerId: 2 }));
+    });
+    expect(onChange).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 2 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2 }));
+    });
+
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 140, pointerId: 1 }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith(240);
+
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+    });
+    onChange.mockClear();
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 180, pointerId: 1 }));
     });
     expect(onChange).not.toHaveBeenCalled();
   });
