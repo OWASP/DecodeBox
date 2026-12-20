@@ -20,7 +20,7 @@ export function Splitter({ value, min, max, label, axis = 'horizontal', onChange
     dragging.current = true;
     const start = vertical ? event.clientY : event.clientX;
     const startSize = value;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
 
     const onMove = (move: PointerEvent) => {
       if (!dragging.current) return;
@@ -36,16 +36,19 @@ export function Splitter({ value, min, max, label, axis = 'horizontal', onChange
       dragging.current = false;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = event.shiftKey ? 64 : 16;
-    const less = vertical ? 'ArrowUp' : 'ArrowLeft';
-    const more = vertical ? 'ArrowDown' : 'ArrowRight';
+    const rtl = !vertical && document.documentElement.dir === 'rtl';
+    const less = vertical ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
+    const more = vertical ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight';
 
     if (event.key === less) {
       event.preventDefault();
