@@ -1,74 +1,60 @@
-# OWASP DecodeBox
+# <img src="public/favicon.svg" width="32" height="32" alt=""> OWASP DecodeBox
 
 [![OWASP Incubator](https://img.shields.io/badge/OWASP-Incubator-blue.svg)](https://owasp.org/projects/decodebox)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Live Demo](https://img.shields.io/badge/demo-decodebox.owasp.org-orange.svg)](https://decodebox.owasp.org/)
-[![Client-side](https://img.shields.io/badge/processing-local-green.svg)](#security--privacy)
+[![Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-OWASP DecodeBox is an open-source security workbench for identifying, encoding, and decoding
-data in your browser. Open a file or paste text, inspect each layer, and save the steps as a
-reusable recipe.
+DecodeBox is a browser-based workbench for encoding and decoding data. Paste text or open
+a file to identify its format, see why it matched, and decode it one layer at a time.
 
 **[Launch DecodeBox](https://decodebox.owasp.org/)** ·
 [Documentation](https://decodebox.owasp.org/docs/) ·
-[Contributing](CONTRIBUTING.md)
-
-<!-- markdownlint-disable MD033 -->
-<table>
-  <thead>
-    <tr>
-      <th width="50%">DecodeBox Workbench</th>
-      <th width="50%">JavaScript SDK</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center">
-      <video controls width="400"
-      src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video>
-      </td>
-      <td align="center">
-      <video controls width="400"
-      src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
-      </td>
-    </tr>
-  </tbody>
-</table>
-<!-- markdownlint-enable MD033 -->
+[Contribute](#how-to-contribute)
 
 ## Features
 
-- **Format detection** — See which patterns match your data and why.
-- **Recipes** — Combine operations, inspect intermediate results, and reuse the sequence.
-- **Security analysis** — Extract indicators such as IP addresses, domains, and hashes.
-- **CTF tools** — Find flags in decoded layers and export findings as Markdown.
-- **JavaScript SDK** — Run the same operations in a browser or Node.js.
-- **Offline use** — Select **Download DecodeBox** to save the app as a standalone HTML file.
+- **Recipes** — Chain [operations][operations], inspect each step, and reuse the recipe.
+- **Security analysis** — Extract IP addresses, domains, and hashes from decoded layers.
+- **CTF tools** — Find flags, follow hints, and export a Markdown report.
+- **JavaScript SDK** — Run the same recipes in a browser or Node.js.
+- **Offline use** — Select **Download DecodeBox** to save the app as a single HTML file.
 
-## Documentation
+<details>
+<summary>Watch the workbench demo</summary>
 
-Visit the [Developer Portal](https://decodebox.owasp.org/docs/) for integration guides,
-the SDK reference, and interactive examples.
+<!-- markdownlint-disable MD033 -->
+<video controls
+  src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video>
+<!-- markdownlint-enable MD033 -->
+
+</details>
+
+<details>
+<summary>Watch the JavaScript SDK demo</summary>
+
+<!-- markdownlint-disable MD033 -->
+<video controls
+  src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
+<!-- markdownlint-enable MD033 -->
+
+</details>
 
 ## Security & Privacy
 
-Analysis runs locally in your browser. Shared links include recipe arguments even when
-you omit the input. Remove sensitive values before sharing a recipe.
-If you use the offline edition, download a fresh copy after security fixes.
+Analysis runs locally. Before sharing a recipe, remove sensitive arguments such as keys.
+Anyone with the link can read them even if you leave out the input.
 
-[Report a vulnerability privately](SECURITY.md).
+[Report vulnerabilities privately](SECURITY.md). Download a fresh offline copy after security fixes.
 
-## Contributing
+## How to Contribute
 
-Read the [contribution guide](CONTRIBUTING.md) or join `#decodebox` on
-[OWASP Slack](https://owasp.org/slack/invite).
+[Report a bug][issues], test a fix, or join `#decodebox` on [OWASP Slack][slack].
+Before writing code, read the [contribution guide](CONTRIBUTING.md) and wait for a
+maintainer to confirm the assignment.
 
 [Architecture](ARCHITECTURE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
 
-## Project Leader
+**Project Leader** · [Mohammad Hossein Sadeghian](https://github.com/m4sh-wacker)
 
-[Mohammad Hossein Sadeghian](https://github.com/m4sh-wacker)
-
-## License
-
-[Apache License 2.0](LICENSE)
+[operations]: https://decodebox.owasp.org/docs/operations/
+[issues]: https://github.com/OWASP/DecodeBox/issues/new/choose
+[slack]: https://owasp.org/slack/invite
