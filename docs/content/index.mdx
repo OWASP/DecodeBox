@@ -5,6 +5,7 @@ head:
 ---
 
 import { withBase } from "@rspress/core/runtime";
+import { CodeBlockRuntime } from "@rspress/core/theme";
 
 <main className="portal-home">
 
@@ -38,16 +39,18 @@ Explore integration guides, SDK reference documentation, interactive playgrounds
 
 <figcaption>Decode Base64 in a page that has already loaded the SDK. Run this snippet in a JavaScript module or in your browser console; the <a href={withBase("/guide/browser.html")}>Browser Integration</a> guide covers the loading step.</figcaption>
 
-```js
-await DecodeBox.ready;
+<CodeBlockRuntime
+  lang="js"
+  code={`await DecodeBox.ready;
 
 const output = await DecodeBox.executeOperation(
-  "from-base64",
-  "SGVsbG8="
+    "from-base64",
+    "SGVsbG8="
 );
 
 console.log(output); // Hello
-```
+`}
+/>
 
 </figure>
 
