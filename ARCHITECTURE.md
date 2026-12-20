@@ -52,13 +52,18 @@ indicators and security findings.
 
 ## Adding an Operation
 
-1. Define an [operation](src/engine/operations/types.ts) alongside others in its category.
-   Give it a stable ID, aliases, typed arguments, and a `run` function.
-2. Include it in the category's operation list. If the category is new, import its list
-   into the [registry](src/engine/operations/index.ts) and include it in `OPERATIONS`.
-3. Test the operation in a recipe. For an example, compare
-   [network.ts](src/engine/operations/network.ts) with its
-   [tests](src/engine/tests/network.test.ts).
+1. Define an [operation](src/engine/operations/types.ts) with a unique name, a stable
+   kebab-case ID, searchable aliases, typed arguments, and a `run` function. Write a description
+   of at least 16 characters ending with a period.
+2. Add it to an existing operation list, such as `networkOperations` in
+   [network.ts](src/engine/operations/network.ts). If you create a new list, import it in
+   [the registry](src/engine/operations/index.ts) and spread it into `OPERATIONS`.
+3. Make sure `category` exactly matches an entry in
+   [`CATEGORY_ORDER`](src/engine/operations/categories.ts). If the category is new, add its name
+   to that array in the desired display order.
+4. Test the operation in a recipe, following the [network tests](src/engine/tests/network.test.ts).
+   To verify registration, run the [catalogue tests](src/engine/tests/catalogue.test.ts)
+   with `npm test -- --run src/engine/tests/catalogue.test.ts`.
 
 ## Source Tree
 
