@@ -480,6 +480,11 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(await text('1\u00a0  café', 'remove-line-numbers')).toBe('  café');
   });
 
+  it.each(['abc', '1 abc'])('Remove line numbers preserves the UTF-8 BOM before "%s"', async (line) => {
+    const bom = fromHex('efbbbf');
+    expect(await bytesOut(bom + line, 'remove-line-numbers')).toBe(bom + 'abc');
+  });
+
   it.each([
     ['LF', '\n'], ['CRLF', '\r\n'], ['CR', '\r'],
     ['U+2028', '\u2028'], ['U+2029', '\u2029'],

@@ -152,11 +152,17 @@ function asTextOperation(op: Operation): Operation {
   return {
     ...op,
     run: (input, args) => {
-      const text = decodeInput ? tryDecodeUtf8(asBytes(input)) : null;
+      const bytes = decodeInput ? asBytes(input) : null;
+      const text = bytes ? tryDecodeUtf8(bytes) : null;
       const out = run(text ?? input, args);
       if (!encodeOutput) return out;
-      const encode = (value: string): string =>
-        decodeInput && text === null && fitsInBytes(value) ? value : asUtf8(value);
+      // TextDecoder consumes the BOM. Restore it after matching the first line number.
+      const keepBom = op.id === 'remove-line-numbers' && text !== null &&
+        bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      const encode = (value: string): string => {
+        if (decodeInput && text === null && fitsInBytes(value)) return value;
+        return asUtf8(keepBom ? '\ufeff' + value : value);
+      };
       return typeof out === 'string' ? encode(out) : out.then(encode);
     },
   };
