@@ -131,6 +131,59 @@ describe('public SDK v1', () => {
     expect(nested.output).toBe('e9 ff');
   });
 
+  it('keeps literal URI text through edits without re-encoding binary inputs', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const hex = { opId: 'to-hex' };
+    const clean = { opId: 'remove-whitespace' };
+    const uri = 'data:,é%E4%B8%AD';
+    const steps = [clean, decode, hex];
+    const expected = 'c3 a9 e4 b8 ad';
+    expect((await sdk.bake(uri, steps)).output).toBe(expected);
+    expect((await sdk.bake('data:, é%E4%B8%AD', steps)).output).toBe(expected);
+    expect((await sdk.bake(uri, [{ opId: 'to-lower-case' }, decode, hex])).output).toBe(expected);
+    expect((await sdk.bake('data:,中%FF', [{ opId: 'to-lower-case' }, decode, hex])).output)
+      .toBe('e4 b8 ad ff');
+    const raw = Uint8Array.from(uri, (c) => c.charCodeAt(0));
+    expect((await sdk.bake(raw, steps)).output).toBe('e9 e4 b8 ad');
+    expect((await sdk.bake(raw.buffer, steps)).output).toBe('e9 e4 b8 ad');
+    expect((await sdk.bake('data:,data:,%E9%25FF', [decode, ...steps])).output).toBe('e9 ff');
+  });
+
+  it('preserves untouched URI text when merging sections and forgiving forks', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const hex = { opId: 'to-hex' };
+    const merge = { opId: 'merge' };
+    const header = { opId: 'subsection', args: { Pattern: 'data' } };
+    const lower = { opId: 'to-lower-case' };
+    const uri = 'data:,é%E4%B8%AD';
+    const edited = await sdk.bake(uri, [header, lower, merge, decode, hex]);
+    expect(edited.output).toBe('c3 a9 e4 b8 ad');
+
+    const section = { opId: 'subsection', args: { Pattern: 'data:,%FF' } };
+    const mixed = 'data:,édata:,%FF';
+    expect((await sdk.bake(mixed, [section, decode, merge, decode, hex])).output).toBe('c3 a9 ff');
+    const fork = { opId: 'fork', args: { 'Split on': '|', 'Join with': '' } };
+    const joined = await sdk.bake('data:,data:,%FF|é', [fork, decode, merge, decode, hex]);
+    expect(joined.output).toBe('ff c3 a9');
+    const nested = [fork, section, decode, merge, merge, decode, hex];
+    expect((await sdk.bake(mixed, nested)).output).toBe('c3 a9 ff');
+    const raw = Uint8Array.from(mixed, (c) => c.charCodeAt(0));
+    expect((await sdk.bake(raw, nested)).output).toBe('e9 ff');
+  });
+
+  it('leaves other SDK recipes and compressed code units alone', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const lower = { opId: 'to-lower-case' };
+    const hex = { opId: 'to-hex' };
+    expect((await sdk.bake('É', [lower, hex])).output).toBe('e9');
+    expect((await sdk.bake('É', [lower, { ...decode, disabled: true }, hex])).output).toBe('e9');
+
+    const args = { 'Compression format': 'UTF-16' };
+    const packed = await sdk.executeOperation('lzstring-compress', 'data:,%C3%A9', args);
+    const unpack = { opId: 'lzstring-decompress', args };
+    expect((await sdk.bake(packed, [unpack, decode, hex])).output).toBe('c3 a9');
+  });
+
   it('preserves a sliced binary input through compression', async () => {
     const bytes = new Uint8Array(1024 * 1024 + 2).fill(0xff).subarray(1, -1);
     const result = await sdk.bake(bytes, [{ opId: 'gzip' }, { opId: 'gunzip' }]);
