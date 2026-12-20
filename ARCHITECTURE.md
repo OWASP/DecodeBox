@@ -1,8 +1,7 @@
 # OWASP DecodeBox Architecture
 
 The browser workbench and the JavaScript SDK share one [engine](src/engine/).
-The workbench manages user interaction and schedules work. The SDK accepts calls from
-other programs. Both use the same operation IDs, argument definitions, and recipe executor.
+Both use the same operation IDs, argument definitions, and recipe executor.
 
 ## Recipe Execution
 
@@ -35,6 +34,14 @@ See the [Developer Portal](https://decodebox.owasp.org/docs/) for SDK examples.
 [registry](src/engine/operations/index.ts). Both `url-decode` and `from-base64` live in
 [dataFormat.ts](src/engine/operations/dataFormat.ts).
 
+## Detection and Analysis
+
+[Detection](src/engine/detection/detect.ts) ranks possible formats by confidence.
+[Auto Decode](src/engine/detection/autoDecode.ts) uses those candidates to unwrap successive
+layers. [Inspection](src/engine/inspect.ts) passes the decoded layers to
+[analysis](src/engine/analysis/index.ts) so it can reuse the results when looking for
+indicators and security findings.
+
 ## Debugging
 
 | Symptom | First place to check |
@@ -42,6 +49,16 @@ See the [Developer Portal](https://decodebox.owasp.org/docs/) for SDK examples.
 | A recipe fails in both the workbench and SDK | Check the failing step in `result.error`, then its implementation and [engine tests](src/engine/tests/). |
 | Only the workbench output is wrong | Compare the input encoding and steps in the [store](src/store/useStore.ts) with the SDK input. |
 | Only a shared recipe behaves differently | Compare the operation IDs, arguments, and format toggles in [share.ts](src/lib/share.ts). |
+
+## Adding an Operation
+
+1. Define an [operation](src/engine/operations/types.ts) alongside others in its category.
+   Give it a stable ID, aliases, typed arguments, and a `run` function.
+2. Include it in the category's operation list. If the category is new, import its list
+   into the [registry](src/engine/operations/index.ts) and include it in `OPERATIONS`.
+3. Test the operation in a recipe. For an example, compare
+   [network.ts](src/engine/operations/network.ts) with its
+   [tests](src/engine/tests/network.test.ts).
 
 ## Source Tree
 
