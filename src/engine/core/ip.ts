@@ -64,9 +64,9 @@ export function expandIPv6(text: string): string {
   return groups.map((group) => group.toLowerCase().padStart(4, '0')).join(':');
 }
 
-// A standalone label must contain a non-hex letter. Never restart inside an address.
+// Only known log labels may touch the address.
 const START = /(?<![\w:.]|[([{][.:][)\]}]\\?)/;
-const LABEL = /(?<=(?:^|[\s,;])[a-f]*[g-z][a-z]*:)(?=[a-f\d])/;
+const LABEL = /(?<=(?:^|[\s,;])(?:src|dst|addr|peer|source|destination):)(?=[a-f\d])/;
 // Leave a single colon before whitespace or end of input outside the match, keeping "::".
 const ADDRESS = /[a-f\d]*:[a-f\d]*:[a-f\d:.]*(?<!\.|[^:]:)/;
 const END = /(?![([{][.:][)\]}])(?=(?:\.{3}|\.)?(?![\w:.])|(?<!:):(?=\s|$))/;

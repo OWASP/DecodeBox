@@ -147,6 +147,16 @@ describe('IPv6 extraction', () => {
   });
 
   it.each<[string, string[]]>([
+    ['peer:fe80::1', ['fe80::1']],
+    ['src:2001:db8::1', ['2001:db8::1']],
+    ['zzzz:fe80::1', []],
+    ['zzzz: fe80::1', ['fe80::1']],
+    ['zzzz:[fe80::1]', ['fe80::1']],
+    ['unknown:2001:db8::1 randomlabel:fe80::1 notpeer:fe80::1 xsrc:2001:db8::1 peerextra:fe80::1', []],
+    ['unknown:\t2001:db8::1 unknown:[2001:db8::1]', ['2001:db8::1', '2001:db8::1']],
+    ['SOURCE:2001:db8:0:0:0:0:0:1;destination:fe80::1', ['2001:db8:0:0:0:0:0:1', 'fe80::1']],
+    ['addr:fe80::1,unknown:fe80::2;Dst:fe80::3', ['fe80::1', 'fe80::3']],
+    ['face:fe80::1 dead:beef::2', ['face:fe80::1', 'dead:beef::2']],
     ['ping fe80::1: no route', ['fe80::1']],
     ['Connection from 2001:db8::1: refused', ['2001:db8::1']],
     ['src:2001:db8::1 dst:fe80::2', ['2001:db8::1', 'fe80::2']],
