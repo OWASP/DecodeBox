@@ -1,7 +1,7 @@
 import { runtime } from '../runtime';
 import { checkSize } from '../runtime/limits';
 import { OperationError } from '../types';
-import { asBytes, bytesToLatin1 } from '../core/bytes';
+import { asBytes, bytesToLatin1, toBytes } from '../core/bytes';
 import { arg, type Operation } from './types';
 
 
@@ -616,11 +616,11 @@ export const fileOperations: Operation[] = [
     description: 'Extracts the payload from a data: URI.',
     aliases: ['parse data url', 'decode data uri'],
     args: [],
-    run: (input) => {
-      const match = /^data:([^;,]*)(;charset=[^;,]*)?(;base64)?,([\s\S]*)$/.exec(input.trim());
+    run: (input, _args, inputIsText) => {
+      const match = /^data:([^;,]*)(;charset=[^;,]*)?(;base64)?,([\s\S]*)$/.exec(input.trimStart());
       if (!match) throw new OperationError('Not a data: URI.');
 
-      const payload = match[4] ?? '';
+      let payload = match[4] ?? '';
       if (match[3]) {
         try {
           const binary = runtime.fromBase64(payload.replace(/\s/g, ''));
@@ -631,11 +631,17 @@ export const fileOperations: Operation[] = [
           throw new OperationError('The data URI payload is not valid Base64.');
         }
       }
-      // ASCII escapes decode to the same single bytes in decodeURIComponent.
-      if (!/%[89a-fA-F]/.test(payload)) return decodeURIComponent(payload);
+      // Unicode trim would also discard a trailing byte 0xa0.
+      let end = payload.length;
+      while (end && ' \t\n\r\f\v'.includes(payload[end - 1]!)) end--;
+      payload = payload.slice(0, end);
+
+      if (!/%[89a-fA-F]/.test(payload) && !(inputIsText && /[\u0080-\uffff]/.test(payload))) {
+        return decodeURIComponent(payload);
+      }
 
       // Convert literal text before mixing it with arbitrary escaped bytes.
-      const bytes = asBytes(payload);
+      const bytes = inputIsText ? toBytes(payload) : asBytes(payload);
       let write = 0;
       for (let read = 0; read < bytes.length; read++) {
         const byte = bytes[read]!;

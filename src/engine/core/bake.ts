@@ -93,7 +93,7 @@ interface Machine {
 
 async function runStep(
   step: RecipeStep,
-  index: number,
+  inputIsText: boolean,
   value: string,
   machine: Machine,
 ): Promise<string> {
@@ -101,14 +101,13 @@ async function runStep(
   if (!operation) throw new OperationError(`Unknown operation '${step.opId}'.`);
 
   const prepared = applyRegisters(step, machine.registers);
-  void index;
 
   const budget = operation.budgetMs ?? STEP_TIMEOUT_MS;
   if (budget > STEP_TIMEOUT_MS) {
     machine.deadline = Math.max(machine.deadline, runtime.now() + budget + 1000);
   }
 
-  return runtime.timed(() => operation.run(value, prepared.args), budget,
+  return runtime.timed(() => operation.run(value, prepared.args, inputIsText), budget,
     () => new OperationError(operation.name + ' took longer than ' + budget + 'ms.'));
 }
 
@@ -117,7 +116,8 @@ async function execute(
   input: string,
   machine: Machine,
   offset: number,
-): Promise<string> {
+  inputIsText: boolean,
+): Promise<{ value: string; isText: boolean }> {
   let value = input;
   let pc = 0;
 
@@ -205,11 +205,14 @@ async function execute(
             );
           }
 
+          const branchIsText = inputIsText;
           const results: string[] = [];
           let total = 0;
           for (const branch of branches) {
             try {
-              results.push(await execute(body, branch, machine, offset + pc + 1));
+              const result = await execute(body, branch, machine, offset + pc + 1, branchIsText);
+              results.push(result.value);
+              inputIsText &&= result.isText;
             } catch (error) {
               if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
                 throw error;
@@ -253,12 +256,15 @@ async function execute(
           let out = '';
           let cursor = 0;
 
+          const sectionIsText = inputIsText;
           for (const found of sections) {
             const at = found.index ?? 0;
 
             out += value.slice(cursor, at);
             try {
-              out += await execute(body, found[0], machine, offset + pc + 1);
+              const result = await execute(body, found[0], machine, offset + pc + 1, sectionIsText);
+              out += result.value;
+              inputIsText &&= result.isText;
             } catch (error) {
               if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
                 throw error;
@@ -277,7 +283,8 @@ async function execute(
         }
 
         default: {
-          value = await runStep(step, absolute, value, machine);
+          value = await runStep(step, inputIsText, value, machine);
+          inputIsText = false;
           pc++;
         }
       }
@@ -296,10 +303,10 @@ async function execute(
     }
   }
 
-  return value;
+  return { value, isText: inputIsText };
 }
 
-export async function bake(input: string, recipe: Recipe): Promise<BakeResult> {
+export async function bake(input: string, recipe: Recipe, inputIsText = false): Promise<BakeResult> {
   const started = runtime.now();
   const machine: Machine = {
     completed: new Set(),
@@ -311,7 +318,7 @@ export async function bake(input: string, recipe: Recipe): Promise<BakeResult> {
   };
 
   try {
-    const output = await execute(recipe.steps, input, machine, 0);
+    const { value: output } = await execute(recipe.steps, input, machine, 0, inputIsText);
     return {
       completedOperations: [...machine.completed],
       output,

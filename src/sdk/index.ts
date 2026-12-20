@@ -366,7 +366,7 @@ export async function bake(input: Input, recipe: RecipeInput) {
     checkLength(argumentLength, MAX_INPUT);
     return checked;
   });
-  return engine.bake(value, { id: 'sdk', name: 'SDK', steps: prepared });
+  return engine.bake(value, { id: 'sdk', name: 'SDK', steps: prepared }, typeof input === 'string');
 }
 /**
  * Run a single operation by ID when you need its output string.

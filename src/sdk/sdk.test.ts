@@ -99,6 +99,38 @@ describe('public SDK v1', () => {
       1,
     );
   });
+  it('encodes literal Data URI text as UTF-8 independently of escaped bytes', async () => {
+    const steps = [{ opId: 'from-data-uri' }, { opId: 'to-hex' }];
+    expect((await sdk.bake('data:,é%E4%B8%AD', steps)).output).toBe('c3 a9 e4 b8 ad');
+    expect((await sdk.bake('data:,%FFÿ', steps)).output).toBe('ff c3 bf');
+    expect((await sdk.bake('data:,£%41', steps)).output).toBe('c2 a3 41');
+    expect((await sdk.bake('data:,é', steps)).output).toBe('c3 a9');
+  });
+
+  it('preserves binary Data URI input and bytes produced by earlier steps', async () => {
+    const steps = [{ opId: 'from-data-uri' }, { opId: 'to-hex' }];
+    const bytes = Uint8Array.from('data:,é%E4%B8%AD', (c) => c.charCodeAt(0));
+    expect((await sdk.bake(bytes, steps)).output).toBe('e9 e4 b8 ad');
+    expect((await sdk.bake('data:,data:,%E9%25FF', [{ opId: 'from-data-uri' }, ...steps])).output).toBe('e9 ff');
+    expect((await sdk.bake('data:,%41\u00a0', steps)).output).toBe('41 c2 a0');
+    expect((await sdk.bake(Uint8Array.from('data:,\u00a0', (c) => c.charCodeAt(0)), steps)).output).toBe('a0');
+  });
+
+  it('keeps SDK text through flow control until an operation produces bytes', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const hex = { opId: 'to-hex' };
+    const fork = { opId: 'fork' };
+    const merge = { opId: 'merge' };
+    const uri = 'data:,é%FF';
+    expect((await sdk.bake(uri, [fork, merge, decode, hex])).output).toBe('c3 a9 ff');
+    const skip = { opId: 'subsection', args: { Pattern: 'absent' } };
+    expect((await sdk.bake(uri, [skip, hex, merge, decode, hex])).output).toBe('c3 a9 ff');
+    const result = await sdk.bake(uri + '\n' + uri, [fork, decode, hex, merge]);
+    expect(result.output).toBe('c3 a9 ff\nc3 a9 ff');
+    const nested = await sdk.bake('data:,data:,%E9%25FF', [fork, decode, merge, decode, hex]);
+    expect(nested.output).toBe('e9 ff');
+  });
+
   it('preserves a sliced binary input through compression', async () => {
     const bytes = new Uint8Array(1024 * 1024 + 2).fill(0xff).subarray(1, -1);
     const result = await sdk.bake(bytes, [{ opId: 'gzip' }, { opId: 'gunzip' }]);
