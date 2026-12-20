@@ -24,22 +24,6 @@ Search [issues][issues] and [pull requests][pulls] for related work.
 You can reproduce a bug, review a PR, or suggest a small documentation correction at any time.
 Record decisions made on Slack in the GitHub issue.
 
-## Bug reports
-
-This example comes from [a bug fixed in #129](https://github.com/OWASP/DecodeBox/pull/129).
-
-| Field | Example |
-| --- | --- |
-| Input | `1234567😀x` |
-| Recipe | **Wrap lines** with **Width** set to `8` |
-| Expected | Line one ends with the emoji. Line two contains only `x`. |
-| Observed | A replacement character appears on each line. |
-| Environment | Include your browser or Node.js version and the DecodeBox build you tested. |
-
-For a detection issue, include a similar input that should stay unmatched.
-For a new operation, link the specification and give an input with its expected output.
-Discuss new runtime dependencies in an issue before adding them.
-
 ## Development setup
 
 Fork the repository and clone your fork. Use Node.js 24 as specified in [.nvmrc](.nvmrc)
@@ -57,8 +41,6 @@ to find the code behind each step in a recipe.
 ## Check your change
 
 For a bug fix, first write a test that reproduces the failure. Run it again after your fix.
-For example, to run just the [data format tests](src/engine/tests/dataformat.test.ts), use
-`npm test -- --run src/engine/tests/dataformat.test.ts`.
 
 For application changes, run the following checks from the repository root.
 
