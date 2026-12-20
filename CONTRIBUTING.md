@@ -9,16 +9,17 @@ We welcome bug reports, tests, documentation, and code. Follow the
 **Report suspected vulnerabilities privately** using [SECURITY.md](SECURITY.md).
 Use synthetic data in public examples. Check screenshots and recipe arguments for secrets.
 
-Search [issues][issues] and [pull requests][pulls] for related work before opening a new issue.
+Search [issues][issues] and [pull requests][pulls] for related work.
 
-- **Report a bug.** [Open an issue][forms] with a minimal example. Tick the assignment box
+- **Reporting a bug?** [Open an issue][forms] with a minimal example. Tick the assignment box
   if you want to implement the fix.
-- **Pick up an issue.** Check the assignee and recent comments, then request assignment
-  and describe your approach.
-  **Wait for a maintainer to assign the issue or confirm in the thread before writing code.**
-- **Avoid duplicate work.** If someone has requested or received the assignment, offer to test
-  their fix or agree on a split with them and a maintainer before opening another PR.
-  If you discover an overlap later, share your progress in the issue so everyone gets credit.
+- **Picking up an issue?** Check the assignee and recent comments. Describe your approach
+  and request assignment. **Wait for a maintainer to assign the issue or confirm in the thread
+  before writing code.**
+- **Already requested or assigned?** Offer to test the fix. If work appears stalled,
+  ask a maintainer in the issue before taking over.
+- **Already started overlapping work?** Share your progress in the issue. Agree on a split
+  with the contributor and a maintainer before opening another PR.
 
 You can reproduce a bug, review a PR, or suggest a small documentation correction at any time.
 Record decisions made on Slack in the GitHub issue.
@@ -68,10 +69,8 @@ npm test -- --run
 npm run build
 ```
 
-- **Operations.** Follow a nearby implementation in [operations](src/engine/operations/).
-  Use a stable kebab-case ID, searchable aliases, and typed arguments. Check registration in
-  [the catalogue](src/engine/operations/index.ts). Test a typical input, an edge case, and
-  malformed input.
+- **Operations.** Follow the [registration steps](ARCHITECTURE.md#adding-an-operation).
+  Use a stable kebab-case ID and test typical, boundary, and malformed inputs.
 - **Interface.** Use the [translation map](src/i18n/en.ts). Check keyboard navigation,
   visible focus, both themes, and right-to-left layout.
 - **SDK.** After the build, run `npm run check:sdk-dist` and `npm run test:sdk-types`.
@@ -89,7 +88,9 @@ npm run build
 4. Check CI and push review fixes to the same branch. Reply with what changed and which
    tests you ran. Credit collaborators whose code or tests you included.
 
-See the [OWASP contribution guidelines][owasp] and [contributor agreement][dco].
+Review the [OWASP contribution guidelines][owasp] and [contributor agreement][dco].
+To sign off a commit under the [Developer Certificate of Origin](https://developercertificate.org/),
+use `git commit -s` after reading the certificate and confirming it applies to your contribution.
 
 [issues]: https://github.com/OWASP/DecodeBox/issues
 [pulls]: https://github.com/OWASP/DecodeBox/pulls
