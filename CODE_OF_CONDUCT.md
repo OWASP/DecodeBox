@@ -15,11 +15,13 @@ OWASP Slack and project meetings.
 
 ## Reporting a concern
 
-Use [OWASP's private reporting form][report] to contact the OWASP compliance team.
-Include what happened, when and where, and any relevant links. Keep personal details
-and evidence out of public issues. OWASP handles reports under its [official policy][conduct].
+Keep personal details and evidence out of public issues. See [OWASP's reporting
+policy][procedure] for informal and formal reporting options. To contact the OWASP
+Compliance Team, use the [private reporting form][report]. Include what happened,
+when and where, and any relevant links.
 
 For a vulnerability in DecodeBox, follow the separate [security reporting process](SECURITY.md).
 
 [conduct]: https://policy.owasp.org/operational/code-of-conduct
+[procedure]: https://owasp.org/policy/whistleblower-anti-retaliation-policy
 [report]: https://owasporg.atlassian.net/servicedesk/customer/portal/7/create/314
