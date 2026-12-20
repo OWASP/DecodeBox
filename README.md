@@ -68,7 +68,13 @@ maintainer to confirm the assignment.
 
 [Architecture](ARCHITECTURE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
 
-**Project Leader** · [Mohammad Hossein Sadeghian](https://github.com/m4sh-wacker)
+## Project Leader
+
+[Mohammad Hossein Sadeghian](https://github.com/m4sh-wacker)
+
+## License
+
+DecodeBox is licensed under the [Apache License 2.0](LICENSE).
 
 [operations]: https://decodebox.owasp.org/docs/operations/
 [issues]: https://github.com/OWASP/DecodeBox/issues/new/choose
