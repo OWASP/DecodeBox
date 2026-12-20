@@ -18,27 +18,43 @@ const result = await DecodeBox.bake('Ymx1ZQ%3D%3D', [
   { opId: 'url-decode' },
   { opId: 'from-base64' }
 ])
+if (result.error) throw new Error(result.error.message)
 console.log(result.output) // blue
 ```
 
 ```mermaid
 flowchart TD
-    UI[Workbench] --> Store[Recipe state]
-    Store -->|Main thread or Web Worker| Bake[Recipe executor]
-    SDK[JavaScript SDK] --> Bake
+    UI[Workbench] --> Store[Recipe state and input encoding]
+    Store --> Client[Browser engine]
+    Client -->|Local| Bake[Recipe executor]
+    Client -->|Large input| Worker[Web Worker]
+    Worker --> Bake
+    SDK[JavaScript SDK] -->|Prepared steps| Bake
     Bake --> Registry[Operation registry]
     Registry --> Ops[Operation implementations]
 ```
 
-1. The [store](src/store/useStore.ts) encodes the input and passes the recipe to the
-   [browser engine](src/engine/index.ts). Its [worker client](src/engine/worker/client.ts)
-   can move larger jobs to a Web Worker. A standalone file opened via `file:` runs locally
-   on the main thread.
-2. The [SDK](src/sdk/index.ts) prepares arguments and calls the engine directly.
-   A call to `executeOperation` runs a one-step recipe.
-3. The [executor](src/engine/core/bake.ts) looks up each operation in the
-   [registry](src/engine/operations/index.ts). Both decoders in this example live in
-   [dataFormat.ts](src/engine/operations/dataFormat.ts).
+**Workbench.** The [store](src/store/useStore.ts) encodes the input and sends the recipe
+to the [browser engine](src/engine/index.ts). This short example runs on the main thread.
+The [worker client](src/engine/worker/client.ts) can offload larger inputs. It falls back to
+local execution if a worker is unavailable, including when you open the standalone file
+via `file:`.
+
+**SDK.** The [SDK](src/sdk/index.ts) validates the input, prepares the arguments and calls
+the executor directly. A call to `executeOperation` runs a one-step recipe.
+
+**Shared execution.** The [executor](src/engine/core/bake.ts) looks up each operation in the
+[registry](src/engine/operations/index.ts). In this example, `url-decode` produces `Ymx1ZQ==`,
+which becomes the input to `from-base64`. Both operations live in
+[dataFormat.ts](src/engine/operations/dataFormat.ts).
+
+## Where to start debugging
+
+| Symptom | First place to check |
+| --- | --- |
+| A recipe fails in both the workbench and SDK | Check the failing step in `result.error`, then its implementation and [engine tests](src/engine/tests/). |
+| Only the workbench output is wrong | Compare the input encoding and steps in the [store](src/store/useStore.ts) with the SDK input. |
+| Only a shared recipe behaves differently | Compare the operation IDs, arguments, and format toggles in [share.ts](src/lib/share.ts). |
 
 ## Source tree
 
@@ -67,7 +83,9 @@ flowchart TD
 
 - **Bytes and text.** The SDK represents binary input as one character per byte.
   An operation can return bytes that need an explicit character decoding step.
-  Check the [byte helpers](src/engine/core/bytes.ts) before converting text.
+  The [registry](src/engine/operations/index.ts) wraps selected text operations in
+  `asTextOperation`. Check the [byte helpers](src/engine/core/bytes.ts) and test the
+  complete recipe with both UTF-8 and raw bytes when changing a conversion.
 - **Saved and shared recipes.** Operation IDs and argument names appear in
   [saved recipes](src/lib/recipes.ts) and SDK calls. Check existing recipes before renaming either.
   [Share links](src/lib/share.ts) can contain sensitive arguments even when the input is omitted.
