@@ -131,6 +131,25 @@ describe('text and encoding operations give the published answers', () => {
     expect(await text('data:text/plain;base64,aGVsbG8=', 'from-data-uri')).toBe('hello');
   });
 
+  it('From Data URI preserves escaped bytes and decodes them only once', async () => {
+    expect(await bytesOut('data:text/plain,%C3%A9', 'from-data-uri', 'to-hex')).toBe('c3 a9');
+    const bytes = Array.from({ length: 256 }, (_, i) => i);
+    const payload = bytes.map((b) => '%' + b.toString(16).padStart(2, '0')).join('');
+    expect(await bytesOut('data:,' + payload, 'from-data-uri')).toBe(String.fromCharCode(...bytes));
+    expect(await bytesOut('data:,%00%FF%80+%2520', 'from-data-uri', 'to-hex')).toBe('00 ff 80 2b 25 32 30');
+  });
+
+  it('From Data URI keeps literal Unicode separate from escaped bytes', async () => {
+    expect(await bytesOut('data:,中%C3%A9', 'from-data-uri', 'to-hex')).toBe('e4 b8 ad c3 a9');
+    expect(await text('data:,%FF😀', 'from-data-uri', 'to-hex')).toBe('ff f0 9f 98 80');
+  });
+
+  it('From Data URI rejects malformed escapes', async () => {
+    for (const payload of ['%', '%0', '%G0', '%0G', '%FF%', '%Fo']) {
+      expect(await refusal('data:,' + payload, 'from-data-uri')).toBe('URI malformed');
+    }
+  });
+
   it('JSON escaping survives a round trip and really escapes', async () => {
     const source = 'a"b\\c\nd';
     const escaped = await text(source, 'json-escape');

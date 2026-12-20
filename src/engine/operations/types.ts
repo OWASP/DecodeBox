@@ -12,7 +12,7 @@ export interface DetectionCriteria {
 }
 
 export interface Operation extends OperationDef {
-  run: (input: string, args: OperationArg[]) => string | Promise<string>;
+  run: (input: string, args: OperationArg[], inputIsText?: boolean) => string | Promise<string>;
   detection?: DetectionCriteria;
   isFlowControl?: boolean;
   budgetMs?: number;
