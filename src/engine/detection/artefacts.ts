@@ -1,3 +1,4 @@
+import { isIPv6 } from '../core/ip';
 import type { HashMatch } from '../types';
 
 
@@ -156,7 +157,7 @@ export const ARTEFACTS: ArtefactRule[] = [
     terminal: true,
   },
   {
-    test: /^(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$/,
+    test: isIPv6,
     name: 'IPv6 address',
     confidence: 0.85,
     reason: 'Colon-separated hextets',
