@@ -1,12 +1,12 @@
 # OWASP DecodeBox
 
-[![OWASP Project: Incubator](https://img.shields.io/badge/OWASP_Project-Incubator-blue.svg)](https://owasp.org/projects/)
+[![OWASP Project: Incubator](https://img.shields.io/badge/OWASP_Project-Incubator-blue.svg)](https://owasp.org/projects/decodebox)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Live Site](https://img.shields.io/badge/demo-decodebox.owasp.org-orange.svg)](https://decodebox.owasp.org/)
 [![Client-side](https://img.shields.io/badge/processing-100%25_local-green.svg)](#security--privacy)
 
 <p align="center">
-  <a href="#owasp-decodebox">README</a> ·
+  <a href="https://decodebox.owasp.org/docs/">Documentation</a> ·
   <a href="#how-to-contribute">Contributing</a> ·
   <a href="LICENSE">Apache-2.0 License</a> ·
   <a href="SECURITY.md">Security</a> ·
@@ -42,42 +42,31 @@
 </table>
 <!-- markdownlint-enable MD033 -->
 
-OWASP DecodeBox is a browser-based workbench for identifying unknown data and tracing how it was
-encoded. Paste text or open a file to explore its layers. Each format suggestion comes with
-evidence you can inspect, and the steps that reach a layer can become an editable recipe.
+DecodeBox helps you identify, encode, and decode data in your browser. Paste text or open
+a file to see which formats match, inspect the evidence, and decode one layer at a time.
 
-- **Detection.** Follow nested encodings, including encoded fields inside structured data.
-  The analysis shows where it found each indicator and what triggered each security finding.
-- **Recipes.** Use the operation catalogue to convert formats, decompress data, compute hashes,
-  or extract values. Adjust the arguments, reorder steps, and save the recipe for another input.
-- **Capture the flag (CTF).** Search decoded layers for flag patterns, review ranked hints for
-  the next transformation, and copy the findings into a Markdown report.
+## Features
 
-## Documentation
-
-- **Developer Portal:** [https://decodebox.owasp.org/docs](https://decodebox.owasp.org/docs)
-- **Hosted SDK / API:** [https://decodebox.owasp.org/api](https://decodebox.owasp.org/api)
-
-## Standalone Edition
-
-Select **Download DecodeBox** on the live site, or open the locally built
-`dist/decodebox.html`. The file includes the engine, interface, and fonts. Large inputs can
-pause the tab because processing runs on the main thread. Download a new copy after security fixes.
+- **Recipes** — Chain [operations][operations], inspect each step, and reuse the recipe.
+- **Security analysis** — Extract IP addresses, domains, and hashes from decoded layers.
+- **CTF tools** — Find flags, follow hints, and export a Markdown report.
+- **JavaScript SDK** — Run the same recipes in a browser or Node.js.
+- **Offline use** — Select **Download DecodeBox** to save the app as a single HTML file.
 
 ## Security & Privacy
 
-Analysis runs in your browser. No application backend receives ordinary analysis input.
-Saved recipes use browser storage. Share links include the recipe and its custom arguments
-in the URL fragment. Input is excluded by default. If you select **Include the input as well**,
-anyone with the link can read it. Report vulnerabilities privately through the
-[security policy](SECURITY.md).
+Analysis runs locally. Before sharing a recipe, remove sensitive arguments such as keys.
+Anyone with the link can read them even if you leave out the input.
+
+[Report vulnerabilities privately](SECURITY.md). Download a fresh offline copy after security fixes.
 
 ## How to Contribute
 
-For decoding errors, include a small, non-sensitive sample, your recipe, and the expected result.
-Contributions to operations should include test vectors. Follow the
-[OWASP contributing guidelines](https://raw.githubusercontent.com/OWASP/.github/master/CONTRIBUTING.md)
-and [Code of Conduct](https://policy.owasp.org/operational/code-of-conduct).
+[Report a bug][issues], test a fix, or join `#decodebox` on [OWASP Slack][slack].
+Before writing code, read the [contribution guide](CONTRIBUTING.md) and wait for a
+maintainer to confirm the assignment.
+
+[Architecture](ARCHITECTURE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
 
 ## Project Leader
 
@@ -86,3 +75,7 @@ and [Code of Conduct](https://policy.owasp.org/operational/code-of-conduct).
 ## License
 
 DecodeBox is licensed under the [Apache License 2.0](LICENSE).
+
+[operations]: https://decodebox.owasp.org/docs/operations/
+[issues]: https://github.com/OWASP/DecodeBox/issues/new/choose
+[slack]: https://owasp.org/slack/invite
