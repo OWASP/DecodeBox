@@ -66,7 +66,8 @@ export function expandIPv6(text: string): string {
 
 // Only known log labels may touch the address.
 const START = /(?<![\w:.]|[([{][.:][)\]}]\\?)/;
-const LABEL = /(?<=(?:^|[\s,;])(?:src|dst|addr|peer|source|destination):)(?=[a-f\d])/;
+// In "src:::1", the first colon belongs to the label and "::1" is the address.
+const LABEL = /(?<=(?:^|[\s,;[(])(?:src|dst|addr|peer|source|destination):)/;
 // Leave a single colon before whitespace or end of input outside the match, keeping "::".
 const ADDRESS = /[a-f\d]*:[a-f\d]*:[a-f\d:.]*(?<!\.|[^:]:)/;
 const END = /(?![([{][.:][)\]}])(?=(?:\.{3}|\.)?(?![\w:.])|(?<!:):(?=\s|$))/;
