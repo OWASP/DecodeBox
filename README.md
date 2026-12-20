@@ -2,110 +2,71 @@
 
 [![OWASP Project: Incubator](https://img.shields.io/badge/OWASP_Project-Incubator-blue.svg)](https://owasp.org/projects/decodebox)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Live Site](https://img.shields.io/badge/demo-decodebox.owasp.org-orange.svg)](https://decodebox.owasp.org/)
-[![Client-side](https://img.shields.io/badge/processing-100%25_local-green.svg)](#security--privacy)
 
-Identify unknown data, decode it layer by layer, and save the steps as a reusable recipe
-in your browser.
+DecodeBox helps you work out how a string or file was encoded. Inspect the evidence for each
+suggested format, peel back one layer at a time, then save the steps as a recipe you can reuse.
+The workbench runs in your browser.
 
-<p align="center">
-  <a href="https://decodebox.owasp.org/docs/">Developer Portal</a> ·
-  <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="CODE_OF_CONDUCT.md">Code of Conduct</a> ·
-  <a href="SECURITY.md">Security</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
-</p>
-
-<!-- markdownlint-disable MD033 -->
-<table>
-  <thead>
-    <tr>
-      <th width="50%" align="center">Developer Showcase</th>
-      <th width="50%" align="center">Project Showcase</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center" valign="top">
-        <video controls width="400"
-               src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
-        <div align="center">
-          <sub>JavaScript SDK · Node.js · Developer Ecosystem</sub>
-        </div>
-      </td>
-      <td align="center" valign="top">
-        <video controls width="400"
-               src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video>
-        <div align="center">
-          <sub>Discover OWASP DecodeBox and its core capabilities.</sub>
-        </div>
-      </td>
-    </tr>
-  </tbody>
-</table>
-<!-- markdownlint-enable MD033 -->
-
-## Key Features
-
-- **Format detection.** Inspect the evidence for a suggested format and explore nested layers
-  in text or files.
-- **Recipes.** Combine operations to decode, decompress, hash, or extract data. Reorder steps,
-  adjust their arguments, and reuse the recipe on another input.
-- **CTF analysis.** Look for flags in decoded layers, review ranked hints, and copy a Markdown
-  report with recovered flags and their decode paths.
+**[Open DecodeBox](https://decodebox.owasp.org/)** · [Developer portal][portal] ·
+[Contribute](CONTRIBUTING.md)
 
 ## How It Works
 
-Try a Base64 value whose padding has been URL-encoded.
+**[Run this example in DecodeBox][demo]** or start with an empty recipe, paste
+`Ymx1ZQ%3D%3D` into **Input**, and add these two operations.
 
-1. Open [DecodeBox](https://decodebox.owasp.org/) with an empty recipe and paste
-   `Ymx1ZQ%3D%3D` into **Input**.
-2. Add **URL Decode** to the recipe. Each `%3D` becomes `=`, giving `Ymx1ZQ==`.
-3. Add **From Base64**. The output is now `blue`.
+| Step | Output | What changed |
+| --- | --- | --- |
+| **URL Decode** | `Ymx1ZQ==` | Each `%3D` becomes an equals sign, revealing the Base64 padding. |
+| **From Base64** | `blue` | The decoded bytes spell `blue`. |
 
-If automatic execution is off, run the recipe after each step.
+If Auto-run is off, select **Run** after adding a step.
 
-## Documentation & SDK
+Try replacing the input with `Z3JlZW4%3D`. The same recipe now gives you `green`.
 
-Browse the [operation catalogue](https://decodebox.owasp.org/docs/operations/) or
-[try an operation](https://decodebox.owasp.org/docs/operations-explorer/) in the browser.
+## Explore the workbench
 
-The [SDK quick start](https://decodebox.owasp.org/docs/guide/quick-start.html) shows how to
-run operations in your own JavaScript application. The [hosted SDK](https://decodebox.owasp.org/api)
-at `/api` is a JavaScript file. Your application runs the operations locally.
+- **Identify a format.** Paste text or open a file to see which patterns matched and where.
+- **Build a recipe.** Combine operations, change their order, and inspect intermediate results
+  with breakpoints. Browse the [operation catalogue][catalogue] or [try one operation][explorer].
+- **Investigate a CTF challenge.** Look for flags in decoded layers, follow ranked hints,
+  and copy the findings and decode paths into a Markdown report.
 
-## Standalone Edition
+<details>
+<summary>Watch the workbench and SDK walkthroughs</summary>
 
-Select **Download DecodeBox** on the live site, or open the locally built
-`dist/decodebox.html`. The file includes the engine, interface, and fonts. Large inputs can
-pause the tab because processing runs on the main thread. Download a new copy after security fixes.
+[Workbench overview][workbench-video]
+· [JavaScript SDK and Node.js][sdk-video]
 
-## Repository Structure
+</details>
 
-| Area | Source |
-| --- | --- |
-| The browser workbench | [Application](src/app/) and [components](src/components/) |
-| Operations and recipe execution | [Engine](src/engine/) |
-| The JavaScript API | [SDK](src/sdk/) |
-| Guides and interactive examples | [Developer portal](docs/) |
-| Build and release tooling | [Scripts](scripts/) and [workflows](.github/workflows/) |
+## Use DecodeBox offline or in your code
 
-The [architecture guide](ARCHITECTURE.md) traces the example above through the engine.
+**Offline.** Select **Download DecodeBox** on the live site or open a local build of
+`dist/decodebox.html`. It includes the interface, fonts, and engine. Large inputs can pause
+the tab because the standalone file runs on the main thread. Download a fresh copy after
+security fixes.
+
+**JavaScript.** Follow the [SDK quick start][quickstart] or run the
+[same two-step recipe in Node.js](ARCHITECTURE.md#follow-a-recipe).
+The [hosted SDK](https://decodebox.owasp.org/api) is a JavaScript file.
+Your application runs the operations locally.
 
 ## Security & Privacy
 
-The workbench processes data in your browser and saves recipes in browser storage.
-A share link includes the recipe and its custom arguments in the URL fragment. **Check the
-arguments for secrets before sharing.** Input is excluded by default. If you select
-**Include the input as well**, anyone with the link can read it.
+Saved recipes stay in browser storage. **Check recipe arguments before sharing a link.**
+For example, a key entered as an argument can travel with the recipe even if you leave
+**Include the input as well** unchecked. Anyone with the link can read the included data.
 
-Report vulnerabilities privately through the [security policy](SECURITY.md).
+[Report a vulnerability privately](SECURITY.md).
 
 ## How to Contribute
 
-You can help by reproducing a decoding error, improving a guide, or adding a test vector.
-The [contributing guide](CONTRIBUTING.md) explains how to get started and submit a change.
+A small input that reproduces a decoding error makes a useful first contribution.
+[See how to report a bug or pick up an issue](CONTRIBUTING.md#before-you-start).
+The [architecture guide](ARCHITECTURE.md) shows where to find the code behind a recipe.
+
+[Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
 
 ## Project Leader
 
@@ -114,3 +75,11 @@ The [contributing guide](CONTRIBUTING.md) explains how to get started and submit
 ## License
 
 DecodeBox is licensed under the [Apache License 2.0](LICENSE).
+
+[demo]: https://decodebox.owasp.org/#s=q1YqU7Iy1FEqVrKKrlbKL1CyUiotytFNSU3OT0lVqtWBiqUV5efqJiUWp5qZKNXG6ihlKlkpReZWGEYFqhq7qBq7KNUCAA
+[portal]: https://decodebox.owasp.org/docs/
+[catalogue]: https://decodebox.owasp.org/docs/operations/
+[explorer]: https://decodebox.owasp.org/docs/operations-explorer/
+[quickstart]: https://decodebox.owasp.org/docs/guide/quick-start.html
+[workbench-video]: https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf
+[sdk-video]: https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb
