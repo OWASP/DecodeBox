@@ -2,8 +2,8 @@ import { checkSize } from '../runtime/limits';
 import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
-import { getOperation } from '../operations';
-import { asBytes, byteLength, printableRatio } from './bytes';
+import { getOperation, TEXT_OPERATION_IDS } from '../operations';
+import { asBytes, byteLength, bytesToLatin1, printableRatio, toBytes } from './bytes';
 import { imageMime } from './image';
 
 
@@ -111,13 +111,66 @@ async function runStep(
     () => new OperationError(operation.name + ' took longer than ' + budget + 'ms.'));
 }
 
+// These edits operate on the original string, without crossing a byte boundary.
+const STRING_EDITS = new Set([
+  'remove-whitespace', 'remove-null-bytes', 'trim-lines', 'head', 'tail',
+  'split', 'sort', 'unique', 'pad-lines', 'strip-html',
+]);
+
+const NON_ASCII = /[\u0080-\uffff]/;
+
+function utf8ByteString(text: string): string {
+  return NON_ASCII.test(text) ? bytesToLatin1(toBytes(text)) : text;
+}
+
+// A merged value must have one representation. Keep text as text until a
+// branch produces non-ASCII bytes, then encode only the still-literal pieces as UTF-8.
+function collectParts(isText: boolean) {
+  let value = '';
+  return {
+    append(part: string, partIsText: boolean) {
+      if (isText && !partIsText && NON_ASCII.test(part)) {
+        value = utf8ByteString(value);
+        isText = false;
+      }
+      value += !isText && partIsText ? utf8ByteString(part) : part;
+      checkSize(value.length);
+    },
+    result: () => ({ value, isText }),
+  };
+}
+
+interface Piece {
+  value: string;
+  isText: boolean;
+}
+
+async function runBranch(
+  body: RecipeStep[],
+  piece: Piece,
+  machine: Machine,
+  offset: number,
+  forgiving: boolean,
+): Promise<Piece> {
+  try {
+    return await execute(body, piece.value, machine, offset, piece.isText);
+  } catch (error) {
+    if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
+      throw error;
+    }
+    machine.failedAt = null;
+    machine.failure = null;
+    return piece;
+  }
+}
+
 async function execute(
   steps: RecipeStep[],
   input: string,
   machine: Machine,
   offset: number,
   inputIsText: boolean,
-): Promise<{ value: string; isText: boolean }> {
+): Promise<Piece> {
   let value = input;
   let pc = 0;
 
@@ -205,27 +258,16 @@ async function execute(
             );
           }
 
-          const branchIsText = inputIsText;
-          const results: string[] = [];
-          let total = 0;
-          for (const branch of branches) {
-            try {
-              const result = await execute(body, branch, machine, offset + pc + 1, branchIsText);
-              results.push(result.value);
-              inputIsText &&= result.isText;
-            } catch (error) {
-              if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
-                throw error;
-              }
-              machine.failedAt = null;
-              machine.failure = null;
-              results.push(branch);
-            }
-            total += results[results.length - 1]!.length + (results.length > 1 ? joinWith.length : 0);
-            checkSize(total);
+          const parts = collectParts(inputIsText);
+          for (const [i, branch] of branches.entries()) {
+            if (i > 0) parts.append(joinWith, inputIsText);
+            const result = await runBranch(
+              body, { value: branch, isText: inputIsText }, machine, offset + pc + 1, forgiving,
+            );
+            parts.append(result.value, result.isText);
           }
 
-          value = results.join(joinWith);
+          ({ value, isText: inputIsText } = parts.result());
           pc = end + 1;
           continue;
         }
@@ -253,38 +295,35 @@ async function execute(
             sections.push(found);
           }
 
-          let out = '';
+          const parts = collectParts(inputIsText);
           let cursor = 0;
-
-          const sectionIsText = inputIsText;
           for (const found of sections) {
             const at = found.index ?? 0;
 
-            out += value.slice(cursor, at);
-            try {
-              const result = await execute(body, found[0], machine, offset + pc + 1, sectionIsText);
-              out += result.value;
-              inputIsText &&= result.isText;
-            } catch (error) {
-              if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
-                throw error;
-              }
-              machine.failedAt = null;
-              machine.failure = null;
-              out += found[0];
-            }
-            checkSize(out.length);
+            parts.append(value.slice(cursor, at), inputIsText);
+            const result = await runBranch(
+              body, { value: found[0], isText: inputIsText }, machine, offset + pc + 1, forgiving,
+            );
+            parts.append(result.value, result.isText);
             cursor = at + found[0].length;
           }
 
-          value = out + value.slice(cursor);
+          parts.append(value.slice(cursor), inputIsText);
+          ({ value, isText: inputIsText } = parts.result());
           pc = end + 1;
           continue;
         }
 
         default: {
+          // Text adapters read UTF-8 bytes. LZString Decompress only writes
+          // text and must receive its compressed code units unchanged.
+          if (
+            inputIsText && TEXT_OPERATION_IDS.has(step.opId) && step.opId !== 'lzstring-decompress'
+          ) {
+            value = utf8ByteString(value);
+          }
           value = await runStep(step, inputIsText, value, machine);
-          inputIsText = false;
+          inputIsText &&= STRING_EDITS.has(step.opId);
           pc++;
         }
       }
@@ -318,7 +357,9 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
   };
 
   try {
-    const { value: output } = await execute(recipe.steps, input, machine, 0, inputIsText);
+    const trackText = inputIsText &&
+      recipe.steps.some((step) => !step.disabled && step.opId === 'from-data-uri');
+    const { value: output } = await execute(recipe.steps, input, machine, 0, trackText);
     return {
       completedOperations: [...machine.completed],
       output,
