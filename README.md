@@ -1,14 +1,49 @@
-# <img src="public/favicon.svg" width="24" height="24" alt=""> OWASP DecodeBox
+# OWASP DecodeBox
 
-[![OWASP Incubator](https://img.shields.io/badge/OWASP-Incubator-blue.svg)](https://owasp.org/projects/decodebox)
-[![Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![OWASP Project: Incubator](https://img.shields.io/badge/OWASP_Project-Incubator-blue.svg)](https://owasp.org/projects/decodebox)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Live Site](https://img.shields.io/badge/demo-decodebox.owasp.org-orange.svg)](https://decodebox.owasp.org/)
+[![Client-side](https://img.shields.io/badge/processing-100%25_local-green.svg)](#security--privacy)
+
+<p align="center">
+  <a href="https://decodebox.owasp.org/docs/">Documentation</a> ·
+  <a href="#how-to-contribute">Contributing</a> ·
+  <a href="LICENSE">Apache-2.0 License</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<!-- markdownlint-disable MD033 -->
+<table>
+  <thead>
+    <tr>
+      <th width="50%" align="center">Developer Showcase</th>
+      <th width="50%" align="center">Project Showcase</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="top">
+        <video controls width="400"
+               src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
+        <div align="center">
+          <sub>JavaScript SDK · Node.js · Developer Ecosystem</sub>
+        </div>
+      </td>
+      <td align="center" valign="top">
+        <video controls width="400"
+               src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video>
+        <div align="center">
+          <sub>Discover OWASP DecodeBox and its core capabilities.</sub>
+        </div>
+      </td>
+    </tr>
+  </tbody>
+</table>
+<!-- markdownlint-enable MD033 -->
 
 DecodeBox helps you identify, encode, and decode data in your browser. Paste text or open
 a file to see which formats match, inspect the evidence, and decode one layer at a time.
-
-**[Launch](https://decodebox.owasp.org/)** ·
-[Documentation](https://decodebox.owasp.org/docs/) ·
-[Contribute](#how-to-contribute)
 
 ## Features
 
@@ -17,8 +52,6 @@ a file to see which formats match, inspect the evidence, and decode one layer at
 - **CTF tools** — Find flags, follow hints, and export a Markdown report.
 - **JavaScript SDK** — Run the same recipes in a browser or Node.js.
 - **Offline use** — Select **Download DecodeBox** to save the app as a single HTML file.
-
-**Demos** · [Workbench][workbench] · [JavaScript SDK][sdk]
 
 ## Security & Privacy
 
@@ -38,7 +71,5 @@ maintainer to confirm the assignment.
 **Project Leader** · [Mohammad Hossein Sadeghian](https://github.com/m4sh-wacker)
 
 [operations]: https://decodebox.owasp.org/docs/operations/
-[workbench]: https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf
-[sdk]: https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb
 [issues]: https://github.com/OWASP/DecodeBox/issues/new/choose
 [slack]: https://owasp.org/slack/invite
