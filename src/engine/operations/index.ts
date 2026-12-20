@@ -116,6 +116,7 @@ const READS_TEXT = new Set<string>([
   'count-occurrences',
   'regular-expression',
   'wrap-lines',
+  'add-line-numbers',
   'remove-line-numbers',
   'levenshtein-distance',
   'fuzzy-match',
@@ -148,6 +149,7 @@ function asTextOperation(op: Operation): Operation {
   const decodeInput = READS_TEXT.has(op.id) || READS_TEXT_ONLY.has(op.id);
   const encodeOutput = READS_TEXT.has(op.id) || WRITES_TEXT_ONLY.has(op.id);
   if (!decodeInput && !encodeOutput) return op;
+  const preserveBom = op.id === 'add-line-numbers' || op.id === 'remove-line-numbers';
   const run = op.run;
   return {
     ...op,
@@ -156,8 +158,8 @@ function asTextOperation(op: Operation): Operation {
       const text = bytes ? tryDecodeUtf8(bytes) : null;
       const out = run(text ?? input, args);
       if (!encodeOutput) return out;
-      // TextDecoder consumes the BOM. Restore it after matching the first line number.
-      const keepBom = op.id === 'remove-line-numbers' && text !== null &&
+      // Keep the BOM before the first line, outside the number prefix.
+      const keepBom = preserveBom && text !== null &&
         bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
       const encode = (value: string): string => {
         if (decodeInput && text === null && fitsInBytes(value)) return value;
