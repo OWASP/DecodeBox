@@ -11,19 +11,21 @@ interface Props {
 }
 
 export function Splitter({ value, min, max, label, axis = 'horizontal', onChange }: Props) {
-  const dragging = useRef(false);
+  const activePointerId = useRef<number | null>(null);
   const vertical = axis === 'vertical';
 
   const clamp = useCallback((size: number) => Math.min(max, Math.max(min, size)), [min, max]);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    dragging.current = true;
+    if (activePointerId.current !== null) return;
+    const pointerId = event.pointerId;
+    activePointerId.current = pointerId;
     const start = vertical ? event.clientY : event.clientX;
     const startSize = value;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(pointerId);
 
     const onMove = (move: PointerEvent) => {
-      if (!dragging.current) return;
+      if (activePointerId.current !== pointerId || move.pointerId !== pointerId) return;
       if (vertical) {
         onChange(clamp(startSize + (move.clientY - start)));
         return;
@@ -32,20 +34,24 @@ export function Splitter({ value, min, max, label, axis = 'horizontal', onChange
       onChange(clamp(startSize + (move.clientX - start) * (rtl ? -1 : 1)));
     };
 
-    const onUp = () => {
-      dragging.current = false;
+    const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== pointerId) return;
+      activePointerId.current = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = event.shiftKey ? 64 : 16;
-    const less = vertical ? 'ArrowUp' : 'ArrowLeft';
-    const more = vertical ? 'ArrowDown' : 'ArrowRight';
+    const rtl = !vertical && document.documentElement.dir === 'rtl';
+    const less = vertical ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
+    const more = vertical ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight';
 
     if (event.key === less) {
       event.preventDefault();
