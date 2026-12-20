@@ -316,4 +316,55 @@ describe('Auto-run switched off while an automatic run is waiting', () => {
 
     expect(useStore.getState()).toMatchObject({ bakeResult: null, stale: false });
   });
+
+  it('keeps a current result when Auto-run is toggled without editing the input', async () => {
+    vi.useFakeTimers();
+    watch();
+
+    const finish = holdNextRun();
+    useStore.getState().setAutoBake(true);
+    finish('CURRENT');
+    await vi.advanceTimersByTimeAsync(150);
+    useStore.getState().setAutoBake(false);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(engine.bake).toHaveBeenCalledTimes(1);
+    expect(useStore.getState()).toMatchObject({ bakeResult: { output: 'CURRENT' }, stale: false });
+  });
+
+  it('keeps a manual result produced during the delay current', async () => {
+    vi.useFakeTimers();
+    previous();
+    watch();
+
+    useStore.getState().setInput('hello!');
+    const finish = holdNextRun();
+    const run = useStore.getState().runRecipe();
+    finish('NEW');
+    await run;
+    await vi.advanceTimersByTimeAsync(219);
+    useStore.getState().setAutoBake(false);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(engine.bake).toHaveBeenCalledTimes(1);
+    expect(useStore.getState()).toMatchObject({ bakeResult: { output: 'NEW' }, stale: false });
+  });
+
+  it('marks a manual result stale if the input changes again before cancellation', async () => {
+    vi.useFakeTimers();
+    previous();
+    watch();
+
+    useStore.getState().setInput('hello!');
+    const finish = holdNextRun();
+    const run = useStore.getState().runRecipe();
+    finish('NEW');
+    await run;
+    useStore.getState().setInput('hello!!');
+    useStore.getState().setAutoBake(false);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(engine.bake).toHaveBeenCalledTimes(1);
+    expect(useStore.getState()).toMatchObject({ bakeResult: { output: 'NEW' }, stale: true });
+  });
 });
