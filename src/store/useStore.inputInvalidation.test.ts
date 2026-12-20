@@ -49,7 +49,17 @@ beforeEach(() => {
   useStore.setState(start as never);
 });
 
-afterEach(() => vi.useRealTimers());
+const watchers: Array<() => void> = [];
+
+/** Starts the auto-run watcher and makes sure it is stopped, even if the test fails. */
+function watch() {
+  watchers.push(watchInput());
+}
+
+afterEach(() => {
+  watchers.splice(0).forEach((stop) => stop());
+  vi.useRealTimers();
+});
 
 describe('a run in flight when the input changes', () => {
   it('does not bring back output after the input is cleared', async () => {
@@ -172,7 +182,7 @@ describe('the auto-run delay', () => {
   it('does not let a run finish inside the delay and put its output back', async () => {
     vi.useFakeTimers();
     useStore.setState({ autoBake: true } as never);
-    const stop = watchInput();
+    watch();
 
     const finishOld = holdNextRun();
     const old = useStore.getState().runRecipe();
@@ -190,7 +200,6 @@ describe('the auto-run delay', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(useStore.getState()).toMatchObject({ bakeResult: { output: 'NEW' }, baking: false });
-    stop();
   });
 });
 
@@ -219,5 +228,92 @@ describe('a run that should be left alone', () => {
     await run;
 
     expect(useStore.getState().bakeResult).toMatchObject({ output: 'OK' });
+  });
+});
+
+describe('Auto-run switched off while an automatic run is waiting', () => {
+  const previous = () => useStore.setState({ bakeResult: answer('PREVIOUS'), autoBake: true } as never);
+
+  it('marks the output on screen stale', async () => {
+    vi.useFakeTimers();
+    previous();
+    watch();
+
+    useStore.getState().setInput('hello!');
+    useStore.getState().setAutoBake(false);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(engine.bake).not.toHaveBeenCalled();
+    expect(useStore.getState()).toMatchObject({
+      bakeResult: { output: 'PREVIOUS' },
+      stale: true,
+      baking: false,
+    });
+  });
+
+  it('also does when the input changed while a run was in flight', async () => {
+    vi.useFakeTimers();
+    previous();
+    watch();
+
+    const finish = holdNextRun();
+    const run = useStore.getState().runRecipe();
+    useStore.getState().setInput('hello!');
+    useStore.getState().setAutoBake(false);
+    finish('OLD');
+    await run;
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(engine.bake).toHaveBeenCalledTimes(1);
+    expect(useStore.getState()).toMatchObject({
+      bakeResult: { output: 'PREVIOUS' },
+      stale: true,
+      baking: false,
+    });
+  });
+
+  it('leaves the output alone when no run was waiting', async () => {
+    vi.useFakeTimers();
+    previous();
+    watch();
+
+    useStore.getState().setAutoBake(false);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(useStore.getState()).toMatchObject({ bakeResult: { output: 'PREVIOUS' }, stale: false });
+  });
+
+  it('leaves a run alone that has already started', async () => {
+    vi.useFakeTimers();
+    previous();
+    watch();
+
+    const finish = holdNextRun();
+    useStore.getState().setInput('hello!');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(engine.bake).toHaveBeenCalledTimes(1);
+
+    useStore.getState().setAutoBake(false);
+    finish('NEW');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(useStore.getState()).toMatchObject({
+      bakeResult: { output: 'NEW' },
+      stale: false,
+      baking: false,
+    });
+  });
+
+  it('does not mark an emptied input stale', async () => {
+    vi.useFakeTimers();
+    previous();
+    watch();
+
+    useStore.getState().setInput('hello!');
+    useStore.getState().clearInput();
+    useStore.getState().setAutoBake(false);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(useStore.getState()).toMatchObject({ bakeResult: null, stale: false });
   });
 });
