@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
@@ -16,6 +16,20 @@ export function ShareDialog() {
 
   const [includeInput, setIncludeInput] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState('');
+  const mounted = useRef(true);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyRequestId = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (copyTimer.current !== undefined) {
+        clearTimeout(copyTimer.current);
+        copyTimer.current = undefined;
+      }
+    };
+  }, []);
 
   const request = useMemo(
     () => ({ steps, operations, input: includeInput ? input : undefined }),
@@ -50,10 +64,18 @@ export function ShareDialog() {
   }, [request]);
 
   const copy = async () => {
+    const requestId = ++copyRequestId.current;
+    const targetUrl = url;
     try {
-      await navigator.clipboard.writeText(url);
-      setCopiedUrl(url);
-      setTimeout(() => setCopiedUrl(''), 1600);
+      await navigator.clipboard.writeText(targetUrl);
+      if (!mounted.current || copyRequestId.current !== requestId) return;
+      setCopiedUrl(targetUrl);
+      if (copyTimer.current !== undefined) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => {
+        copyTimer.current = undefined;
+        // A pending or failed retry must not extend the last successful copy's feedback.
+        if (mounted.current) setCopiedUrl('');
+      }, 1600);
     } catch {
     }
   };
