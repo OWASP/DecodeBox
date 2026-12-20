@@ -3,6 +3,8 @@ import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { bytesToLatin1 } from './bytes';
 
+import { gb18030FourByteEncoding, gb18030SpecialTwoByteEncoding } from './gb18030';
+
 interface CharsetDefinition {
   name: string;
   label: string;
@@ -181,16 +183,38 @@ export function encodeCharset(name: string, text: string): Uint8Array {
 
   const table = reverseTable(definition);
   const out: number[] = [];
+
   for (const char of text) {
-    const bytes = table.get(char);
+    const codePoint = char.codePointAt(0) ?? 0;
+    let bytes = table.get(char);
+
+    if (definition.label === 'gb18030') {
+      if (codePoint === 0xe5e5) {
+        bytes = undefined;
+      } else {
+        const special = gb18030SpecialTwoByteEncoding(codePoint);
+
+        if (special) {
+          bytes = [...special];
+        } else if (codePoint === 0x20ac) {
+          // GB18030 encodes Euro using its two-byte mapping.
+          // GBK retains its existing 0x80 mapping.
+          bytes = [0xa2, 0xe3];
+        } else if (!bytes) {
+          bytes = gb18030FourByteEncoding(codePoint) ?? undefined;
+        }
+      }
+    }
+
     if (!bytes) {
       throw new OperationError(
-        `${definition.name} has no way to write '${char}' (U+${(char.codePointAt(0) ?? 0)
+        `${definition.name} has no way to write '${char}' (U+${codePoint
           .toString(16)
           .toUpperCase()
           .padStart(4, '0')}).`,
       );
     }
+
     out.push(...bytes);
   }
   return new Uint8Array(out);

@@ -101,6 +101,22 @@ describe('the input edge', () => {
     expect(encodeInput('hi', 'UTF-16LE')).toBe(bytes(0x68, 0x00, 0x69, 0x00));
     expect(encodeInput('hi', 'UTF-16BE')).toBe(bytes(0x00, 0x68, 0x00, 0x69));
   });
+
+  it('encodes four-byte GB18030 characters at the input edge', () => {
+    expect(
+      encodeInput('A𠀀中Z', 'GB18030 (Simplified Chinese)'),
+    ).toBe(bytes(
+      0x41,
+      0x95, 0x32, 0x82, 0x36,
+      0xd6, 0xd0,
+      0x5a,
+    ));
+  });
+
+  it('does not apply GB18030 four-byte encoding to GBK', () => {
+    expect(encodeInput('𠀀', 'GBK (Simplified Chinese)')).toBe('?');
+    expect(encodeInput('€', 'GBK (Simplified Chinese)')).toBe(bytes(0x80));
+  });
 });
 
 describe('rendering for the screen', () => {

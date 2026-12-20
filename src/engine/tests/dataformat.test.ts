@@ -450,6 +450,117 @@ describe('character sets', () => {
     ).toBe('636166e9');
   });
 
+  it('encodes BMP and supplementary GB18030 characters', async () => {
+    const vectors: readonly (readonly [string, string])[] = [
+      ['Ā', '81308b38'],
+      ['𐀀', '90308130'],
+      ['𠀀', '95328236'],
+    ];
+
+    for (const [input, expected] of vectors) {
+      expect(
+        outputHex(
+          await rawRun(input, [
+            'encode-text',
+            { Encoding: 'GB18030 (Simplified Chinese)' },
+          ]),
+        ),
+      ).toBe(expected);
+    }
+  });
+
+  it('encodes mixed ASCII and GB18030 characters', async () => {
+    expect(
+      outputHex(
+        await rawRun('A𠀀中Z', [
+          'encode-text',
+          { Encoding: 'GB18030 (Simplified Chinese)' },
+        ]),
+      ),
+    ).toBe('4195328236d6d05a');
+  });
+
+  it('preserves GB18030 special encoding cases', async () => {
+    expect(
+      outputHex(
+        await rawRun('€', [
+          'encode-text',
+          { Encoding: 'GB18030 (Simplified Chinese)' },
+        ]),
+      ),
+    ).toBe('a2e3');
+
+    expect(
+      outputHex(
+        await rawRun('\uE78D', [
+          'encode-text',
+          { Encoding: 'GB18030 (Simplified Chinese)' },
+        ]),
+      ),
+    ).toBe('a6d9');
+
+    expect(
+      outputHex(
+        await rawRun('\uE5E5', [
+          'encode-text',
+          { Encoding: 'GB18030 (Simplified Chinese)' },
+        ]),
+      ),
+    ).toBe('3f');
+  });
+
+  it('encodes all special GB18030 private-use mappings', async () => {
+    const mappings: readonly (readonly [string, string])[] = [
+      ['\uE78D', 'a6d9'],
+      ['\uE78E', 'a6da'],
+      ['\uE78F', 'a6db'],
+      ['\uE790', 'a6dc'],
+      ['\uE791', 'a6dd'],
+      ['\uE792', 'a6de'],
+      ['\uE793', 'a6df'],
+      ['\uE794', 'a6ec'],
+      ['\uE795', 'a6ed'],
+      ['\uE796', 'a6f3'],
+      ['\uE81E', 'fe59'],
+      ['\uE826', 'fe61'],
+      ['\uE82B', 'fe66'],
+      ['\uE82C', 'fe67'],
+      ['\uE832', 'fe6d'],
+      ['\uE843', 'fe7e'],
+      ['\uE854', 'fe90'],
+      ['\uE864', 'fea0'],
+    ];
+
+    for (const [input, expected] of mappings) {
+      expect(
+        outputHex(
+          await rawRun(input, [
+            'encode-text',
+            { Encoding: 'GB18030 (Simplified Chinese)' },
+          ]),
+        ),
+      ).toBe(expected);
+    }
+  });
+
+  it('round-trips mixed GB18030 characters', async () => {
+    const original = 'AĀ𐀀𠀀中Z';
+
+    const encoded = outputHex(
+      await rawRun(original, [
+        'encode-text',
+        { Encoding: 'GB18030 (Simplified Chinese)' },
+      ]),
+    );
+
+    const decoded = await run(encoded, 'from-hex', [
+      'decode-text',
+      { Encoding: 'GB18030 (Simplified Chinese)' },
+    ]);
+
+    expect(decoded).toBe(original);
+  });
+
   it('reads those same bytes back', async () => {
     expect(
       await run('93fa967b8cea', 'from-hex', ['decode-text', { Encoding: 'Shift-JIS (Japanese)' }]),
