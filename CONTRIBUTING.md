@@ -1,35 +1,31 @@
 # Contributing to OWASP DecodeBox
 
-Welcome! If you can show us where a recipe goes wrong, you can help us fix it.
-You can also test a proposed change, improve a guide, or contribute code.
-
-Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). For questions, join
-[OWASP Slack](https://owasp.org/slack/invite) and ask in `#decodebox`.
+We welcome bug reports, tests, documentation, and code. Follow the
+[Code of Conduct](CODE_OF_CONDUCT.md) and join `#decodebox` on
+[OWASP Slack](https://owasp.org/slack/invite) for questions.
 
 ## Before you start
 
 **Report suspected vulnerabilities privately** using [SECURITY.md](SECURITY.md).
 Use synthetic data in public examples. Check screenshots and recipe arguments for secrets.
 
-Search [issues][issues] and [pull requests][pulls] for related work.
+Search [issues][issues] and [pull requests][pulls] for related work before opening a new issue.
 
-- **Reporting a bug?** [Open an issue][forms] with a small input, the recipe, and the expected
-  and actual outputs. If you want to implement the fix, tick the assignment box on the form.
-  A maintainer will confirm the assignment in the issue.
-- **Picking up an issue?** Check the assignee and recent comments. Share your proposed approach
-  and ask for assignment. **Wait for a maintainer to assign the issue or confirm in the thread
-  before starting the implementation.**
-- **Already assigned or requested?** Offer to reproduce the bug, test the proposed fix,
-  or agree on a split with the contributor and a maintainer before opening another PR.
-- **Found overlapping work after you started?** Share what you have in the issue so the
-  maintainer can coordinate the next step and make sure everyone gets credit.
+- **Report a bug.** [Open an issue][forms] with a minimal example. Tick the assignment box
+  if you want to implement the fix.
+- **Pick up an issue.** Check the assignee and recent comments, then request assignment
+  and describe your approach.
+  **Wait for a maintainer to assign the issue or confirm in the thread before writing code.**
+- **Avoid duplicate work.** If someone has requested or received the assignment, offer to test
+  their fix or agree on a split with them and a maintainer before opening another PR.
+  If you discover an overlap later, share your progress in the issue so everyone gets credit.
 
 You can reproduce a bug, review a PR, or suggest a small documentation correction at any time.
-If you discuss a change on Slack, record the agreed scope in the GitHub issue.
+Record decisions made on Slack in the GitHub issue.
 
-## What makes a useful report?
+## Bug reports
 
-Here is a short report based on [a bug fixed in #129](https://github.com/OWASP/DecodeBox/pull/129).
+This example comes from [a bug fixed in #129](https://github.com/OWASP/DecodeBox/pull/129).
 
 | Field | Example |
 | --- | --- |
