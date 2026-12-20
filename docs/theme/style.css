@@ -122,18 +122,26 @@ html, body { overflow-x: clip; }
 .portal-actions .portal-action-tertiary { border-color: transparent; color: var(--rp-c-brand); }
 .portal-actions .portal-action-tertiary:hover { border-color: var(--portal-line); }
 .portal-hero-links { margin-top: 1rem; font-size: .95rem; }
+.rp-search-button .rp-search-button__hotkey { display: inline-flex; gap: .25rem; }
 .portal-home .rp-header-anchor { display: none; }
 .portal-sample {
   min-width: 0;
   margin: 0;
   border: 1px solid var(--portal-line);
   border-radius: .65rem;
+  overflow: hidden;
   background: var(--portal-surface);
 }
 .portal-sample figcaption {
   color: var(--portal-muted);
   padding: .75rem 1.1rem;
   border-bottom: 1px solid var(--portal-line);
+}
+.portal-sample .rp-codeblock {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .portal-sample pre {
   margin: 0;
