@@ -5,6 +5,13 @@ import { asBytes, bytesToLatin1 } from '../core/bytes';
 import { arg, type Operation } from './types';
 
 
+function hexDigit(code: number): number {
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 65 && code <= 70) return code - 55;
+  if (code >= 97 && code <= 102) return code - 87;
+  throw new OperationError('URI malformed');
+}
+
 function u16(bytes: Uint8Array, offset: number, little = true): number {
   const a = bytes[offset] ?? 0;
   const b = bytes[offset + 1] ?? 0;
@@ -624,7 +631,23 @@ export const fileOperations: Operation[] = [
           throw new OperationError('The data URI payload is not valid Base64.');
         }
       }
-      return decodeURIComponent(payload);
+      // ASCII escapes decode to the same single bytes in decodeURIComponent.
+      if (!/%[89a-fA-F]/.test(payload)) return decodeURIComponent(payload);
+
+      // Convert literal text before mixing it with arbitrary escaped bytes.
+      const bytes = asBytes(payload);
+      let write = 0;
+      for (let read = 0; read < bytes.length; read++) {
+        const byte = bytes[read]!;
+        if (byte === 0x25) {
+          const high = hexDigit(bytes[++read] ?? -1);
+          const low = hexDigit(bytes[++read] ?? -1);
+          bytes[write++] = (high << 4) | low;
+        } else {
+          bytes[write++] = byte;
+        }
+      }
+      return bytesToLatin1(bytes.subarray(0, write));
     },
     detection: {
       formatName: 'Data URI',
