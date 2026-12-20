@@ -3,8 +3,8 @@
 [![OWASP Incubator](https://img.shields.io/badge/OWASP-Incubator-blue.svg)](https://owasp.org/projects/decodebox)
 [![Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-DecodeBox is a browser-based workbench for encoding and decoding data. Paste text or open
-a file to identify its format, see why it matched, and decode it one layer at a time.
+DecodeBox helps you identify, encode, and decode data in your browser. Paste text or open
+a file to see which formats match, inspect the evidence, and decode one layer at a time.
 
 **[Launch DecodeBox](https://decodebox.owasp.org/)** ·
 [Documentation](https://decodebox.owasp.org/docs/) ·
@@ -18,25 +18,28 @@ a file to identify its format, see why it matched, and decode it one layer at a 
 - **JavaScript SDK** — Run the same recipes in a browser or Node.js.
 - **Offline use** — Select **Download DecodeBox** to save the app as a single HTML file.
 
-<details>
-<summary>Watch the workbench demo</summary>
-
 <!-- markdownlint-disable MD033 -->
-<video controls
-  src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video>
+<table>
+  <thead>
+    <tr>
+      <th width="50%">DecodeBox Workbench</th>
+      <th width="50%">JavaScript SDK</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+      <video controls width="400"
+      src="https://github.com/user-attachments/assets/4368a144-d0b9-47d5-8ddd-a4c3408090bf"></video>
+      </td>
+      <td align="center">
+      <video controls width="400"
+      src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
+      </td>
+    </tr>
+  </tbody>
+</table>
 <!-- markdownlint-enable MD033 -->
-
-</details>
-
-<details>
-<summary>Watch the JavaScript SDK demo</summary>
-
-<!-- markdownlint-disable MD033 -->
-<video controls
-  src="https://github.com/user-attachments/assets/43e5bfe0-0471-483b-82f4-1338fc1866eb"></video>
-<!-- markdownlint-enable MD033 -->
-
-</details>
 
 ## Security & Privacy
 
