@@ -127,6 +127,53 @@ describe('ShareDialog', () => {
     expect(copyButton().textContent).toContain(t.share.copy);
   });
 
+  it.each(['rejected', 'pending'] as const)(
+    'expires the original feedback when a same-URL retry is %s',
+    async (outcome) => {
+      let resolveRetry!: () => void;
+      const retry = new Promise<void>((resolve) => {
+        resolveRetry = resolve;
+      });
+      const writeText = vi.fn<(url: string) => Promise<void>>().mockResolvedValueOnce(undefined);
+      if (outcome === 'rejected') writeText.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+      else writeText.mockReturnValueOnce(retry);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+      await mountShareDialog();
+      await act(async () => {
+        copyButton().click();
+      });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      await act(async () => {
+        copyButton().click();
+      });
+      expect(writeText).toHaveBeenCalledTimes(2);
+
+      act(() => {
+        vi.advanceTimersByTime(599);
+      });
+      expect(copyButton().textContent).toContain(t.share.copied);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(copyButton().textContent).toContain(t.share.copy);
+      expect(vi.getTimerCount()).toBe(0);
+
+      if (outcome === 'pending') {
+        await act(async () => {
+          resolveRetry();
+        });
+        expect(copyButton().textContent).toContain(t.share.copied);
+        act(() => {
+          vi.advanceTimersByTime(1600);
+        });
+        expect(copyButton().textContent).toContain(t.share.copy);
+      }
+    },
+  );
+
   it('clears any pending copy timer when unmounted', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
