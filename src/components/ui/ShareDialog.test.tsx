@@ -20,19 +20,25 @@ function includeInputCheckbox() {
   return container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
 }
 
-async function flushMicrotasks() {
-  for (let i = 0; i < 6; i++) {
+const realSetTimeout = globalThis.setTimeout;
+
+async function waitForUrl(previous = '') {
+  for (let i = 0; i < 100; i++) {
+    const value = container.querySelector('textarea')?.value ?? '';
+    const button = copyButton();
+    if (value !== '' && value !== previous && button && !button.disabled) return value;
     await act(async () => {
-      await Promise.resolve();
+      await new Promise<void>((resolve) => realSetTimeout(resolve, 5));
     });
   }
+  throw new Error(`Timed out waiting for share URL to update from "${previous}"`);
 }
 
 async function mountShareDialog() {
   act(() => {
     root.render(<ShareDialog />);
   });
-  await flushMicrotasks();
+  await waitForUrl();
 }
 
 beforeEach(() => {
@@ -98,9 +104,8 @@ describe('ShareDialog', () => {
       vi.advanceTimersByTime(1000);
       includeInputCheckbox().click();
     });
-    await flushMicrotasks();
 
-    const secondUrl = container.querySelector('textarea')!.value;
+    const secondUrl = await waitForUrl(firstUrl);
     expect(secondUrl).not.toBe(firstUrl);
 
     await act(async () => {
@@ -163,5 +168,58 @@ describe('ShareDialog', () => {
     });
 
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores older clipboard writes that resolve out of order', async () => {
+    const resolvers: Array<() => void> = [];
+    const writeText = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    await mountShareDialog();
+    const firstUrl = container.querySelector('textarea')!.value;
+
+    act(() => {
+      copyButton().click();
+    });
+
+    act(() => {
+      includeInputCheckbox().click();
+    });
+    const secondUrl = await waitForUrl(firstUrl);
+
+    act(() => {
+      copyButton().click();
+    });
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenNthCalledWith(1, firstUrl);
+    expect(writeText).toHaveBeenNthCalledWith(2, secondUrl);
+
+    // Newer copy resolves first.
+    await act(async () => {
+      resolvers[1]!();
+      await Promise.resolve();
+    });
+    expect(copyButton().textContent).toContain(t.share.copied);
+
+    // Advance partway through the newer timer, then resolve the older copy out of order.
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    await act(async () => {
+      resolvers[0]!();
+      await Promise.resolve();
+    });
+    expect(copyButton().textContent).toContain(t.share.copied);
+
+    // The newer timer should still expire at 1600ms without being reset by the stale write.
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(copyButton().textContent).toContain(t.share.copy);
   });
 });

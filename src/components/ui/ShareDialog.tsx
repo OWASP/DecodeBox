@@ -18,6 +18,7 @@ export function ShareDialog() {
   const [copiedUrl, setCopiedUrl] = useState('');
   const mounted = useRef(true);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyRequestId = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -63,15 +64,16 @@ export function ShareDialog() {
   }, [request]);
 
   const copy = async () => {
+    const requestId = ++copyRequestId.current;
     const targetUrl = url;
     try {
       await navigator.clipboard.writeText(targetUrl);
-      if (!mounted.current) return;
+      if (!mounted.current || copyRequestId.current !== requestId) return;
       setCopiedUrl(targetUrl);
       if (copyTimer.current !== undefined) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => {
         copyTimer.current = undefined;
-        if (mounted.current) setCopiedUrl('');
+        if (mounted.current && copyRequestId.current === requestId) setCopiedUrl('');
       }, 1600);
     } catch {
     }
