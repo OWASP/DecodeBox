@@ -73,7 +73,8 @@ export function ShareDialog() {
       if (copyTimer.current !== undefined) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => {
         copyTimer.current = undefined;
-        if (mounted.current && copyRequestId.current === requestId) setCopiedUrl('');
+        // A pending or failed retry must not extend the last successful copy's feedback.
+        if (mounted.current) setCopiedUrl('');
       }, 1600);
     } catch {
     }
