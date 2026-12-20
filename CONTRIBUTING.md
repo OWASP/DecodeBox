@@ -6,28 +6,42 @@ You can also test a proposed change, improve a guide, or contribute code.
 Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). For questions, join
 [OWASP Slack](https://owasp.org/slack/invite) and ask in `#decodebox`.
 
-## How can I contribute?
-
-| Area | A useful first contribution |
-| --- | --- |
-| Testing | Reproduce an [open issue][issues] and share your browser version and results. |
-| Bug reports | Share a minimal input and recipe, what you expected, and what you saw. |
-| Detection | Show a missed format or a false positive and explain what the evidence should show. |
-| New operations | Link a specification and give an input with its expected output. |
-| Development | Add a regression test for a confirmed bug or review a [pull request][pulls]. |
-| Documentation | Try a guide from a fresh checkout and improve a step that was hard to follow. |
+## Before you start
 
 **Report suspected vulnerabilities privately** using [SECURITY.md](SECURITY.md).
 Use synthetic data in public examples. Check screenshots and recipe arguments for secrets.
 
-## Before you start
+Search [issues][issues] and [pull requests][pulls] for related work.
 
-Search [issues][issues] and [pull requests][pulls] for related work. If someone is already
-working on the change, offer to test or review it. To pick up an open issue, leave a comment
-so others can coordinate with you.
+- **Reporting a bug?** [Open an issue][forms] with a small input, the recipe, and the expected
+  and actual outputs. If you want to implement the fix, tick the assignment box on the form.
+  A maintainer will confirm the assignment in the issue.
+- **Picking up an issue?** Check the assignee and recent comments. Share your proposed approach
+  and ask for assignment. **Wait for a maintainer to assign the issue or confirm in the thread
+  before starting the implementation.**
+- **Already assigned or requested?** Offer to reproduce the bug, test the proposed fix,
+  or agree on a split with the contributor and a maintainer before opening another PR.
+- **Found overlapping work after you started?** Share what you have in the issue so the
+  maintainer can coordinate the next step and make sure everyone gets credit.
 
-For something new, [choose an issue form][forms]. Discuss new runtime dependencies in an
-issue before adding them.
+You can reproduce a bug, review a PR, or suggest a small documentation correction at any time.
+If you discuss a change on Slack, record the agreed scope in the GitHub issue.
+
+## What makes a useful report?
+
+Here is a short report based on [a bug fixed in #129](https://github.com/OWASP/DecodeBox/pull/129).
+
+| Field | Example |
+| --- | --- |
+| Input | `1234567😀x` |
+| Recipe | **Wrap lines** with **Width** set to `8` |
+| Expected | Line one ends with the emoji. Line two contains only `x`. |
+| Observed | A replacement character appears on each line. |
+| Environment | Include your browser or Node.js version and the DecodeBox build you tested. |
+
+For a detection issue, include a similar input that should stay unmatched.
+For a new operation, link the specification and give an input with its expected output.
+Discuss new runtime dependencies in an issue before adding them.
 
 ## Development setup
 
@@ -61,7 +75,7 @@ npm run build
 - **Operations.** Follow a nearby implementation in [operations](src/engine/operations/).
   Use a stable kebab-case ID, searchable aliases, and typed arguments. Check registration in
   [the catalogue](src/engine/operations/index.ts). Test a typical input, an edge case, and
-  malformed input. For detection, include a similar input that should stay unmatched.
+  malformed input.
 - **Interface.** Use the [translation map](src/i18n/en.ts). Check keyboard navigation,
   visible focus, both themes, and right-to-left layout.
 - **SDK.** After the build, run `npm run check:sdk-dist` and `npm run test:sdk-types`.
@@ -76,7 +90,8 @@ npm run build
    Use a descriptive title such as `fix(encoding): reject invalid digits`.
 3. Fill in the [PR template](.github/pull_request_template.md). Link the issue if there is one,
    explain how you tested the change, and include screenshots in both themes for UI changes.
-4. Check the CI results and push any follow-up fixes to the same branch.
+4. Check CI and push review fixes to the same branch. Reply with what changed and which
+   tests you ran. Credit collaborators whose code or tests you included.
 
 See the [OWASP contribution guidelines][owasp] and [contributor agreement][dco].
 
