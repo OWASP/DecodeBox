@@ -1,26 +1,13 @@
-# DecodeBox architecture
+# OWASP DecodeBox Architecture
 
 The browser workbench and the JavaScript SDK share one [engine](src/engine/).
 The workbench manages user interaction and schedules work. The SDK accepts calls from
 other programs. Both use the same operation IDs, argument definitions, and recipe executor.
 
-## Follow a recipe
+## Recipe Execution
 
-The [README example](README.md#how-it-works) runs **URL Decode** followed by **From Base64**.
-To run the same recipe with the SDK, use Node.js 24 and run `npm ci` and `npm run build:sdk`
-from the repository root. Save the following as `example.mjs` there and run `node example.mjs`.
-
-```js
-import DecodeBox from './dist/sdk/decodebox.mjs'
-
-await DecodeBox.ready
-const result = await DecodeBox.bake('Ymx1ZQ%3D%3D', [
-  { opId: 'url-decode' },
-  { opId: 'from-base64' }
-])
-if (result.error) throw new Error(result.error.message)
-console.log(result.output) // blue
-```
+A recipe passes the output of each operation to the next. For example, **URL Decode** turns
+`Ymx1ZQ%3D%3D` into `Ymx1ZQ==`, then **From Base64** returns `blue`.
 
 ```mermaid
 flowchart TD
@@ -42,13 +29,13 @@ via `file:`.
 
 **SDK.** The [SDK](src/sdk/index.ts) validates the input, prepares the arguments and calls
 the executor directly. A call to `executeOperation` runs a one-step recipe.
+See the [Developer Portal](https://decodebox.owasp.org/docs/) for SDK examples.
 
 **Shared execution.** The [executor](src/engine/core/bake.ts) looks up each operation in the
-[registry](src/engine/operations/index.ts). In this example, `url-decode` produces `Ymx1ZQ==`,
-which becomes the input to `from-base64`. Both operations live in
+[registry](src/engine/operations/index.ts). Both `url-decode` and `from-base64` live in
 [dataFormat.ts](src/engine/operations/dataFormat.ts).
 
-## Where to start debugging
+## Debugging
 
 | Symptom | First place to check |
 | --- | --- |
@@ -56,7 +43,7 @@ which becomes the input to `from-base64`. Both operations live in
 | Only the workbench output is wrong | Compare the input encoding and steps in the [store](src/store/useStore.ts) with the SDK input. |
 | Only a shared recipe behaves differently | Compare the operation IDs, arguments, and format toggles in [share.ts](src/lib/share.ts). |
 
-## Source tree
+## Source Tree
 
 - [`src/`](src/)
   - [`app/`](src/app/) starts the React workbench.
@@ -79,7 +66,7 @@ which becomes the input to `from-base64`. Both operations live in
 - [`scripts/`](scripts/) builds and verifies the SDK and prepares the site for publication.
 - [`docs/`](docs/) contains the developer portal and its reference generator.
 
-## Compatibility and data handling
+## Compatibility and Data Handling
 
 - **Bytes and text.** The SDK represents binary input as one character per byte.
   An operation can return bytes that need an explicit character decoding step.
