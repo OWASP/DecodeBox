@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import pin from './sdk.json' with { type: 'json' };
@@ -10,12 +10,6 @@ const snapshot = new URL('./vendor/decodebox.mjs.gz', import.meta.url);
 const limit = 8 * 1024 * 1024;
 
 async function save(file, bytes) {
-  // A parallel test or editor may have the verified file open on Windows.
-  try {
-    if ((await lstat(file)).isFile() && (await readFile(file)).equals(bytes)) return;
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
   await mkdir(new URL('.', file), { recursive: true });
   const temp = new URL(`${file.href}.${randomUUID()}.tmp`);
   try {
