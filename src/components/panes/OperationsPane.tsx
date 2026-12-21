@@ -230,7 +230,7 @@ export function OperationsPane() {
             aria-label={t.operations.search}
             aria-describedby="operation-search-hint"
             spellCheck={false}
-            className="w-full rounded-xs border border-line bg-surface-2 py-1 pe-14 ps-6 text-[12px] outline-hidden transition-colors duration-150 placeholder:text-faint focus:border-accent-line"
+            className="w-full rounded-xs border border-line bg-surface-2 py-1 pe-14 ps-6 text-[12px] outline-hidden transition-colors duration-150 placeholder:text-faint focus:border-accent-line [&::-webkit-search-cancel-button]:hidden"
           />
 
           {query ? (
