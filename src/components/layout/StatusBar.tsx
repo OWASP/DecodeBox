@@ -33,7 +33,7 @@ function Item({
   );
 
   const shared =
-    'flex h-full items-center gap-1 whitespace-nowrap px-2 text-[11px] leading-none';
+    'flex h-[22px] items-center gap-1 whitespace-nowrap px-2 text-[11px] leading-none max-sm:px-1.5';
 
   if (!onClick) return <span className={shared}>{content}</span>;
 
@@ -68,7 +68,7 @@ export function StatusBar() {
   return (
     <footer
       aria-label={t.status.region}
-      className="db-status flex h-[22px] shrink-0 select-none items-stretch font-sans"
+      className="db-status flex shrink-0 flex-wrap select-none font-sans max-sm:justify-between"
     >
       <Item
         icon={busy ? Loader2 : failed ? AlertCircle : pausedAt !== null ? CircleDot : Check}
@@ -99,7 +99,7 @@ export function StatusBar() {
         {t.status.autoRun}: {autoBake ? t.status.on : t.status.off}
       </Item>
 
-      <span className="ms-auto flex items-stretch">
+      <span className="ms-auto flex flex-wrap justify-end max-sm:w-full max-sm:justify-between">
         <Item>
           {t.status.input}: {formatBytes(encodeInput(input, inputEncoding).length)}
         </Item>
