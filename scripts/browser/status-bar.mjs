@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-test('status details fit narrow screens and stay on one row on desktop', async t => {
+test('status scrolls both ways on narrow screens and fits on desktop', async t => {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
   t.after(() => server.close());
   await server.listen();
@@ -14,10 +14,32 @@ test('status details fit narrow screens and stay on one row on desktop', async t
 
   const status = page.getByRole('contentinfo', { name: 'Status' });
   const autoRun = status.getByRole('button');
-  const fits = () => status.evaluate(el => el.scrollWidth <= el.clientWidth);
-  await status.getByText('UTF-8').waitFor({ state: 'attached' });
+  const encoding = status.getByText('UTF-8');
+  await encoding.waitFor({ state: 'attached' });
   await status.evaluate(async el => { await el.ownerDocument.fonts.ready; });
-  assert.equal(await fits(), true);
+
+  async function checkLayout(width) {
+    const bar = await status.boundingBox();
+    assert.equal(bar.height, 22);
+    assert.ok(bar.x >= 0 && bar.x + bar.width <= width, `footer exceeds ${width}px`);
+    const overflow = await status.evaluate(el => el.scrollWidth - el.clientWidth);
+    if (width === 1280) assert.equal(overflow, 0);
+    if (width === 320) assert.ok(overflow > 0);
+    if (overflow > 0) {
+      const footer = await status.elementHandle();
+      await status.hover();
+      await page.mouse.wheel(overflow + 2, 0);
+      await page.waitForFunction(el => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1, footer, { timeout: 5000 });
+      const last = await encoding.boundingBox();
+      assert.ok(last.x >= bar.x && last.x + last.width <= bar.x + bar.width + 1);
+      assert.equal(await status.evaluate(el => el.ownerDocument.documentElement.scrollLeft), 0);
+      await page.mouse.wheel(-overflow - 2, 0);
+      await page.waitForFunction(el => el.scrollLeft === 0, footer, { timeout: 5000 });
+    }
+    assert.equal((await autoRun.boundingBox()).y, (await encoding.boundingBox()).y);
+  }
+
+  await checkLayout(390);
   await autoRun.click();
   assert.equal(await autoRun.textContent(), 'Auto-run: OFF');
   await autoRun.click();
@@ -29,9 +51,6 @@ test('status details fit narrow screens and stay on one row on desktop', async t
   await status.getByText('out: 5 bytes').waitFor({ timeout: 5000 });
   for (const width of [320, 360, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    assert.equal(await fits(), true, `status overflows at ${width}px`);
+    await checkLayout(width);
   }
-  const first = await autoRun.boundingBox();
-  const last = await status.getByText('UTF-8').boundingBox();
-  assert.equal(first.y, last.y);
 });
