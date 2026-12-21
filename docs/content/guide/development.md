@@ -44,6 +44,9 @@ npm run preview
 
 The root build creates the application, standalone edition, and SDK. The portal build generates
 the SDK and operation reference from that SDK, renders `dist/docs/`, and checks the output.
+To run `npm --prefix docs run typecheck` independently on a clean checkout, generate the SDK
+(`npm run build:sdk`) and portal artifacts (`npm --prefix docs run generate`) first—or run
+`npm run build` and `npm --prefix docs run build:site` beforehand.
 Edit guide sources in `docs/content/guide/`. For a reference correction, edit the SDK source
 or the generator that supplies the page. Open `/docs/` on the preview server.
 

@@ -66,7 +66,8 @@ Anyone with the link can read them even if you leave out the input.
 Before writing code, read the [contribution guide](CONTRIBUTING.md) and wait for a
 maintainer to confirm the assignment.
 
-[Architecture](ARCHITECTURE.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
+[Development guide](docs/content/guide/development.md) · [Architecture](ARCHITECTURE.md) ·
+[Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
 
 ## Project Leader
 
