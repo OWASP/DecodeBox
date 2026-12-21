@@ -33,7 +33,7 @@ function Item({
   );
 
   const shared =
-    'flex h-[22px] items-center gap-1 whitespace-nowrap px-2 text-[11px] leading-none max-sm:px-1.5';
+    'flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[11px] leading-none max-sm:px-1.5';
 
   if (!onClick) return <span className={shared}>{content}</span>;
 
@@ -43,7 +43,7 @@ function Item({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={cx(shared, 'db-status-item transition-colors')}
+      className={cx(shared, 'db-status-item transition-colors focus-visible:-outline-offset-2 focus-visible:outline-current')}
     >
       {content}
     </button>
@@ -68,7 +68,12 @@ export function StatusBar() {
   return (
     <footer
       aria-label={t.status.region}
-      className="db-status flex shrink-0 flex-wrap select-none font-sans max-sm:justify-between"
+      tabIndex={0}
+      className={cx(
+        'db-status flex h-[22px] shrink-0 select-none font-sans',
+        'overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'focus-visible:-outline-offset-2 focus-visible:outline-current',
+      )}
     >
       <Item
         icon={busy ? Loader2 : failed ? AlertCircle : pausedAt !== null ? CircleDot : Check}
@@ -99,7 +104,7 @@ export function StatusBar() {
         {t.status.autoRun}: {autoBake ? t.status.on : t.status.off}
       </Item>
 
-      <span className="ms-auto flex flex-wrap justify-end max-sm:w-full max-sm:justify-between">
+      <span className="ms-auto flex shrink-0">
         <Item>
           {t.status.input}: {formatBytes(encodeInput(input, inputEncoding).length)}
         </Item>
