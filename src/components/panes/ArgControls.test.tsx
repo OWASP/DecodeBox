@@ -130,4 +130,33 @@ describe('ArgControl number input', () => {
     });
     expect(container.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('7');
   });
+
+  it('does not overwrite an external value update on blur when focused without editing', () => {
+    const onChangeSpy = vi.fn<(patch: Partial<OperationArg>) => void>();
+    const makeArg = (value: number): OperationArg => ({
+      name: 'Radix',
+      type: 'number',
+      value,
+    });
+
+    act(() => {
+      root.render(<ArgControl stepUid="step-1" arg={makeArg(16)} onChange={onChangeSpy} />);
+    });
+
+    const input = container.querySelector<HTMLInputElement>('input[type="number"]')!;
+    act(() => {
+      input.focus();
+    });
+
+    act(() => {
+      root.render(<ArgControl stepUid="step-1" arg={makeArg(8)} onChange={onChangeSpy} />);
+    });
+
+    act(() => {
+      input.blur();
+    });
+
+    expect(input.value).toBe('8');
+    expect(onChangeSpy).not.toHaveBeenCalled();
+  });
 });

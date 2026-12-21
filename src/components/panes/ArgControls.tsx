@@ -139,21 +139,7 @@ function NumberArgInput({
         if (!Number.isFinite(parsed)) return;
         onChange({ value: parsed });
       }}
-      onBlur={() => {
-        setEditing(false);
-        const trimmed = draft.trim();
-        if (trimmed === '') {
-          setDraft(String(numericValue));
-          return;
-        }
-        const parsed = Number(trimmed);
-        if (!Number.isFinite(parsed)) {
-          setDraft(String(numericValue));
-          return;
-        }
-        if (parsed !== numericValue) onChange({ value: parsed });
-        setDraft(String(parsed));
-      }}
+      onBlur={() => setEditing(false)}
       className={fieldClass}
     />
   );
