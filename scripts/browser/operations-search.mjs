@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+test('clearing a no-match operations search by keyboard restores focus and categories', async t => {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
+  t.after(() => server.close());
+  await server.listen();
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(server.resolvedUrls.local[0]);
+
+  const search = page.getByRole('searchbox', { name: 'Search operations' });
+  const clear = page.getByRole('button', { name: 'Clear the search' });
+  const category = page.getByText('Data format', { exact: true });
+  const focused = el => el === el.ownerDocument.activeElement;
+  await category.waitFor();
+
+  for (const key of ['Enter', 'Space']) {
+    await search.fill('no-such-operation-xyz');
+    await page.getByText('No operations found.').waitFor();
+    assert.equal(await category.isVisible(), false);
+    await page.keyboard.press('Tab');
+    assert.equal(await clear.evaluate(focused), true);
+    await page.keyboard.press(key);
+    await category.waitFor({ timeout: 3000 });
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await search.evaluate(focused), true);
+  }
+});

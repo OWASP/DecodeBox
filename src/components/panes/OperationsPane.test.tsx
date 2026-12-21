@@ -209,4 +209,33 @@ describe('operation folders', () => {
     expect(store.getState().recent).toEqual(expected);
     expect(JSON.parse(localStorage.getItem('decodebox-recent')!)).toEqual(expected);
   });
+
+  it('shows empty-state guidance and restores categories and search focus when cleared', async () => {
+    await mount();
+
+    const input = search('no-such-operation-xyz');
+
+    // Verify the empty-state message.
+    expect(container.textContent).toContain(
+      'No operations found. Try a different keyword or clear your search.',
+    );
+    expect(folders()).toHaveLength(0);
+
+    // Clear the search and verify focus returns to the input.
+    const clearButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Clear the search"]',
+    );
+
+    expect(clearButton).toBeTruthy();
+
+    act(() => {
+      clearButton!.focus();
+      clearButton!.click();
+    });
+
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(folders().length).toBeGreaterThan(0);
+  });
+
 });
