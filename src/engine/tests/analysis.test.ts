@@ -326,6 +326,19 @@ describe('analysis', () => {
     expect(row).toBe('| command | ``powershell `whoami` \\| Write-Output next`` | Input |');
   });
 
+  it('escapes a pipe at the truncation boundary without leaving a dangling escape', async () => {
+    const analysis = await analyse('plain text');
+    const value = 'a'.repeat(119) + '|tail';
+    const markdown = toMarkdown({
+      ...analysis,
+      indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
+    });
+    const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
+    const expectedValue = 'a'.repeat(119) + '\\|';
+
+    expect(row).toBe(`| command | \`${expectedValue}\` | Input |`);
+  });
+
   it('includes recovered flags and paths when present while preserving no-flag and defanging behavior', async () => {
     const layered = await analyse(LAYERED);
     const baseline = toMarkdown(layered);
