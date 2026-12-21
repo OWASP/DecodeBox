@@ -1,25 +1,34 @@
 # DecodeBox CLI
 
-This standalone Node.js package uses the public ESM SDK. Run the following in
-`cli/` with Node 22.14+ and npm. No web application build or dependencies are needed.
+This package provides the SDK loader for the upcoming `decodebox analyse` command.
+It has no npm dependencies and does not use the web application's build.
+Run the following from `cli/` with Node 22.14+ and npm.
 
 ```sh
-npm ci
+npm ci --offline
 npm test
 npm pack
 ```
 
 ## SDK integrity
 
-The first build fetches [decodebox.mjs](https://decodebox.owasp.org/sdk/decodebox.mjs)
-and checks it against the SHA-256 pin in `sdk.mjs`. The npm tarball includes that
-file with its embedded license and notices. Subsequent builds reuse the verified
-file in `dist/`. Installation and analysis never download an SDK.
+The [official ESM endpoint](https://decodebox.owasp.org/sdk/decodebox.mjs) follows
+`main`. To keep clean builds reproducible, the repository stores a compressed copy
+in `vendor/decodebox.mjs.gz`. The current copy matches a clean SDK build from
+[23a0d2115b5c](https://github.com/OWASP/DecodeBox/commit/23a0d2115b5cfc43830a9386228027880cbdbaba).
 
-The endpoint follows main. If it changes, the build fails closed. For an offline
-build, copy the previously verified module into `cli/dist/decodebox.mjs` before
-running the commands above. The current pin matches a clean SDK build from
-[23a0d2115b5c](https://github.com/OWASP/DecodeBox/commit/23a0d2115b5c).
-To rotate it, compare the upstream bytes with a trusted build of the corresponding
-revision, review the digest and build ID together, then refresh the local copy
-and rerun the tests. Never derive a new pin automatically from the download.
+`npm run build` unpacks the snapshot and checks its SHA-256 digest against the pin
+in `sdk.mjs`. The npm package ships only the uncompressed SDK with its embedded
+licenses and notices. The loader verifies the bytes again before importing them.
+Builds, tests and installation work offline.
+
+### Reviewing a new snapshot
+
+1. In a separate checkout of the upstream revision, run `npm ci` and `npm run build:sdk`.
+   Compute the SHA-256 of `dist/sdk/decodebox.mjs` from that trusted build.
+2. Update the pin and source revision in `sdk.mjs`, the expected build ID in
+   `test/sdk.mjs` and the revision link above.
+3. From `cli/`, run `npm run snapshot` to fetch the official module. This maintainer
+   command replaces the snapshot only after the download matches the reviewed pin.
+   If the endpoint has moved, confirm the revision before retrying.
+4. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.

@@ -13,8 +13,10 @@ export function verify(bytes) {
 }
 
 export async function loadSdk() {
-  verify(await readFile(sdkFile));
-  const { default: sdk } = await import(sdkFile.href);
+  const bytes = await readFile(sdkFile);
+  verify(bytes);
+  // Import the exact bytes we checked, without reopening a replaceable file.
+  const { default: sdk } = await import('data:text/javascript;base64,' + bytes.toString('base64'));
   await sdk.ready;
   return sdk;
 }
