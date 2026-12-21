@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import pin from './sdk.json' with { type: 'json' };
-import { sdkFile, verify } from './sdk.mjs';
+import { sdkFile, sha256, verify } from './sdk.mjs';
 
 const snapshot = new URL('./vendor/decodebox.mjs.gz', import.meta.url);
 const limit = 8 * 1024 * 1024;
@@ -52,11 +52,18 @@ const { values } = parseArgs({ options: {
 if ((values.from !== undefined && !values.snapshot) || (values.check && values.snapshot)) {
   throw new Error('Use --snapshot [--from <file>] or --check');
 }
-if (values.snapshot || values.check) {
+if (values.check) {
+  // The public endpoint follows main, so even a new build ID changes the digest.
+  if (!/^[0-9a-f]{64}$/.test(pin.sha256)) throw new Error('Invalid SDK SHA-256 pin');
+  const observed = sha256(await readSource(await download()));
+  if (observed !== pin.sha256) {
+    console.log(`::warning::SDK SHA-256 changed. Pinned ${pin.sha256}, observed ${observed}`);
+  }
+} else if (values.snapshot) {
   const source = values.from === undefined ? await download() : createReadStream(values.from);
   const bytes = await readSource(source);
   verify(bytes);
-  if (values.snapshot) await save(snapshot, gzipSync(bytes, { level: 9 }));
+  await save(snapshot, gzipSync(bytes, { level: 9 }));
 } else {
   const bytes = gunzipSync(await readFile(snapshot), { maxOutputLength: limit });
   verify(bytes);

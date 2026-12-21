@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -18,6 +21,47 @@ function fixture(t) {
 
   return { cwd, build };
 }
+
+test('monitoring warns on a new build ID but refreshing still enforces the pin', t => {
+  const { cwd, build } = fixture(t);
+  const manifest = join(cwd, 'sdk.json');
+  const snapshot = join(cwd, 'vendor/decodebox.mjs.gz');
+  const original = readFileSync(snapshot);
+  const pin = readFileSync(manifest, 'utf8');
+  const { sourceCommit, sha256 } = JSON.parse(pin);
+  const response = 'new Response((await import("node:fs")).readFileSync("dist/decodebox.mjs"))';
+  assert.equal(build('null').status, 0);
+  const match = build(response, '--check');
+  assert.equal(match.status, 0, match.stderr);
+  assert.doesNotMatch(match.stdout + match.stderr, /::warning/);
+
+  const file = join(cwd, 'dist/decodebox.mjs');
+  const changed = readFileSync(file, 'utf8').replace(sourceCommit.slice(0, 12), 'abcdef123456');
+  writeFileSync(file, changed);
+  const observed = createHash('sha256').update(changed).digest('hex');
+  assert.notEqual(observed, sha256);
+  const check = build(response, '--check');
+  assert.equal(check.status, 0, check.stderr);
+  assert.match(check.stdout + check.stderr, new RegExp(`::warning::.*${sha256}.*${observed}`));
+  assert.equal(readFileSync(manifest, 'utf8'), pin);
+  assert.deepEqual(readFileSync(snapshot), original);
+
+  const refresh = build(response, '--snapshot');
+  assert.notEqual(refresh.status, 0);
+  assert.match(refresh.stderr, /SHA-256/);
+  assert.equal(readFileSync(manifest, 'utf8'), pin);
+  assert.deepEqual(readFileSync(snapshot), original);
+});
+
+test('monitoring fails on network and HTTP errors', t => {
+  const { build } = fixture(t);
+  for (const response of ['Promise.reject(Error("offline"))', 'new Response(null,{status:503})']) {
+    const result = build(response, '--check');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /offline|HTTP 503/);
+    assert.doesNotMatch(result.stdout + result.stderr, /::warning/);
+  }
+});
 
 test('offline builds and verified local snapshots do not depend on the live endpoint', t => {
   const { build } = fixture(t);

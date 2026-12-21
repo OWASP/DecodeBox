@@ -4,8 +4,12 @@ import pin from './sdk.json' with { type: 'json' };
 
 export const sdkFile = new URL('./dist/decodebox.mjs', import.meta.url);
 
+export function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
 export function verify(bytes) {
-  if (createHash('sha256').update(bytes).digest('hex') !== pin.sha256) {
+  if (sha256(bytes) !== pin.sha256) {
     throw Object.assign(new Error('DecodeBox SDK SHA-256 mismatch'), { code: 'SDK_INTEGRITY' });
   }
 }
