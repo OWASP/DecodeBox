@@ -105,10 +105,21 @@ function passesCriteria(op: Operation, m: Measurements): Evidence[] | null {
   }
 
   if (criteria.lengthMultiple !== undefined) {
-    if (m.length % criteria.lengthMultiple !== 0) return null;
+    const measuredLength =
+      op.id === 'from-hex'
+        ? m.text.replace(/0x/gi, '').replace(/[\s,:;-]/g, '').length
+        : m.length;
+    if (
+      op.id === 'from-hex' &&
+      m.text.includes(':') &&
+      !/^([0-9a-fA-F]{2}:)*[0-9a-fA-F]{2}$/.test(m.text.trim())
+    ) {
+      return null;
+    }
+    if (measuredLength % criteria.lengthMultiple !== 0) return null;
     evidence.push({
       label: `length ÷ ${criteria.lengthMultiple}`,
-      detail: `${m.length} characters, a whole multiple of ${criteria.lengthMultiple}, as this format requires.`,
+      detail: `${measuredLength} characters, a whole multiple of ${criteria.lengthMultiple}, as this format requires.`,
       weight: 0.25,
     });
   }
