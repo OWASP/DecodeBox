@@ -236,10 +236,10 @@ export function OperationsPane() {
           {query ? (
             <button
               type="button"
-             onClick={() => {
-                  setQuery('');
-                 searchInputRef.current?.focus();
-                      }}
+              onClick={() => {
+                setQuery('');
+                searchInputRef.current?.focus();
+              }}
               aria-label={t.operations.clear}
               title={t.operations.clear}
               className="absolute inset-y-0 inset-e-1 my-auto grid h-5 w-5 place-items-center rounded-xs text-faint transition-colors hover:bg-surface-3 hover:text-text"
