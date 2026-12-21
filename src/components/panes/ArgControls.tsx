@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { OperationArg } from '../../engine';
 
 interface Props {
@@ -52,17 +53,7 @@ export function ArgControl({ stepUid, arg, onChange }: Props) {
         </select>
       )}
 
-      {arg.type === 'number' && (
-        <input
-          id={id}
-          type="number"
-          value={Number(arg.value)}
-          min={arg.min}
-          max={arg.max}
-          onChange={(e) => onChange({ value: Number(e.target.value) })}
-          className={fieldClass}
-        />
-      )}
+      {arg.type === 'number' && <NumberArgInput id={id} arg={arg} onChange={onChange} />}
 
       {arg.type === 'string' && (
         <input
@@ -110,5 +101,60 @@ export function ArgControl({ stepUid, arg, onChange }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+function NumberArgInput({
+  id,
+  arg,
+  onChange,
+}: {
+  id: string;
+  arg: OperationArg;
+  onChange: (patch: Partial<OperationArg>) => void;
+}) {
+  const numericValue = Number(arg.value);
+  const [draft, setDraft] = useState(() => String(numericValue));
+  const [editing, setEditing] = useState(false);
+
+  const display = editing ? draft : String(numericValue);
+
+  return (
+    <input
+      id={id}
+      type="number"
+      value={display}
+      min={arg.min}
+      max={arg.max}
+      onFocus={() => {
+        setDraft(String(numericValue));
+        setEditing(true);
+      }}
+      onChange={(e) => {
+        const next = e.target.value;
+        setEditing(true);
+        setDraft(next);
+        if (next.trim() === '') return;
+        const parsed = Number(next);
+        if (!Number.isFinite(parsed)) return;
+        onChange({ value: parsed });
+      }}
+      onBlur={() => {
+        setEditing(false);
+        const trimmed = draft.trim();
+        if (trimmed === '') {
+          setDraft(String(numericValue));
+          return;
+        }
+        const parsed = Number(trimmed);
+        if (!Number.isFinite(parsed)) {
+          setDraft(String(numericValue));
+          return;
+        }
+        if (parsed !== numericValue) onChange({ value: parsed });
+        setDraft(String(parsed));
+      }}
+      className={fieldClass}
+    />
   );
 }
