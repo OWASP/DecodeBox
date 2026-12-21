@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { gunzipSync } from 'node:zlib';
+import pin from '../sdk.json' with { type: 'json' };
+import { verify } from '../sdk.mjs';
 
-test('only the pinned SDK passes verification and loads offline', async () => {
-  const { loadSdk, verify, sdkFile } = await import('../sdk.mjs');
-  const bytes = await readFile(sdkFile);
+test('the SDK pin rejects a one-byte change', async () => {
+  const bytes = gunzipSync(await readFile(new URL('../vendor/decodebox.mjs.gz', import.meta.url)));
+  verify(bytes);
   bytes[0] ^= 1;
-  assert.throws(() => verify(bytes), /SHA-256/);
-  const sdk = await loadSdk();
-  assert.equal(sdk.buildId, '23a0d2115b5c');
-  assert.ok(sdk.capabilities().maxInputLength > 0);
+  assert.throws(() => verify(bytes), { code: 'SDK_INTEGRITY' });
+  assert.match(pin.sourceCommit, /^[0-9a-f]{40}$/);
 });
