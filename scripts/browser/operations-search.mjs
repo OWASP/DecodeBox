@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
-test('clearing a no-match operations search by keyboard restores focus and categories', async t => {
+test('clearing searches by keyboard restores focus in Operations and layer search', async t => {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
   t.after(() => server.close());
   await server.listen();
@@ -29,4 +29,15 @@ test('clearing a no-match operations search by keyboard restores focus and categ
     assert.equal(await search.inputValue(), '');
     assert.equal(await search.evaluate(focused), true);
   }
+
+  await page.getByRole('textbox', { name: 'Input', exact: true }).fill('SGVsbG8=');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const layers = page.getByRole('searchbox', { name: /Search every layer/ });
+  await layers.fill('Hello');
+  await page.keyboard.press('Tab');
+  assert.equal(await clear.evaluate(focused), true);
+  await page.keyboard.press('Enter');
+  await clear.waitFor({ state: 'detached', timeout: 3000 });
+  assert.equal(await layers.inputValue(), '');
+  assert.equal(await layers.evaluate(focused), true);
 });
