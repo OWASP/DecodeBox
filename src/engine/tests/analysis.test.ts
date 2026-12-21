@@ -314,6 +314,18 @@ describe('analysis', () => {
     expect(markdown).toContain('hxxp');
   });
 
+  it('keeps indicator values with Markdown syntax inside a safe table code span', async () => {
+    const analysis = await analyse('plain text');
+    const value = 'powershell `whoami` | Write-Output\nnext';
+    const markdown = toMarkdown({
+      ...analysis,
+      indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
+    });
+    const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
+
+    expect(row).toBe('| command | ``powershell `whoami` \\| Write-Output next`` | Input |');
+  });
+
   it('includes recovered flags and paths when present while preserving no-flag and defanging behavior', async () => {
     const layered = await analyse(LAYERED);
     const baseline = toMarkdown(layered);

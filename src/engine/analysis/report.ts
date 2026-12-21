@@ -65,7 +65,7 @@ export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
     lines.push('## Indicators', '', '| Type | Value (defanged) | Found at |', '| --- | --- | --- |');
     for (const indicator of analysis.indicators) {
       const value = indicator.defanged.replace(/\|/g, '\\|').slice(0, 120);
-      lines.push(`| ${indicator.kind} | \`${value}\` | ${indicator.path} |`);
+      lines.push(`| ${indicator.kind} | ${codeSpan(value)} | ${indicator.path} |`);
     }
     lines.push('');
   }
