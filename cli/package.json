@@ -1,5 +1,6 @@
 {
   "name": "decodebox-cli",
+  "private": true,
   "version": "0.1.0",
   "description": "Local file and stdin analysis with the public OWASP DecodeBox SDK",
   "license": "Apache-2.0",

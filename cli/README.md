@@ -10,6 +10,9 @@ npm test
 npm pack
 ```
 
+The package is private until the maintainers are ready to publish. `npm pack`
+still creates a tarball for local installation and testing.
+
 ## SDK integrity
 
 The [official ESM endpoint](https://decodebox.owasp.org/sdk/decodebox.mjs) follows
@@ -33,5 +36,7 @@ and both test commands (`npm test` and `node --test`) work offline.
    Both paths enforce an 8 MiB limit and verify the bytes before replacing the snapshot.
 4. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.
 
-The weekly `npm run check:upstream` job reports a changed or unreachable endpoint
-without changing the pin, replacing the snapshot or blocking pull requests.
+The weekly `npm run check:upstream` job emits a GitHub Actions warning with the
+pinned and observed SHA-256 digests when the endpoint changes. Fetch errors and
+other unexpected failures still fail the job. Monitoring never updates the pin
+or snapshot. Refresh, build, provenance checks and loading require an exact match.
