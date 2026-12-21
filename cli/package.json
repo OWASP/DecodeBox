@@ -1,0 +1,25 @@
+{
+  "name": "decodebox-cli",
+  "version": "0.1.0",
+  "description": "Local file and stdin analysis with the public OWASP DecodeBox SDK",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OWASP/DecodeBox.git",
+    "directory": "cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "files": [
+    "sdk.mjs",
+    "dist/decodebox.mjs"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "pretest": "npm run build",
+    "test": "node --test"
+  }
+}
