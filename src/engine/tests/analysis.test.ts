@@ -339,6 +339,18 @@ describe('analysis', () => {
     expect(row).toBe(`| command | \`${expectedValue}\` | Input |`);
   });
 
+  it('escapes a backslash before a pipe in an indicator table cell', async () => {
+    const analysis = await analyse('plain text');
+    const value = 'a\\|b';
+    const markdown = toMarkdown({
+      ...analysis,
+      indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
+    });
+    const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
+
+    expect(row).toBe('| command | `a\\\\\\|b` | Input |');
+  });
+
   it('includes recovered flags and paths when present while preserving no-flag and defanging behavior', async () => {
     const layered = await analyse(LAYERED);
     const baseline = toMarkdown(layered);
