@@ -126,10 +126,6 @@ function NumberArgInput({
       value={display}
       min={arg.min}
       max={arg.max}
-      onFocus={() => {
-        setDraft(String(numericValue));
-        setEditing(true);
-      }}
       onChange={(e) => {
         const next = e.target.value;
         setEditing(true);

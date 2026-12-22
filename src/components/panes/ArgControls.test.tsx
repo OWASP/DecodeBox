@@ -151,6 +151,7 @@ describe('ArgControl number input', () => {
     act(() => {
       root.render(<ArgControl stepUid="step-1" arg={makeArg(8)} onChange={onChangeSpy} />);
     });
+    expect(input.value).toBe('8');
 
     act(() => {
       input.blur();
