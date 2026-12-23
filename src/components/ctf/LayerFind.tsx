@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { CornerDownRight, Regex, RefreshCw, Search, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { findInLayers, isValidQuery } from '../../engine';
@@ -70,6 +70,7 @@ export function LayerFind() {
   const runCtf = useStore((s) => s.runCtf);
   const running = useStore((s) => s.ctfRunning);
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [regex, setRegex] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
 
@@ -94,6 +95,7 @@ export function LayerFind() {
             className="pointer-events-none absolute inset-y-0 inset-s-2.5 my-auto text-faint"
           />
           <input
+            ref={searchInputRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -104,13 +106,17 @@ export function LayerFind() {
             className={cx(
               'w-full rounded-control border bg-surface-2 py-2 pe-8 ps-8 font-mono text-xs2',
               'outline-hidden transition-colors duration-150 ease-smooth placeholder:font-sans placeholder:text-faint',
+              '[&::-webkit-search-cancel-button]:hidden',
               valid ? 'border-line focus:border-accent-line' : 'border-danger',
             )}
           />
           {query && (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                searchInputRef.current?.focus();
+              }}
               aria-label={t.find.clear}
               title={t.find.clear}
               className="absolute inset-y-0 inset-e-1.5 my-auto grid h-6 w-6 place-items-center rounded-sm text-faint transition-colors hover:bg-surface-3 hover:text-text"

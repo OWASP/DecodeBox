@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { ChevronRight, FileCode2, Folder, FolderOpen, Search, Star, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { CATEGORY_ORDER, type OperationDef } from '../../engine';
@@ -154,6 +154,7 @@ export function OperationsPane() {
   const recent = useStore((s) => s.recent);
   const addStep = useStore((s) => s.addStep);
   const [query, setQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const expandedFolders = useStore((s) => s.expandedFolders);
   const setFolderExpanded = useStore((s) => s.setFolderExpanded);
   const grouped = useMemo(() => {
@@ -224,17 +225,21 @@ export function OperationsPane() {
                 addStep(topMatch.id);
               }
             }}
+            ref={searchInputRef}
             placeholder={t.operations.search}
             aria-label={t.operations.search}
             aria-describedby="operation-search-hint"
             spellCheck={false}
-            className="w-full rounded-xs border border-line bg-surface-2 py-1 pe-14 ps-6 text-[12px] outline-hidden transition-colors duration-150 placeholder:text-faint focus:border-accent-line"
+            className="w-full rounded-xs border border-line bg-surface-2 py-1 pe-14 ps-6 text-[12px] outline-hidden transition-colors duration-150 placeholder:text-faint focus:border-accent-line [&::-webkit-search-cancel-button]:hidden"
           />
 
           {query ? (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                searchInputRef.current?.focus();
+              }}
               aria-label={t.operations.clear}
               title={t.operations.clear}
               className="absolute inset-y-0 inset-e-1 my-auto grid h-5 w-5 place-items-center rounded-xs text-faint transition-colors hover:bg-surface-3 hover:text-text"

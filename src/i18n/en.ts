@@ -93,7 +93,7 @@ export const t = {
     clear: 'Clear the search',
     matches: (shown: number, total: number) => `${shown} of ${total}`,
     enterAdds: (name: string) => `Enter adds ${name}`,
-    noResults: 'Nothing matches that.',
+    noResults: 'No operations found. Try a different keyword or clear your search.',
     loading: 'Loading the engine…',
     hint: 'Click or drag an operation into the recipe',
     star: (name: string) => `Add ${name} to favourites`,
