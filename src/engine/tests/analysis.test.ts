@@ -323,7 +323,7 @@ describe('analysis', () => {
     });
     const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
 
-    expect(row).toBe('| command | ``powershell `whoami` \\| Write-Output next`` | Input |');
+    expect(row).toBe('| command | ``powershell `whoami` ``&#124;` Write-Output next` | Input |');
   });
 
   it('escapes a pipe at the truncation boundary without leaving a dangling escape', async () => {
@@ -334,21 +334,28 @@ describe('analysis', () => {
       indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
     });
     const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
-    const expectedValue = 'a'.repeat(119) + '\\|';
 
-    expect(row).toBe(`| command | \`${expectedValue}\` | Input |`);
+    expect(row).toBe(`| command | \`${'a'.repeat(119)}\`&#124; | Input |`);
   });
 
-  it('escapes a backslash before a pipe in an indicator table cell', async () => {
+  it('preserves backslash counts before pipes without splitting the GFM table cell', async () => {
     const analysis = await analyse('plain text');
-    const value = 'a\\|b';
-    const markdown = toMarkdown({
-      ...analysis,
-      indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
-    });
-    const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
+    const cases: Array<[string, string]> = [
+      ['powershell a|b', '`powershell a`&#124;`b`'],
+      ['powershell a\\|b', '`powershell a\\`&#124;`b`'],
+      ['a\\\\|b', '`a\\\\`&#124;`b`'],
+    ];
 
-    expect(row).toBe('| command | `a\\|b` | Input |');
+    const rows = cases.map(([value]) => {
+      const markdown = toMarkdown({
+        ...analysis,
+        indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
+      });
+      return markdown.split('\n').find((line) => line.startsWith('| command |'));
+    });
+
+    expect(rows).toEqual(cases.map(([, cell]) => `| command | ${cell} | Input |`));
+    expect(new Set(rows).size).toBe(cases.length);
   });
 
   it('preserves Windows path and registry backslashes in indicator code spans', async () => {

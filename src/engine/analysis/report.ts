@@ -20,17 +20,13 @@ function codeSpan(text: string): string {
   return `${fence}${pad}${normalized}${pad}${fence}`;
 }
 
-function escapeTablePipes(text: string): string {
-  let escaped = '';
-  let backslashes = 0;
+function codeSpanWithTablePipes(text: string): string {
+  if (text.length === 0) return codeSpan(text);
 
-  for (const char of text) {
-    if (char === '|' && backslashes % 2 === 0) escaped += '\\';
-    escaped += char;
-    backslashes = char === '\\' ? backslashes + 1 : 0;
-  }
-
-  return escaped;
+  return text
+    .split('|')
+    .map((part) => (part.length > 0 ? codeSpan(part) : ''))
+    .join('&#124;');
 }
 
 export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
@@ -77,8 +73,8 @@ export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   if (analysis.indicators.length > 0) {
     lines.push('## Indicators', '', '| Type | Value (defanged) | Found at |', '| --- | --- | --- |');
     for (const indicator of analysis.indicators) {
-      const value = escapeTablePipes(indicator.defanged.slice(0, 120));
-      lines.push(`| ${indicator.kind} | ${codeSpan(value)} | ${indicator.path} |`);
+      const value = indicator.defanged.slice(0, 120);
+      lines.push(`| ${indicator.kind} | ${codeSpanWithTablePipes(value)} | ${indicator.path} |`);
     }
     lines.push('');
   }
