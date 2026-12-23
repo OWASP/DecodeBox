@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 test('clearing searches by keyboard restores focus in Operations and layer search', async t => {
-  const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
-  t.after(() => server.close());
+  const cacheDir = mkdtempSync(join(tmpdir(), 'decodebox-vite-'));
+  let server;
+  t.after(async () => {
+    await server?.close();
+    rmSync(cacheDir, { recursive: true, force: true, maxRetries: 3 });
+  });
+  server = await createServer({ cacheDir, server: { host: '127.0.0.1', port: 0, open: false } });
   await server.listen();
   const browser = await chromium.launch();
   t.after(() => browser.close());

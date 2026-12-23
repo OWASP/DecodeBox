@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium, devices, firefox, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 
 let server;
+let cacheDir;
 let url;
 before(async () => {
-  server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
+  cacheDir = mkdtempSync(join(tmpdir(), 'decodebox-vite-'));
+  server = await createServer({ cacheDir, server: { host: '127.0.0.1', port: 0, open: false } });
   await server.listen();
   url = server.resolvedUrls.local[0];
 });
-after(async () => { await server?.close(); });
+after(async () => {
+  await server?.close();
+  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true, maxRetries: 3 });
+});
 
 const profiles = [
   [webkit, devices['iPhone 16 Pro Max']],
