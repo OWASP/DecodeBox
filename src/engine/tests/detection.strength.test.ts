@@ -175,6 +175,9 @@ describe('formats that were invisible', () => {
     const inputs = [
       '0x48:65:6c:6c',
       '48 65 6c 6c',
+      '4865 6c6c 6f21',
+      'deadbeef cafebabe',
+      '48656c6c\n6f21776f',
       '48-65-6c-6c',
       '48,65,6c,6c',
       '48656c6c',
@@ -197,6 +200,7 @@ describe('formats that were invisible', () => {
       '48:65:gg:6c:6f:21',
       '48::65::6c',
       '48-6-6c-6-6f-21',
+      '48:65-6c,6c',
     ]) {
       expect((await detect(input)).some((item) => item.id === 'from-hex'), input).toBe(false);
     }
