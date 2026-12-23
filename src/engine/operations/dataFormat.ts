@@ -243,7 +243,7 @@ export const dataFormatOperations: Operation[] = [
         const delimiters = hex.match(/[,:-]/g) ?? [];
         const valid = delimiters.length > 0
           ? delimiters.every((delimiter) => delimiter === delimiters[0]) &&
-            /^[0-9a-fA-F]{2}(?:\s*([,:-])\s*[0-9a-fA-F]{2})(?:\s*\1\s*[0-9a-fA-F]{2})*$/.test(hex)
+            /^[0-9a-fA-F]{2}(?:(?:\s*[,:-]\s*|\s+)[0-9a-fA-F]{2})+$/.test(hex)
           : hex.split(/\s+/).every((group) => /^[0-9a-fA-F]+$/.test(group) && group.length % 2 === 0);
         if (!valid) return null;
 

@@ -21,6 +21,22 @@ async function run(input: string, steps: RecipeStep[]): Promise<string> {
   return result.output;
 }
 
+async function encodeHexLines(input: string, delimiter: string, bytesPerLine: number): Promise<string> {
+  const operation = getOperation('to-hex');
+  if (!operation) throw new Error('Missing To Hex operation');
+
+  const args = operation.args.map((argument) => ({
+    ...argument,
+    value:
+      argument.name === 'Delimiter'
+        ? delimiter
+        : argument.name === 'Bytes per line'
+          ? bytesPerLine
+          : argument.value,
+  }));
+  return Promise.resolve(operation.run(input, args));
+}
+
 describe('depth', () => {
   /*
    * Six layers was the old limit, and the old limit is the bug: anything
@@ -171,6 +187,24 @@ describe('formats that were invisible', () => {
     expect(await run(input, candidate?.steps ?? [])).toBe('Hello world!');
   });
 
+  it('detects and decodes multiline colon-delimited To Hex output', async () => {
+    const input = await encodeHexLines('Hello world!', 'Colon', 6);
+    expect(input).toBe('48:65:6c:6c:6f:20\n77:6f:72:6c:64:21');
+
+    const candidate = (await detect(input)).find((item) => item.id === 'from-hex');
+    expect(candidate?.format).toBe('Hex');
+    expect(await run(input, candidate?.steps ?? [])).toBe('Hello world!');
+  });
+
+  it('detects and decodes multiline comma-delimited To Hex output', async () => {
+    const input = await encodeHexLines('Hello world!', 'Comma', 6);
+    expect(input).toBe('48,65,6c,6c,6f,20\n77,6f,72,6c,64,21');
+
+    const candidate = (await detect(input)).find((item) => item.id === 'from-hex');
+    expect(candidate?.format).toBe('Hex');
+    expect(await run(input, candidate?.steps ?? [])).toBe('Hello world!');
+  });
+
   it('detects prefixed, spaced, hyphenated, comma-delimited and plain hex', async () => {
     const inputs = [
       '0x48:65:6c:6c',
@@ -201,6 +235,7 @@ describe('formats that were invisible', () => {
       '48::65::6c',
       '48-6-6c-6-6f-21',
       '48:65-6c,6c',
+      '48:65:6c:6c:6f:20\n77,6f,72,6c,64,21',
     ]) {
       expect((await detect(input)).some((item) => item.id === 'from-hex'), input).toBe(false);
     }
