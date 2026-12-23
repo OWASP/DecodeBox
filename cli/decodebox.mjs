@@ -104,7 +104,7 @@ async function main() {
     if (!stream) {
       return fail(sdkErrors[error?.code] ?? 'DecodeBox SDK could not be loaded.', 3, error?.stack);
     }
-    if (stream.errored) return fail(`Cannot read input (${error.code ?? 'unknown error'}).`, 2);
+    if (stream.errored) return fail(`Cannot read input (${stream.errored.code ?? 'unknown error'}).`, 2);
     if (error?.name === 'AbortError') return fail(`Analysis timed out after ${args.seconds} s.`, 3);
     return fail(`Analysis failed${error?.code ? ` (${error.code})` : ''}.`, 3, error?.stack);
   } finally {

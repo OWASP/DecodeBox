@@ -4,7 +4,7 @@ import { loadSdk } from './sdk.mjs';
 // Analysis runs in a worker so the CLI can stop it, even inside synchronous SDK code.
 
 function report({ engineVersion, buildId }, { truncated, findings, indicators }) {
-  const indicatorCounts = {};
+  const indicatorCounts = Object.create(null);
   for (const { kind } of indicators) indicatorCounts[kind] = (indicatorCounts[kind] ?? 0) + 1;
   return {
     schemaVersion: 1, engineVersion, buildId, truncated,
