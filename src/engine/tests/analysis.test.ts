@@ -107,6 +107,14 @@ describe('analysis', () => {
     // too short, and 'l' is outside Nano's base32 alphabet
     expect(wallets(nano.slice(0, -1))).toEqual([]);
     expect(wallets(`${nano.slice(0, -1)}l`)).toEqual([]);
+    // too long
+    expect(wallets(`${nano}a`)).toEqual([]);
+    // the first character after the prefix must be 1 or 3
+    expect(wallets(`nano_2${nano.slice(6)}`)).toEqual([]);
+    // 0, 2 and v are outside the alphabet too
+    for (const c of ['0', '2', 'v']) {
+      expect(wallets(`${nano.slice(0, 20)}${c}${nano.slice(21)}`)).toEqual([]);
+    }
   });
 
   it('leaves alone the kinds nothing would linkify', () => {
