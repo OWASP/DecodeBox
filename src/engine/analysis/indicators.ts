@@ -57,7 +57,8 @@ const RULES: Rule[] = [
   },
   {
     kind: 'wallet',
-    pattern: /\b(?:[13][a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-z0-9]{25,62}|0x[a-fA-F0-9]{40})\b/g,
+    pattern:
+      /\b(?:[13][a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-z0-9]{25,62}|0x[a-fA-F0-9]{40}|(?:nano|xrb)_[13][13-9a-km-uw-z]{59})\b/g,
   },
   {
     kind: 'crypto-key',

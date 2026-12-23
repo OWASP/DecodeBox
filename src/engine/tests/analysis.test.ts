@@ -94,6 +94,21 @@ describe('analysis', () => {
     expect(found?.defanged).not.toContain('drop.example.com');
   });
 
+  it('finds a Nano (XNO) wallet address and ignores a malformed one', () => {
+    const nano = 'nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3';
+    const xrb = nano.replace('nano_', 'xrb_');
+    const wallets = (text: string) =>
+      extractIndicators(text, 0, 'Input')
+        .filter((i) => i.kind === 'wallet')
+        .map((i) => i.value);
+
+    expect(wallets(`send 50 XNO to ${nano} to unlock`)).toEqual([nano]);
+    expect(wallets(`legacy ${xrb}`)).toEqual([xrb]);
+    // too short, and 'l' is outside Nano's base32 alphabet
+    expect(wallets(nano.slice(0, -1))).toEqual([]);
+    expect(wallets(`${nano.slice(0, -1)}l`)).toEqual([]);
+  });
+
   it('leaves alone the kinds nothing would linkify', () => {
     const path = extractIndicators('dropped to C:\\Users\\Public\\svc.exe today', 0, 'Input').find(
       (i) => i.kind === 'path',
