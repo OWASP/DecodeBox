@@ -5,9 +5,9 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'docs/.rspress-dev'] },
+  { ignores: ['dist', 'cli/dist/**', 'node_modules', 'docs/.rspress-dev'] },
   {
-    files: ['scripts/**/*.mjs', 'docs/scripts/*.mjs', 'src/engine/runtime/*.js'],
+    files: ['scripts/**/*.mjs', 'docs/scripts/*.mjs', 'src/engine/runtime/*.js', 'cli/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: { ...globals.node, Java: 'readonly' } },
     rules: {
