@@ -348,7 +348,23 @@ describe('analysis', () => {
     });
     const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
 
-    expect(row).toBe('| command | `a\\\\\\|b` | Input |');
+    expect(row).toBe('| command | `a\\|b` | Input |');
+  });
+
+  it('preserves Windows path and registry backslashes in indicator code spans', async () => {
+    const analysis = await analyse('plain text');
+    const path = 'C:\\Temp\\demo.txt';
+    const registry = 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+    const markdown = toMarkdown({
+      ...analysis,
+      indicators: [
+        { kind: 'path', value: path, defanged: path, depth: 0, path: 'Input' },
+        { kind: 'registry', value: registry, defanged: registry, depth: 0, path: 'Input' },
+      ],
+    });
+
+    expect(markdown).toContain(`| path | \`${path}\` | Input |`);
+    expect(markdown).toContain(`| registry | \`${registry}\` | Input |`);
   });
 
   it('includes recovered flags and paths when present while preserving no-flag and defanging behavior', async () => {

@@ -20,6 +20,19 @@ function codeSpan(text: string): string {
   return `${fence}${pad}${normalized}${pad}${fence}`;
 }
 
+function escapeTablePipes(text: string): string {
+  let escaped = '';
+  let backslashes = 0;
+
+  for (const char of text) {
+    if (char === '|' && backslashes % 2 === 0) escaped += '\\';
+    escaped += char;
+    backslashes = char === '\\' ? backslashes + 1 : 0;
+  }
+
+  return escaped;
+}
+
 export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   const lines: string[] = ['# DecodeBox analysis', ''];
 
@@ -64,7 +77,7 @@ export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   if (analysis.indicators.length > 0) {
     lines.push('## Indicators', '', '| Type | Value (defanged) | Found at |', '| --- | --- | --- |');
     for (const indicator of analysis.indicators) {
-      const value = indicator.defanged.slice(0, 120).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+      const value = escapeTablePipes(indicator.defanged.slice(0, 120));
       lines.push(`| ${indicator.kind} | ${codeSpan(value)} | ${indicator.path} |`);
     }
     lines.push('');
