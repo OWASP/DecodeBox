@@ -508,24 +508,44 @@ test('archive recovery verifies release provenance and hashes the actual standal
 });
 
 test('archive publication requires a configured Pages URL for the remote byte check', () => {
-  const step = archiveJob.steps.find(s => s.name === 'Publish the archive and verify its served bytes');
+  const publishIndex = archiveJob.steps.findIndex(s => s.name === 'Publish the archive');
+  const ensureIndex = archiveJob.steps.findIndex(s => s.uses === './.github/actions/ensure-pages-build');
+  const verifyIndex = archiveJob.steps.findIndex(s => s.name === 'Verify the archive served bytes');
+  assert(publishIndex >= 0 && publishIndex < ensureIndex && ensureIndex < verifyIndex);
+  const step = archiveJob.steps[publishIndex];
+  const verify = archiveJob.steps[verifyIndex];
+  assert.equal(verify.env.PAGES_URL, '$' + '{{ steps.publish.outputs.url }}');
   const fake = [
     'gh() { printf "%s" "$SETTINGS"; }',
     'node() { echo "publish attempted"; }',
-    'npm() { [[ "${!#}" == "https://example.test/" ]]; }',
-    'sleep() { return 1; }',
   ].join('\n');
   const source = { branch: 'gh-pages', path: '/' };
   for (const [settings, valid] of [['', false], [{ source }, false], [{ source, html_url: '' }, false],
     [{ source, html_url: 'https://example.test/' }, true]]) {
-    const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
-      input: fake + '\n' + step.run, encoding: 'utf8',
-      env: { GITHUB_REPOSITORY: 'fixture/repo', RELEASE_TAG: 'v0.4.0', SETTINGS: settings && JSON.stringify(settings) },
-    });
-    assert.ifError(result.error);
-    assert.equal(result.stdout.includes('publish attempted'), valid);
-    assert.equal(result.status === 0, valid, result.stderr);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-url-'));
+    try {
+      const output = path.join(dir, 'output');
+      fs.writeFileSync(output, '');
+      const result = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+        input: fake + '\n' + step.run, encoding: 'utf8',
+        env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'fixture/repo', RELEASE_TAG: 'v0.4.0',
+          GITHUB_OUTPUT: output, SETTINGS: settings && JSON.stringify(settings) },
+      });
+      assert.ifError(result.error);
+      assert.equal(result.stdout.includes('publish attempted'), valid);
+      assert.equal(result.status === 0, valid, result.stderr);
+      assert.equal(fs.readFileSync(output, 'utf8'), valid ? 'url=https://example.test/\n' : '');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
+  const verifyResult = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], {
+    input: ['npm() { [[ "${!#}" == "https://example.test/" ]]; }', 'sleep() { return 1; }', verify.run].join('\n'),
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, RELEASE_TAG: 'v0.4.0', PAGES_URL: 'https://example.test/' },
+  });
+  assert.ifError(verifyResult.error);
+  assert.equal(verifyResult.status, 0, verifyResult.stderr);
 });
 
 test('Pages and milestone publication both require successful push CI and CodeQL for the source SHA', () => {
