@@ -1,33 +1,47 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import pin from './sdk.json' with { type: 'json' };
-import { sdkFile, sha256, verify } from './sdk.mjs';
+import {
+  checkSize, officialSdkUrl, readSdkFile, sdkByteLimit, sdkFile, sha256, verify,
+} from './sdk.mjs';
 
 const snapshot = new URL('./vendor/decodebox.mjs.gz', import.meta.url);
-const limit = 8 * 1024 * 1024;
 
 async function save(file, bytes) {
   await mkdir(new URL('.', file), { recursive: true });
   const temp = new URL(`${file.href}.${randomUUID()}.tmp`);
   try {
     await writeFile(temp, bytes, { flag: 'wx' });
-    await rename(temp, file);
+    try {
+      await rename(temp, file);
+    } catch (error) {
+      // On Windows, renaming over an identical file that another process holds open can fail.
+      if (error?.code !== 'EPERM' && error?.code !== 'EBUSY' && error?.code !== 'EACCES') {
+        throw error;
+      }
+      let same = false;
+      try {
+        same = (await readSdkFile(file)).equals(bytes);
+      } catch {
+        throw error;
+      }
+      if (!same) throw error;
+    }
   } finally {
     await rm(temp, { force: true });
   }
 }
 
-function checkSize(size) {
-  if (size > limit) throw new Error('SDK exceeds 8 MiB');
-}
-
 async function download() {
+  if (pin.url !== officialSdkUrl) {
+    throw new Error('Unexpected SDK URL');
+  }
   const response = await fetch(pin.url, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
   const size = Number(response.headers.get('content-length'));
-  if (!response.ok || size > limit) {
+  if (!response.ok || size > sdkByteLimit) {
     await response.body?.cancel();
     checkSize(size);
     throw new Error(`SDK download failed (HTTP ${response.status})`);
@@ -65,7 +79,7 @@ if (values.check) {
   verify(bytes);
   await save(snapshot, gzipSync(bytes, { level: 9 }));
 } else {
-  const bytes = gunzipSync(await readFile(snapshot), { maxOutputLength: limit });
+  const bytes = gunzipSync(await readSdkFile(snapshot), { maxOutputLength: sdkByteLimit });
   verify(bytes);
   await save(sdkFile, bytes);
 }

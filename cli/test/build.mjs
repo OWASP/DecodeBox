@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
+  chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,9 +92,51 @@ test('changed, interrupted and oversized responses leave the previous snapshot i
   }
 });
 
+test('download rejects non-official SDK URLs without fetching', t => {
+  const { cwd, build } = fixture(t);
+  const manifest = join(cwd, 'sdk.json');
+  const pin = JSON.parse(readFileSync(manifest, 'utf8'));
+  for (const url of [
+    'http://decodebox.owasp.org/sdk/decodebox.mjs',
+    'https://example.com/decodebox.mjs',
+    'https://decodebox.owasp.org/sdk/decodebox.mjs?v=1',
+  ]) {
+    writeFileSync(manifest, JSON.stringify({ ...pin, url }));
+    for (const args of [['--check'], ['--snapshot']]) {
+      const result = build('Promise.reject(Error("should not fetch"))', ...args);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /Unexpected SDK URL/);
+    }
+  }
+});
+
 test('failed replacement removes the temporary file', t => {
   const { cwd, build } = fixture(t);
   mkdirSync(join(cwd, 'dist/decodebox.mjs'), { recursive: true });
   assert.notEqual(build('null').status, 0);
   assert.deepEqual(readdirSync(join(cwd, 'dist')), ['decodebox.mjs']);
+});
+
+test('read-only destination on Windows succeeds only when bytes already match', {
+  skip: process.platform !== 'win32',
+}, t => {
+  const { cwd, build } = fixture(t);
+  const file = join(cwd, 'dist/decodebox.mjs');
+  assert.equal(build('null').status, 0);
+  chmodSync(file, 0o444);
+  try {
+    const same = build('null');
+    assert.equal(same.status, 0, same.stderr);
+    assert.deepEqual(readdirSync(join(cwd, 'dist')), ['decodebox.mjs']);
+
+    chmodSync(file, 0o666);
+    writeFileSync(file, 'different');
+    chmodSync(file, 0o444);
+    const different = build('null');
+    assert.notEqual(different.status, 0);
+    assert.equal(readFileSync(file, 'utf8'), 'different');
+    assert.deepEqual(readdirSync(join(cwd, 'dist')), ['decodebox.mjs']);
+  } finally {
+    chmodSync(file, 0o666);
+  }
 });
