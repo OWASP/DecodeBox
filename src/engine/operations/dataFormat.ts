@@ -2,6 +2,7 @@ import { runtime } from '../runtime';
 import { OperationError, type OperationArg } from '../types';
 import { asBytes, bytesToLatin1 } from '../core/bytes';
 import { decodeBaseN, encodeBaseN } from '../core/alphabet';
+import { decodeBase58, encodeBase58 } from '../core/base58';
 import { DELIMITER_OPTIONS, delimiterFor, splitOnAnyDelimiter } from '../core/delimiters';
 import { BASE32_ALPHABETS, BASE64_ALPHABETS, optionsFor } from '../core/alphabets64';
 import { arg, type Operation } from './types';
@@ -48,56 +49,6 @@ const B58_OPTIONS = Object.keys(B58_ALPHABETS);
 
 function base58Alphabet(args: OperationArg[]): string {
   return B58_ALPHABETS[String(arg(args, 'Alphabet', B58_DEFAULT))] ?? B58_ALPHABETS[B58_DEFAULT]!;
-}
-
-function encodeBase58(bytes: Uint8Array, B58_ALPHABET: string): string {
-  if (bytes.length === 0) return '';
-  // Zero has no digits. Leading zero bytes are written as 1s below, one each,
-  // so starting from a 0 digit gave an all-zero input one 1 too many.
-  const digits: number[] = [];
-  for (const byte of bytes) {
-    let carry = byte;
-    for (let i = 0; i < digits.length; i++) {
-      carry += digits[i]! << 8;
-      digits[i] = carry % 58;
-      carry = (carry / 58) | 0;
-    }
-    while (carry > 0) {
-      digits.push(carry % 58);
-      carry = (carry / 58) | 0;
-    }
-  }
-  let out = '';
-  for (const byte of bytes) {
-    if (byte !== 0) break;
-    out += B58_ALPHABET[0];
-  }
-  for (let i = digits.length - 1; i >= 0; i--) out += B58_ALPHABET[digits[i]!];
-  return out;
-}
-
-function decodeBase58(text: string, B58_ALPHABET: string): Uint8Array {
-  const cleaned = text.trim();
-  const bytes: number[] = [];
-  for (const char of cleaned) {
-    const index = B58_ALPHABET.indexOf(char);
-    if (index === -1) throw new OperationError(`'${char}' is not a Base58 character.`);
-    let carry = index;
-    for (let i = 0; i < bytes.length; i++) {
-      carry += bytes[i]! * 58;
-      bytes[i] = carry & 0xff;
-      carry >>= 8;
-    }
-    while (carry > 0) {
-      bytes.push(carry & 0xff);
-      carry >>= 8;
-    }
-  }
-  for (const char of cleaned) {
-    if (char !== B58_ALPHABET[0]) break;
-    bytes.push(0);
-  }
-  return new Uint8Array(bytes.reverse());
 }
 
 export function utf16leRatio(bytes: Uint8Array): number {
