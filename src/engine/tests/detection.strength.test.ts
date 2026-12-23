@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoDecode, bake, detect, lastLayer, terminusOf, toChain } from '../index';
+import { autoDecode, bake, detect, identify, lastLayer, terminusOf, toChain } from '../index';
 import { findBestCandidates, findEmbedded, KINDS } from '../detection/embedded';
 import { getOperation } from '../operations';
 import { shortCandidates } from '../detection/short';
@@ -19,6 +19,22 @@ async function run(input: string, steps: RecipeStep[]): Promise<string> {
   const result = await bake(input, { id: 'test', name: 'test', steps });
   expect(result.error).toBeUndefined();
   return result.output;
+}
+
+async function encodeHexLines(input: string, delimiter: string, bytesPerLine: number): Promise<string> {
+  const operation = getOperation('to-hex');
+  if (!operation) throw new Error('Missing To Hex operation');
+
+  const args = operation.args.map((argument) => ({
+    ...argument,
+    value:
+      argument.name === 'Delimiter'
+        ? delimiter
+        : argument.name === 'Bytes per line'
+          ? bytesPerLine
+          : argument.value,
+  }));
+  return Promise.resolve(operation.run(input, args));
 }
 
 describe('depth', () => {
@@ -162,6 +178,69 @@ describe('encoded data inside something larger', () => {
 });
 
 describe('formats that were invisible', () => {
+  it('detects colon-delimited hex and decodes it to text', async () => {
+    const input = '48:65:6c:6c:6f:20:77:6f:72:6c:64:21';
+    const [candidate] = (await detect(input)).filter((item) => item.id === 'from-hex');
+
+    expect(candidate).toBeDefined();
+    expect(candidate?.format).toBe('Hex');
+    expect(await run(input, candidate?.steps ?? [])).toBe('Hello world!');
+  });
+
+  it('detects and decodes multiline colon-delimited To Hex output', async () => {
+    const input = await encodeHexLines('Hello world!', 'Colon', 6);
+    expect(input).toBe('48:65:6c:6c:6f:20\n77:6f:72:6c:64:21');
+
+    const candidate = (await detect(input)).find((item) => item.id === 'from-hex');
+    expect(candidate?.format).toBe('Hex');
+    expect(await run(input, candidate?.steps ?? [])).toBe('Hello world!');
+  });
+
+  it('detects and decodes multiline comma-delimited To Hex output', async () => {
+    const input = await encodeHexLines('Hello world!', 'Comma', 6);
+    expect(input).toBe('48,65,6c,6c,6f,20\n77,6f,72,6c,64,21');
+
+    const candidate = (await detect(input)).find((item) => item.id === 'from-hex');
+    expect(candidate?.format).toBe('Hex');
+    expect(await run(input, candidate?.steps ?? [])).toBe('Hello world!');
+  });
+
+  it('detects prefixed, spaced, hyphenated, comma-delimited and plain hex', async () => {
+    const inputs = [
+      '0x48:65:6c:6c',
+      '48 65 6c 6c',
+      '4865 6c6c 6f21',
+      'deadbeef cafebabe',
+      '48656c6c\n6f21776f',
+      '48-65-6c-6c',
+      '48,65,6c,6c',
+      '48656c6c',
+    ];
+
+    for (const input of inputs) {
+      expect((await detect(input)).some((item) => item.id === 'from-hex'), input).toBe(true);
+    }
+  });
+
+  it('preserves MAC address identification for six colon-separated octets', async () => {
+    const result = await identify('48:65:6c:6c:6f:21');
+
+    expect(result?.matches.some((match) => match.name === 'MAC address')).toBe(true);
+  });
+
+  it('does not offer Hex for invalid or odd-nibble colon-delimited input', async () => {
+    for (const input of [
+      '48:65:6c:6c:6f:2',
+      '48:65:gg:6c:6f:21',
+      '48::65::6c',
+      '48-6-6c-6-6f-21',
+      '48:65-6c,6c',
+      '48:65:6c:6c:6f:20\n77,6f,72,6c,64,21',
+    ]) {
+      expect((await detect(input)).some((item) => item.id === 'from-hex'), input).toBe(false);
+    }
+  });
+
   /*
    * Each of these encodes cleanly and then was not recognised on the way
    * back. Braille is the sharpest case: its alphabet lives outside ASCII, so

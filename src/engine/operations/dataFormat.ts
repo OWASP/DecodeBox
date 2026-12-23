@@ -237,8 +237,21 @@ export const dataFormatOperations: Operation[] = [
     },
     detection: {
       pattern: /^(0x)?[0-9a-fA-F\s,:-]{8,}$/,
-      lengthMultiple: 2,
       minLength: 8,
+      test: (text) => {
+        const hex = text.trim().replace(/^0x/i, '');
+        const delimiters = hex.match(/[,:-]/g) ?? [];
+        const valid = delimiters.length > 0
+          ? delimiters.every((delimiter) => delimiter === delimiters[0]) &&
+            /^[0-9a-fA-F]{2}(?:(?:\s*[,:-]\s*|\s+)[0-9a-fA-F]{2})+$/.test(hex)
+          : hex.split(/\s+/).every((group) => /^[0-9a-fA-F]+$/.test(group) && group.length % 2 === 0);
+        if (!valid) return null;
+
+        return {
+          label: 'whole hex bytes',
+          detail: 'The input contains complete two-digit hex bytes separated consistently.',
+        };
+      },
     },
   },
   {
