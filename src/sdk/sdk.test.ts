@@ -212,4 +212,53 @@ describe('public SDK v1', () => {
       }),
     ).toThrow(/limit/);
   });
+
+  it('rejects detached ArrayBuffer and detached Uint8Array views with INVALID_INPUT', async () => {
+    const view = Uint8Array.of(65);
+    const buffer = view.buffer;
+    structuredClone(buffer, { transfer: [buffer] });
+
+    await expect(sdk.bake(buffer, [])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+    await expect(sdk.bake(view, [])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('ignores shadowed length on Uint8Array inputs', async () => {
+    const bytes = Uint8Array.of(65, 66, 67);
+    Object.defineProperty(bytes, 'length', { value: 0 });
+    expect((await sdk.bake(bytes, [])).output).toBe('ABC');
+
+    const sliced = Uint8Array.of(65, 66, 67, 68).subarray(1, 3);
+    Object.defineProperty(sliced, 'length', { value: 0 });
+    expect((await sdk.bake(sliced, [])).output).toBe('BC');
+  });
+
+  it('accepts cross-realm plain recipe steps, argument maps, and options while rejecting non-plain objects', async () => {
+    const steps = runInNewContext('[{ opId: "to-base64" }]');
+    expect((await sdk.bake('A', steps)).output).toBe('QQ==');
+
+    const args = runInNewContext('({ Radix: 16 })');
+    expect(await sdk.executeOperation('to-base', '255', args)).toBe('ff');
+
+    const decodeOpts = runInNewContext('({ maxDepth: 2 })');
+    const decoded = await sdk.autoDecode('SGVsbG8=', decodeOpts);
+    expect(decoded.children[0]?.output).toBe('Hello');
+
+    const foreignDate = runInNewContext('new Date()');
+    await expect(sdk.autoDecode('SGVsbG8=', foreignDate)).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+
+    const foreignInstance = runInNewContext('new (class Custom {})()');
+    await expect(sdk.bake('A', [{ opId: 'to-base64', args: foreignInstance }])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+  });
 });
