@@ -1,0 +1,33 @@
+name: Ensure a GitHub Pages build is running
+description: Trigger a branch-served Pages build only if GitHub did not already start one for the current gh-pages commit.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # GITHUB_TOKEN pushes do not guarantee a branch-served Pages build, but
+        # calling POST /pages/builds unconditionally duplicates the automatic build
+        # and cancels one of the two runs. Wait briefly before falling back.
+        pages_sha=$(timeout -k 2 30 gh api "repos/$GITHUB_REPOSITORY/branches/gh-pages" | jq -er '.commit.sha')
+        [[ "$pages_sha" =~ ^[0-9a-f]{40}$ ]]
+        deadline=$((SECONDS + 30))
+        while true; do
+          if response=$(timeout -k 2 30 gh api "repos/$GITHUB_REPOSITORY/pages/builds?per_page=10"); then
+            if jq -e --arg sha "$pages_sha" '
+              if type != "array" then error("invalid builds response")
+              else any(.[]; .commit == $sha and (.status == "queued" or .status == "building" or .status == "built"))
+              end' <<< "$response" >/dev/null; then
+              echo "GitHub Pages build already registered for $pages_sha."
+              exit 0
+            fi
+          else
+            echo "::warning::Could not read GitHub Pages builds for $pages_sha; retrying."
+          fi
+          remaining=$((deadline - SECONDS))
+          (( remaining > 0 )) || break
+          sleep "$((remaining < 5 ? remaining : 5))"
+        done
+        echo "No active GitHub Pages build found for $pages_sha; triggering one."
+        timeout -k 2 30 gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent

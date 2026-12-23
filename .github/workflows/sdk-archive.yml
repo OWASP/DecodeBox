@@ -104,7 +104,8 @@ jobs:
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$TAG_SHA"
           node .github/scripts/verify-archive-release.cjs
 
-      - name: Publish the archive and verify its served bytes
+      - name: Publish the archive
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -113,9 +114,17 @@ jobs:
             strings | select(length > 0)' <<< "$settings")
           node scripts/publish-gh-pages.mjs --mode archive --archive-root tagged/dist --release "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" --commit-message "Publish SDK archive $RELEASE_TAG"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure a GitHub Pages build is running
+        uses: ./.github/actions/ensure-pages-build
+
+      - name: Verify the archive served bytes
+        env:
+          PAGES_URL: ${{ steps.publish.outputs.url }}
+        run: |
           for attempt in {1..60}; do
-            if npm run check:sdk-dist -- --release "$RELEASE_TAG" tagged/dist "$url"; then exit 0; fi
+            if npm run check:sdk-dist -- --release "$RELEASE_TAG" tagged/dist "$PAGES_URL"; then exit 0; fi
             sleep 20
           done
           echo "::error::Pages did not serve the verified SDK archive $RELEASE_TAG."

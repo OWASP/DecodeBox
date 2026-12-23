@@ -125,9 +125,11 @@ jobs:
             --domain "$domain" \
             --repo "$GITHUB_REPOSITORY" \
             --commit-message "Deploy $GITHUB_SHA"
-          # GITHUB_TOKEN pushes alone do not guarantee a branch-served Pages build.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
           echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure a GitHub Pages build is running
+        if: steps.publish.outputs.published == 'true'
+        uses: ./.github/actions/ensure-pages-build
 
       - name: Check the site serves this build
         if: steps.publish.outputs.published == 'true'
