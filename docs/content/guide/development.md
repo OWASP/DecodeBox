@@ -7,7 +7,8 @@ an application, start with the [browser](./browser.md) or [Node.js](./node.md) i
 
 Use Node.js 24 (recommended). Within 22.x, current ESLint dependencies require at least
 Node.js 22.13.0 (`package.json` declares `^22.12.0 || >=24.0.0`, though `22.12.0` fails
-`npm ci` with `EBADENGINE`); CI tests Node 22 and 24. From a checkout of
+`npm ci` with `EBADENGINE` due to `engine-strict=true` in `.npmrc`); CI tests Node 22 and 24.
+From a checkout of
 [OWASP/DecodeBox](https://github.com/OWASP/DecodeBox), install the locked dependencies at the
 repository root. Install the portal's separate dependencies when working on documentation.
 

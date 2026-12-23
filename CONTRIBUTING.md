@@ -29,7 +29,8 @@ Record decisions made on Slack in the GitHub issue.
 Fork the repository and clone your fork. Use Node.js 24 (recommended, as specified in
 [.nvmrc](.nvmrc)). Within 22.x, current ESLint dependencies require at least Node.js 22.13.0
 (`package.json` declares `^22.12.0 || >=24.0.0`, though `22.12.0` fails `npm ci` with
-`EBADENGINE`). Run these commands from the repository root and choose a fitting branch name.
+`EBADENGINE` because `engine-strict=true` is set in [.npmrc](.npmrc)). Run these commands from
+the repository root and choose a fitting branch name.
 
 ```sh
 git switch -c fix/decoder-example
@@ -57,8 +58,8 @@ npm run build
   Use a stable kebab-case ID and test typical, boundary, and malformed inputs.
 - **Interface.** Use the [translation map](src/i18n/en.ts). Check keyboard navigation,
   visible focus, both themes, and right-to-left layout.
-- **Browser tests.** On a fresh checkout, install the Playwright browsers first, then run
-  `npm run test:browser`:
+- **Browser tests.** On a fresh checkout, install the Playwright browsers first (you can omit
+  `--with-deps` on Windows and macOS), then run `npm run test:browser`:
 
   ```sh
   node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium firefox webkit
