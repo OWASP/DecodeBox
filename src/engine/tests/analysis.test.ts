@@ -314,6 +314,66 @@ describe('analysis', () => {
     expect(markdown).toContain('hxxp');
   });
 
+  it('keeps indicator values with Markdown syntax inside a safe table code span', async () => {
+    const analysis = await analyse('plain text');
+    const value = 'powershell `whoami` | Write-Output\nnext';
+    const markdown = toMarkdown({
+      ...analysis,
+      indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
+    });
+    const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
+
+    expect(row).toBe('| command | ``powershell `whoami` ``&#124;` Write-Output next` | Input |');
+  });
+
+  it('escapes a pipe at the truncation boundary without leaving a dangling escape', async () => {
+    const analysis = await analyse('plain text');
+    const value = 'a'.repeat(119) + '|tail';
+    const markdown = toMarkdown({
+      ...analysis,
+      indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
+    });
+    const row = markdown.split('\n').find((line) => line.startsWith('| command |'));
+
+    expect(row).toBe(`| command | \`${'a'.repeat(119)}\`&#124; | Input |`);
+  });
+
+  it('preserves backslash counts before pipes without splitting the GFM table cell', async () => {
+    const analysis = await analyse('plain text');
+    const cases: Array<[string, string]> = [
+      ['powershell a|b', '`powershell a`&#124;`b`'],
+      ['powershell a\\|b', '`powershell a\\`&#124;`b`'],
+      ['a\\\\|b', '`a\\\\`&#124;`b`'],
+    ];
+
+    const rows = cases.map(([value]) => {
+      const markdown = toMarkdown({
+        ...analysis,
+        indicators: [{ kind: 'command', value, defanged: value, depth: 0, path: 'Input' }],
+      });
+      return markdown.split('\n').find((line) => line.startsWith('| command |'));
+    });
+
+    expect(rows).toEqual(cases.map(([, cell]) => `| command | ${cell} | Input |`));
+    expect(new Set(rows).size).toBe(cases.length);
+  });
+
+  it('preserves Windows path and registry backslashes in indicator code spans', async () => {
+    const analysis = await analyse('plain text');
+    const path = 'C:\\Temp\\demo.txt';
+    const registry = 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+    const markdown = toMarkdown({
+      ...analysis,
+      indicators: [
+        { kind: 'path', value: path, defanged: path, depth: 0, path: 'Input' },
+        { kind: 'registry', value: registry, defanged: registry, depth: 0, path: 'Input' },
+      ],
+    });
+
+    expect(markdown).toContain(`| path | \`${path}\` | Input |`);
+    expect(markdown).toContain(`| registry | \`${registry}\` | Input |`);
+  });
+
   it('includes recovered flags and paths when present while preserving no-flag and defanging behavior', async () => {
     const layered = await analyse(LAYERED);
     const baseline = toMarkdown(layered);

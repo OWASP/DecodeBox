@@ -20,6 +20,15 @@ function codeSpan(text: string): string {
   return `${fence}${pad}${normalized}${pad}${fence}`;
 }
 
+function codeSpanWithTablePipes(text: string): string {
+  if (text.length === 0) return codeSpan(text);
+
+  return text
+    .split('|')
+    .map((part) => (part.length > 0 ? codeSpan(part) : ''))
+    .join('&#124;');
+}
+
 export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   const lines: string[] = ['# DecodeBox analysis', ''];
 
@@ -64,8 +73,8 @@ export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
   if (analysis.indicators.length > 0) {
     lines.push('## Indicators', '', '| Type | Value (defanged) | Found at |', '| --- | --- | --- |');
     for (const indicator of analysis.indicators) {
-      const value = indicator.defanged.replace(/\|/g, '\\|').slice(0, 120);
-      lines.push(`| ${indicator.kind} | \`${value}\` | ${indicator.path} |`);
+      const value = indicator.defanged.slice(0, 120);
+      lines.push(`| ${indicator.kind} | ${codeSpanWithTablePipes(value)} | ${indicator.path} |`);
     }
     lines.push('');
   }
