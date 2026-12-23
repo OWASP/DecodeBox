@@ -171,6 +171,20 @@ describe('formats that were invisible', () => {
     expect(await run(input, candidate?.steps ?? [])).toBe('Hello world!');
   });
 
+  it('detects prefixed, spaced, hyphenated, comma-delimited and plain hex', async () => {
+    const inputs = [
+      '0x48:65:6c:6c',
+      '48 65 6c 6c',
+      '48-65-6c-6c',
+      '48,65,6c,6c',
+      '48656c6c',
+    ];
+
+    for (const input of inputs) {
+      expect((await detect(input)).some((item) => item.id === 'from-hex'), input).toBe(true);
+    }
+  });
+
   it('preserves MAC address identification for six colon-separated octets', async () => {
     const result = await identify('48:65:6c:6c:6f:21');
 
@@ -178,7 +192,12 @@ describe('formats that were invisible', () => {
   });
 
   it('does not offer Hex for invalid or odd-nibble colon-delimited input', async () => {
-    for (const input of ['48:65:6c:6c:6f:2', '48:65:gg:6c:6f:21', '48::65::6c']) {
+    for (const input of [
+      '48:65:6c:6c:6f:2',
+      '48:65:gg:6c:6f:21',
+      '48::65::6c',
+      '48-6-6c-6-6f-21',
+    ]) {
       expect((await detect(input)).some((item) => item.id === 'from-hex'), input).toBe(false);
     }
   });
