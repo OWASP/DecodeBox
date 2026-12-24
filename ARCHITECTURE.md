@@ -46,7 +46,7 @@ indicators and security findings.
 
 | Symptom | First place to check |
 | --- | --- |
-| A recipe fails in both the workbench and SDK | Check the failing step in `result.error`, then its implementation and [engine tests](src/engine/tests/). |
+| A recipe fails in both the workbench and SDK | Check the failing step in `result.error`, then its implementation and [engine tests](tests/engine/). |
 | Only the workbench output is wrong | Compare the input encoding and steps in the [store](src/store/useStore.ts) with the SDK input. |
 | Only a shared recipe behaves differently | Compare the operation IDs, arguments, and format toggles in [share.ts](src/lib/share.ts). |
 
@@ -61,9 +61,9 @@ indicators and security findings.
 3. Make sure `category` exactly matches an entry in
    [`CATEGORY_ORDER`](src/engine/operations/categories.ts). If the category is new, add its name
    to that array in the desired display order.
-4. Test the operation in a recipe, following the [network tests](src/engine/tests/network.test.ts).
-   To verify registration, run the [catalogue tests](src/engine/tests/catalogue.test.ts)
-   with `npm test -- --run src/engine/tests/catalogue.test.ts`.
+4. Test the operation in a recipe, following the [network tests](tests/engine/network.test.ts).
+   To verify registration, run the [catalogue tests](tests/engine/tests/catalogue.test.ts)
+   with `npm test -- --run tests/engine/catalogue.test.ts`.
 
 ## Source Tree
 
@@ -82,9 +82,19 @@ indicators and security findings.
     - [`ctf/`](src/engine/ctf/) finds flags and ranks hints.
     - [`runtime/`](src/engine/runtime/) provides platform-specific capabilities.
     - [`worker/`](src/engine/worker/) moves work off the browser's main thread.
-    - [`tests/`](src/engine/tests/) covers the engine and its operations.
   - [`sdk/`](src/sdk/) exposes the JavaScript API.
-- [`tests/sdk-types/`](tests/sdk-types/) checks the published TypeScript declarations.
+
+- [`tests/`](tests/) contains automated tests grouped by application area.
+  - [`app/`](tests/app/) covers application-level tests.
+  - [`components/`](tests/components/) covers UI component tests.
+  - [`engine/`](tests/engine/) covers the engine and its operations.
+  - [`hooks/`](tests/hooks/) covers React hooks.
+  - [`lib/`](tests/lib/) covers library functionality.
+  - [`sdk/`](tests/sdk/) covers SDK functionality.
+  - [`store/`](tests/store/) covers application state management.
+  - [`scripts/`](tests/scripts/) covers SDK distribution tooling tests.
+  - [`sdk-types/`](tests/sdk-types/) checks the published TypeScript declarations.
+
 - [`scripts/`](scripts/) builds and verifies the SDK and prepares the site for publication.
 - [`docs/`](docs/) contains the developer portal and its reference generator.
 
