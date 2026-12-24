@@ -210,6 +210,7 @@ function record(value: unknown): value is Record<string, unknown> {
   if (proto === null || proto === Object.prototype) return true;
   return (
     Object.getPrototypeOf(proto) === null &&
+    Object.hasOwn(proto, 'hasOwnProperty') &&
     Object.prototype.toString.call(value) === '[object Object]'
   );
 }

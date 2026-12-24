@@ -260,5 +260,11 @@ describe('public SDK v1', () => {
       name: 'DecodeBoxError',
       code: 'INVALID_INPUT',
     });
+
+    const customNullProto = Object.create(Object.create(null));
+    await expect(sdk.autoDecode('SGVsbG8=', customNullProto)).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
   });
 });
