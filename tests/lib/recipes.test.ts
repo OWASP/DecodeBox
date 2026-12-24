@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { importRecipes, exportRecipes, loadRecipes, saveRecipe, normalizeRecipes } from './recipes';
-import { OPERATIONS } from '../engine/operations';
+import { importRecipes, exportRecipes, loadRecipes, saveRecipe, normalizeRecipes } from '../../src/lib/recipes';
+import { OPERATIONS } from '../../src/engine/operations';
 
 describe('recipe import/export', () => {
   beforeEach(() => localStorage.clear());

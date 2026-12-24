@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as engine from '../engine';
-import { OPERATIONS } from '../engine/operations';
-import { watchInput } from '../hooks/useAnalysis';
-import { useStore } from './useStore';
+import * as engine from '../../src/engine';
+import { OPERATIONS } from '../../src/engine/operations';
+import { watchInput } from '../../src/hooks/useAnalysis';
+import { useStore } from '../../src/store/useStore';
 
-vi.mock('../engine', async (original) => ({
-  ...(await original<typeof import('../engine')>()),
+vi.mock('../../src/engine', async (original) => ({
+  ...(await original<typeof import('../../src/engine')>()),
   bake: vi.fn(),
 }));
 

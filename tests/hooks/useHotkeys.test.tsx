@@ -8,9 +8,9 @@ let container: HTMLDivElement;
 
 async function mount() {
   vi.resetModules();
-  const { useStore } = await import('../store/useStore');
-  const { useHotkeys } = await import('./useHotkeys');
-  const { OperationsPane } = await import('../components/panes/OperationsPane');
+  const { useStore } = await import('../../src/store/useStore');
+  const { useHotkeys } = await import('../../src/hooks/useHotkeys');
+  const { OperationsPane } = await import('../../src/components/panes/OperationsPane');
   await useStore.getState().loadOperations();
   function App() {
     useHotkeys();

@@ -1,8 +1,8 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import sdk from './index';
-import { browserProvider } from '../engine/runtime/browser';
-import { argon2 } from '../engine/operations/argon2';
+import sdk from '../../src/sdk/index';
+import { browserProvider } from '../../src/engine/runtime/browser';
+import { argon2 } from '../../src/engine/operations/argon2';
 
 describe('public SDK v1', () => {
   it('exposes apiVersion, engineVersion, and buildId metadata', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useStore } from './useStore';
-import { OPERATIONS } from '../engine/operations';
+import { useStore } from '../../src/store/useStore';
+import { OPERATIONS } from '../../src/engine/operations';
 
 describe('store recipe import', () => {
   beforeEach(() => {

@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CtfReport } from '../engine';
+import type { CtfReport } from '../../src/engine';
 
 vi.hoisted(() => {
   // The store puts the saved theme on <html> as it loads, and there is no DOM here.
   Object.assign(globalThis, { document: { documentElement: { dataset: {} } } });
 });
 
-vi.mock('../engine', async (importOriginal) => {
-  const engine = await importOriginal<typeof import('../engine')>();
+vi.mock('../../src/engine', async (importOriginal) => {
+  const engine = await importOriginal<typeof import('../../src/engine')>();
   return { ...engine, hints: vi.fn(engine.hints) };
 });
 
-import { hints } from '../engine';
-import { useStore } from '../store/useStore';
-import { watchInput } from './useAnalysis';
+import { hints } from '../../src/engine';
+import { useStore } from '../../src/store/useStore';
+import { watchInput } from '../../src/hooks/useAnalysis';
 
 
 const PLAIN =

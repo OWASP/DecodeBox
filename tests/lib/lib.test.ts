@@ -1,9 +1,9 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bake, listOperations, type OperationDef, type RecipeStep } from '../engine';
-import { decodeShare, encodeShare, MAX_SHARE_BYTES, ShareTooLargeError } from './share';
-import { checkText, fromText, toText } from './recipeText';
-import { loadRecipes } from './recipes';
+import { bake, listOperations, type OperationDef, type RecipeStep } from '../../src/engine';
+import { decodeShare, encodeShare, MAX_SHARE_BYTES, ShareTooLargeError } from '../../src/lib/share';
+import { checkText, fromText, toText } from '../../src/lib/recipeText';
+import { loadRecipes } from '../../src/lib/recipes';
 
 let cached: OperationDef[] | null = null;
 async function ops(): Promise<OperationDef[]> {

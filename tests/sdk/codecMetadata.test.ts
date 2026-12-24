@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { INVERSES, rewrap } from '../engine/core/rewrap';
-import { codecDirections, codecModeArgument } from './codecMetadata';
-import sdk from './index';
+import { INVERSES, rewrap } from '../../src/engine/core/rewrap';
+import { codecDirections, codecModeArgument } from '../../src/sdk/codecMetadata';
+import sdk from '../../src/sdk/index';
 
 describe('SDK codec catalogue', () => {
   it.each([

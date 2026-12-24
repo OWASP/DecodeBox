@@ -5,7 +5,7 @@ const paneKey = 'decodebox-mobile-pane';
 
 async function freshStore() {
   vi.resetModules();
-  return (await import('./useStore')).useStore;
+  return (await import('../../src/store/useStore')).useStore;
 }
 
 describe('mobile pane persistence', () => {
