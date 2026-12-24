@@ -2,7 +2,7 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readRegularFile } from './sdk-integrity.mjs';
+import { readRegularFile } from '../../scripts/sdk-integrity.mjs';
 
 // Emulate the Windows metadata discrepancy even on Node versions with the libuv fix.
 const state = vi.hoisted(() => ({ opens: 0, closed: [], reads: [] }));

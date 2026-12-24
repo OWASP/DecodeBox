@@ -10,18 +10,18 @@ import {
   aliases,
   archivePathFor,
   isArchiveReleaseVersion,
-} from './sdk-paths.mjs';
-import { buildSdk } from './build-sdk.mjs';
-import { checkSdkDist, verifyPagesBuild } from './check-sdk-dist.mjs';
+} from '../../scripts/sdk-paths.mjs';
+import { buildSdk } from '../../scripts/build-sdk.mjs';
+import { checkSdkDist, verifyPagesBuild } from '../../scripts/check-sdk-dist.mjs';
 import {
   collectRegularFiles,
   installArchive,
   readRegularFile,
   verifySha256Manifest,
   writeVerifiedFiles,
-} from './sdk-integrity.mjs';
-import { publishToGhPages } from './publish-gh-pages.mjs';
-import { withDirectory } from './sdk-directories.mjs';
+} from '../../scripts/sdk-integrity.mjs';
+import { publishToGhPages } from '../../scripts/publish-gh-pages.mjs';
+import { withDirectory } from '../../scripts/sdk-directories.mjs';
 
 const tempDirs = [];
 
