@@ -2,10 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPERATIONS } from '../../engine/operations';
-import { t } from '../../i18n/en';
-import { useStore } from '../../store/useStore';
-import { ShareDialog } from './ShareDialog';
+import { OPERATIONS } from '../../../src/engine/operations';
+import { t } from '../../../src/i18n/en';
+import { useStore } from '../../../src/store/useStore';
+import { ShareDialog } from '../../../src/components/ui/ShareDialog';
 
 let container: HTMLDivElement;
 let root: Root;

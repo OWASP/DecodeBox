@@ -2,8 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useStore } from '../../store/useStore';
-import App from '../../app/App';
+import { useStore } from '../../../src/store/useStore';
+import App from '../../../src/app/App';
 
 let root: Root;
 let container: HTMLDivElement;

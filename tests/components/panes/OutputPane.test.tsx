@@ -2,8 +2,8 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { useStore } from '../../store/useStore';
-import { OutputPane } from './OutputPane';
+import { useStore } from '../../../src/store/useStore';
+import { OutputPane } from '../../../src/components/panes/OutputPane';
 
 it('shows the original bytes in Hexdump even when the Raw text stays the same', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

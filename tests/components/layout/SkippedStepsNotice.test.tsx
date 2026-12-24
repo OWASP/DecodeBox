@@ -2,10 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPERATIONS } from '../../engine/operations';
-import { encodeShare } from '../../lib/share';
-import { useStore } from '../../store/useStore';
-import { SkippedStepsNotice } from './SkippedStepsNotice';
+import { OPERATIONS } from '../../../src/engine/operations';
+import { encodeShare } from '../../../src/lib/share';
+import { useStore } from '../../../src/store/useStore';
+import { SkippedStepsNotice } from '../../../src/components/layout/SkippedStepsNotice';
 
 // The reproduction link from issue #101.
 const ISSUE_LINK =

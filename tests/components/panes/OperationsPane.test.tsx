@@ -2,15 +2,15 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CATEGORY_ORDER } from '../../engine';
+import { CATEGORY_ORDER } from '../../../src/engine';
 
 let root: Root;
 let container: HTMLDivElement;
 
 async function mount() {
   vi.resetModules();
-  const { useStore } = await import('../../store/useStore');
-  const { OperationsPane } = await import('./OperationsPane');
+  const { useStore } = await import('../../../src/store/useStore');
+  const { OperationsPane } = await import('../../../src/components/panes/OperationsPane');
   await useStore.getState().loadOperations();
   root = createRoot(container);
   await act(() => root.render(<OperationsPane />));

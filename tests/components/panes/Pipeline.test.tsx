@@ -2,9 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPERATIONS } from '../../engine/operations';
-import { useStore } from '../../store/useStore';
-import { Pipeline } from './Pipeline';
+import { OPERATIONS } from '../../../src/engine/operations';
+import { useStore } from '../../../src/store/useStore';
+import { Pipeline } from '../../../src/components/panes/Pipeline';
 
 let container: HTMLDivElement;
 let root: Root;

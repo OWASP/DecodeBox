@@ -2,8 +2,8 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OperationArg } from '../../engine';
-import { ArgControl } from './ArgControls';
+import type { OperationArg } from '../../../src/engine';
+import { ArgControl } from '../../../src/components/panes/ArgControls';
 
 let container: HTMLDivElement;
 let root: Root;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropTarget, finalIndex, seamAt, type Span } from './reorder';
+import { dropTarget, finalIndex, seamAt, type Span } from '../../../src/components/panes/reorder';
 
 const spans: Span[] = [
   { top: 0, height: 40 },

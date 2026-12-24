@@ -2,10 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useHotkeys } from '../../hooks/useHotkeys';
-import { t } from '../../i18n/en';
-import { useStore } from '../../store/useStore';
-import { Header } from './Header';
+import { useHotkeys } from '../../../src/hooks/useHotkeys';
+import { t } from '../../../src/i18n/en';
+import { useStore } from '../../../src/store/useStore';
+import { Header } from '../../../src/components/layout/Header';
 
 const labels = [t.header.download, t.header.documentation, t.header.theme, t.header.help, t.header.github];
 let container: HTMLDivElement;

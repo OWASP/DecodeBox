@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { altKeyLabel, modKeyLabel, modShortcut } from './helpers';
+import { altKeyLabel, modKeyLabel, modShortcut } from '../../../src/components/ui/helpers';
 
 function setPlatform(platform: string) {
   vi.stubGlobal('navigator', { platform, userAgent: platform });

@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPERATIONS } from '../../engine/operations';
-import { useStore } from '../../store/useStore';
-import { RecipeTextEditor } from './RecipeTextEditor';
+import { OPERATIONS } from '../../../src/engine/operations';
+import { useStore } from '../../../src/store/useStore';
+import { RecipeTextEditor } from '../../../src/components/panes/RecipeTextEditor';
 
 let container: HTMLDivElement;
 let root: Root;
