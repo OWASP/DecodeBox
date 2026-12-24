@@ -185,6 +185,18 @@ describe('analysis', () => {
     );
   });
 
+  it('reports finding-scan truncation while still scanning indicators', async () => {
+    const secret = 'AKIA1234567890123456';
+    const result = await analyse('x'.repeat(128 * 1024) + `\n${secret}`);
+
+    expect(result.truncated).toBe(true);
+    expect(toMarkdown(result)).toContain(
+      '> **Warning:** Analysis reached a limit; findings and indicators may be incomplete.',
+    );
+    expect(result.indicators.some((indicator) => indicator.value === secret)).toBe(true);
+    expect(result.findings.some((finding) => finding.id === 'cloud-credential')).toBe(false);
+  });
+
   it('detects credentials normally when the scan input is below its limits', async () => {
     const secret = 'AKIA1234567890123456';
     const result = await analyse(secret);
