@@ -93,11 +93,12 @@ describe('workbench header', () => {
 
     expect(container.querySelector('input[type="search"]')).toBeNull();
     click(container.querySelector('header button')!);
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    expect(useStore.getState().sidebarOpen).toBe(true);
-    expect(useStore.getState().activity).toBe('operations');
-    expect(document.activeElement).toBe(container.querySelector('input[type="search"]'));
+    await vi.waitFor(() => {
+      expect(useStore.getState().sidebarOpen).toBe(true);
+      expect(useStore.getState().activity).toBe('operations');
+      expect(document.activeElement).toBe(container.querySelector('input[type="search"]'));
+    }, { timeout: 1000 });
   });
 
   it('offers the five actions only inside the mobile menu and preserves their effects', () => {
