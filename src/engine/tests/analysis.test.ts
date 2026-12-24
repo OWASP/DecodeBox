@@ -176,6 +176,24 @@ describe('analysis', () => {
     expect(result.maxDepth).toBe(0);
   });
 
+  it('reports truncated analysis when indicator or finding scans hit their limits', async () => {
+    const result = await analyse('x'.repeat(256 * 1024) + '\nAKIA1234567890123456');
+
+    expect(result.truncated).toBe(true);
+    expect(toMarkdown(result)).toContain(
+      '> **Warning:** Analysis reached a limit; findings and indicators may be incomplete.',
+    );
+  });
+
+  it('detects credentials normally when the scan input is below its limits', async () => {
+    const secret = 'AKIA1234567890123456';
+    const result = await analyse(secret);
+
+    expect(result.truncated).toBe(false);
+    expect(result.indicators.some((indicator) => indicator.value === secret)).toBe(true);
+    expect(result.findings.some((finding) => finding.id === 'cloud-credential')).toBe(true);
+  });
+
   it('does not look beyond the configured analysis depth', async () => {
     let payload = 'the innermost secret';
     for (let i = 0; i < 3; i++) {
@@ -193,7 +211,7 @@ describe('analysis', () => {
     const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
 
     try {
-      const result = await analyse('A'.repeat(256_000), { maxDepth: 0 });
+      const result = await analyse('A'.repeat(64_000), { maxDepth: 0 });
 
       expect(result.maxDepth).toBe(0);
       expect(result.truncated).toBe(false);
@@ -232,7 +250,7 @@ describe('analysis', () => {
     const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
 
     try {
-      const result = await analyse('A'.repeat(256_000), { maxNodes: 1 });
+      const result = await analyse('A'.repeat(64_000), { maxNodes: 1 });
 
       expect(result.nodes).toBe(1);
       expect(result.truncated).toBe(false);

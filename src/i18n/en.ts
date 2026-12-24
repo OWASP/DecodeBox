@@ -38,7 +38,7 @@ export const t = {
     noIndicators: 'No addresses, hosts, hashes, paths or keys found in any layer.',
     empty: 'Paste something into input.txt and DecodeBox will map what is inside it.',
     working: 'Analysing…',
-    truncated: 'The tree hit a bound and is not exhaustive.',
+    truncated: 'Analysis reached a limit; findings and indicators may be incomplete.',
     expand: (name: string) => `Expand ${name}`,
     collapse: (name: string) => `Collapse ${name}`,
     input: 'What you pasted',
