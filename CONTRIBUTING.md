@@ -57,6 +57,7 @@ Place new automated tests under the root `tests/` directory, grouped by the
 application area they cover.
 
 For example:
+
 - Application tests belong in `tests/app/`.
 - Component tests belong in `tests/components/`.
 - Engine tests belong in `tests/engine/`.
