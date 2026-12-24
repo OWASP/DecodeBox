@@ -114,7 +114,7 @@ interface State {
   toggleStep: (uid: string) => void;
   toggleBreakpoint: (uid: string) => void;
   selectStep: (uid: string | null) => void;
-  focusSearch: () => void;
+  focusSearch: (desktop?: boolean) => void;
   updateArg: (uid: string, argName: string, patch: Partial<OperationArg>) => void;
   setSteps: (steps: RecipeStep[]) => void;
   clearRecipe: () => void;
@@ -460,10 +460,25 @@ export const useStore = create<State>((set, get) => ({
 
   selectStep: (uid) => set({ selectedStepUid: uid }),
 
-  focusSearch: () => {
-    const search = document.querySelector<HTMLInputElement>('input[type="search"]');
-    search?.focus();
-    search?.select();
+  focusSearch: (desktop = typeof window.matchMedia !== 'function' ||
+    window.matchMedia('(min-width: 768px)').matches) => {
+    if (desktop) {
+      get().setActivity('operations');
+      get().setSidebarOpen(true);
+    } else {
+      get().setMobilePane('operations');
+    }
+
+    const tick = (left: number) => {
+      const search = document.querySelector<HTMLInputElement>('input[type="search"]');
+      if (search) {
+        search.focus();
+        search.select();
+      } else if (left > 0) {
+        window.setTimeout(() => tick(left - 1), 25);
+      }
+    };
+    tick(20);
   },
 
   updateArg: (uid, argName, patch) => {
