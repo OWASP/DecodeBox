@@ -741,3 +741,26 @@ describe('Base62 at scale', () => {
     expect(Date.now() - started).toBeLessThan(10000);
   }, 20000);
 });
+
+describe('from-hex and from-binary on empty input', () => {
+  it('From Hex decodes empty input to empty output', async () => {
+    expect(await run('', 'from-hex')).toBe('');
+  });
+
+  it('From Hex round-trips empty data', async () => {
+    expect(await run('', 'to-hex', 'from-hex')).toBe('');
+  });
+
+  it('From Binary decodes empty input to empty output', async () => {
+    expect(await run('', 'from-binary')).toBe('');
+  });
+
+  it('From Binary round-trips empty data', async () => {
+    expect(await run('', 'to-binary', 'from-binary')).toBe('');
+  });
+
+  it('still reports no digits when non-empty input has none', async () => {
+    expect(await failure('0x', 'from-hex')).toMatch(/No hex digits found/);
+    expect(await failure('   ', 'from-binary')).toMatch(/No binary digits found/);
+  });
+});
