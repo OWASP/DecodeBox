@@ -14,6 +14,13 @@ export interface OperationArg {
   max?: number;
 }
 
+export type CodecDirection = 'encode' | 'decode';
+
+export interface CodecMetadata {
+  directions: CodecDirection[];
+  directionArgument?: string;
+}
+
 export interface OperationDef {
   id: string;
   name: string;
@@ -22,6 +29,7 @@ export interface OperationDef {
   aliases: string[];
   args: OperationArg[];
   isFlowControl?: boolean;
+  codec?: CodecMetadata;
 }
 
 export interface RecipeStep {

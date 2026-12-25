@@ -10,7 +10,7 @@ import { CHARSET_NAMES } from '../engine/core/charsets';
 import { runtime } from '../engine/runtime';
 import { MAX_OUTPUT } from '../engine/runtime/limits';
 import { version } from '../../package.json';
-export type { BakeResult, OperationDef } from '../engine/types';
+export type { BakeResult, CodecDirection, CodecMetadata, OperationDef } from '../engine/types';
 export type { Analysis } from '../engine/analysis/types';
 
 /**
