@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+const fixture = fileURLToPath(new URL('../../tests/fixtures/open-file.txt', import.meta.url));
+const fixtureContents = readFileSync(fixture, 'utf8');
+
+test('opens a local file, displays its decoded result, and preserves input on picker cancellation', async t => {
+  const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
+  t.after(() => server.close());
+  await server.listen();
+
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(server.resolvedUrls.local[0]);
+
+  const input = page.getByRole('textbox', { name: 'Input', exact: true });
+  const fileInput = page.locator('input[type="file"]');
+  await fileInput.setInputFiles(fixture);
+  assert.equal(await fileInput.evaluate(element => element.files?.[0]?.name), 'open-file.txt');
+  await fileInput.dispatchEvent('change');
+
+  await page.waitForFunction(expected => document.querySelector('textarea[aria-label="Input"]')?.value === expected, fixtureContents);
+  assert.equal(await input.inputValue(), fixtureContents);
+  await page.getByLabel('Loaded file: open-file.txt').waitFor();
+
+  const detection = page.getByRole('region', { name: 'What DecodeBox detected' });
+  await detection.getByText('Base64', { exact: true }).waitFor({ timeout: 5000 });
+  const output = page.getByRole('region', { name: 'Output content' });
+  await output.getByText('Hello', { exact: true }).waitFor({ timeout: 5000 });
+
+  await input.fill('keep this input');
+  await fileInput.setInputFiles([]);
+  await fileInput.dispatchEvent('change');
+
+  assert.equal(await input.inputValue(), 'keep this input');
+});

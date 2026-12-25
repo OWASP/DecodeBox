@@ -15,6 +15,7 @@ export function InputPane() {
   const setInputEncoding = useStore((s) => s.setInputEncoding);
   const clearInput = useStore((s) => s.clearInput);
   const [dragging, setDragging] = useState(false);
+  const [fileName, setFileName] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const loadFile = async (file: File | undefined) => {
@@ -25,6 +26,7 @@ export function InputPane() {
     for (let i = 0; i < bytes.length; i += chunk) {
       text += String.fromCharCode(...bytes.subarray(i, i + chunk));
     }
+    setFileName(file.name);
     setInput(text, 'Raw bytes');
   };
 
@@ -36,6 +38,11 @@ export function InputPane() {
         <span className="flex items-center gap-2 font-mono text-micro text-faint">
           <span>{formatBytes(encodeInput(input, inputEncoding).length)}</span>
           {input.length > 0 && <span>{t.status.lines(input.split('\n').length)}</span>}
+          {fileName && (
+            <span aria-label={t.input.fileName(fileName)} className="max-w-[12rem] truncate" title={fileName}>
+              {fileName}
+            </span>
+          )}
         </span>
       }
       actions={
@@ -43,7 +50,14 @@ export function InputPane() {
           <IconButton label={t.input.loadFile} onClick={() => fileInput.current?.click()}>
             <FileUp size={13} aria-hidden="true" />
           </IconButton>
-          <IconButton label={t.input.clear} onClick={clearInput} disabled={input.length === 0}>
+          <IconButton
+            label={t.input.clear}
+            onClick={() => {
+              setFileName(null);
+              clearInput();
+            }}
+            disabled={input.length === 0}
+          >
             <X size={13} aria-hidden="true" />
           </IconButton>
         </>
@@ -72,7 +86,10 @@ export function InputPane() {
         <textarea
           id="decodebox-input"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setFileName(null);
+            setInput(e.target.value);
+          }}
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"
