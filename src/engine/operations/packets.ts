@@ -177,6 +177,7 @@ export const packetOperations: Operation[] = [
     name: 'VarInt Encode',
     category: 'Networking',
     description: 'Writes a whole number as a Protobuf base-128 variable-length integer.',
+    codec: { directions: ['encode'] },
     aliases: ['varint', 'protobuf integer', 'leb128'],
     args: [],
     run: (input) => {
@@ -202,6 +203,7 @@ export const packetOperations: Operation[] = [
     name: 'VarInt Decode',
     category: 'Networking',
     description: 'Reads a Protobuf base-128 variable-length integer.',
+    codec: { directions: ['decode'] },
     aliases: ['varint decode', 'leb128 decode'],
     args: [],
     run: (input) => {
@@ -223,6 +225,7 @@ export const packetOperations: Operation[] = [
     name: 'Encode NetBIOS Name',
     category: 'Networking',
     description: 'Encodes a NetBIOS name in the two-nibbles-per-byte form SMB uses.',
+    codec: { directions: ['encode'] },
     aliases: ['netbios', 'smb name'],
     args: [{ name: 'Offset', type: 'number', value: 65 }],
     run: (input, args) => {
@@ -244,6 +247,7 @@ export const packetOperations: Operation[] = [
     name: 'Decode NetBIOS Name',
     category: 'Networking',
     description: 'Decodes an encoded NetBIOS name back to its readable form.',
+    codec: { directions: ['decode'] },
     aliases: ['netbios decode', 'smb name decode'],
     args: [{ name: 'Offset', type: 'number', value: 65 }],
     run: (input, args) => {
@@ -279,6 +283,7 @@ export const packetOperations: Operation[] = [
     name: 'Dechunk HTTP response',
     category: 'Networking',
     description: 'Joins a chunked transfer-encoded body back into one piece.',
+    codec: { directions: ['decode'] },
     aliases: ['chunked', 'transfer encoding'],
     args: [],
     run: (input) => {

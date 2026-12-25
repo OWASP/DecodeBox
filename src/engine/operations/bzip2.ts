@@ -559,6 +559,7 @@ export const bzip2Operations: Operation[] = [
     name: 'Bzip2 Decompress',
     category: 'Compression',
     description: 'Decompresses a bzip2 stream, checking both the block and stream checksums.',
+    codec: { directions: ['decode'] },
     aliases: ['bunzip2', 'bz2 decompress', 'unbzip'],
     budgetMs: 30000,
     args: [],
@@ -570,6 +571,7 @@ export const bzip2Operations: Operation[] = [
     name: 'Bzip2 Compress',
     category: 'Compression',
     description: 'Compresses data as a bzip2 stream.',
+    codec: { directions: ['encode'] },
     aliases: ['bzip2', 'bz2 compress'],
     budgetMs: 30000,
     args: [

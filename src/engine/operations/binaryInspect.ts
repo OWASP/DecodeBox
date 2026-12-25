@@ -402,6 +402,7 @@ export const binaryInspectOperations: Operation[] = [
     name: 'P-list Viewer',
     category: 'Other',
     description: "Reads an Apple property list, binary or XML, and writes it as JSON.",
+    codec: { directions: ['decode'] },
     aliases: ['plist', 'bplist', 'apple property list', 'macos config'],
     budgetMs: 20000,
     args: [{ name: 'Indent', type: 'number', value: 2, min: 0, max: 8 }],

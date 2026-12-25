@@ -85,6 +85,7 @@ export const numberOperations: Operation[] = [
     name: 'To Float',
     category: 'Data format',
     description: 'Reads the input as IEEE 754 floating point numbers.',
+    codec: { directions: ['decode'] },
     aliases: ['ieee754', 'float decode', 'double'],
     args: [
       {
@@ -123,6 +124,7 @@ export const numberOperations: Operation[] = [
     name: 'From Float',
     category: 'Data format',
     description: 'Writes a list of numbers as IEEE 754 floating point bytes.',
+    codec: { directions: ['encode'] },
     aliases: ['ieee754 encode', 'float encode'],
     args: [
       {
@@ -166,6 +168,7 @@ export const numberOperations: Operation[] = [
     name: 'To Base',
     category: 'Data format',
     description: 'Converts a decimal number into another base between 2 and 36.',
+    codec: { directions: ['encode'] },
     aliases: ['radix', 'change base', 'to radix'],
     args: [{ name: 'Radix', type: 'number', value: 36, min: 2, max: 36 }],
     run: (input, args) => {
@@ -201,6 +204,7 @@ export const numberOperations: Operation[] = [
     name: 'From Base',
     category: 'Data format',
     description: 'Converts a number in another base between 2 and 36 into decimal.',
+    codec: { directions: ['decode'] },
     aliases: ['radix decode', 'from radix', 'parse base'],
     args: [{ name: 'Radix', type: 'number', value: 36, min: 2, max: 36 }],
     run: (input, args) => {
@@ -233,6 +237,7 @@ export const numberOperations: Operation[] = [
     name: 'To BCD',
     category: 'Data format',
     description: 'Encodes a decimal number as binary-coded decimal.',
+    codec: { directions: ['encode'] },
     aliases: ['binary coded decimal', 'bcd encode'],
     args: [
       { name: 'Scheme', type: 'option', value: '8 4 2 1', options: BCD_SCHEME_OPTIONS },
@@ -280,6 +285,7 @@ export const numberOperations: Operation[] = [
     name: 'From BCD',
     category: 'Data format',
     description: 'Decodes binary-coded decimal back into a decimal number.',
+    codec: { directions: ['decode'] },
     aliases: ['binary coded decimal decode', 'bcd decode'],
     args: [
       { name: 'Scheme', type: 'option', value: '8 4 2 1', options: BCD_SCHEME_OPTIONS },
@@ -334,6 +340,7 @@ export const numberOperations: Operation[] = [
     name: 'Text-Integer Conversion',
     category: 'Data format',
     description: 'Converts between text and the big integer formed by its bytes.',
+    codec: { directions: ['encode', 'decode'] },
     aliases: ['text to integer', 'integer to text', 'bigint'],
     args: [
       {

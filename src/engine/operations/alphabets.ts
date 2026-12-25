@@ -270,6 +270,7 @@ export const alphabetOperations: Operation[] = [
     name: 'To Base92',
     category: 'Data format',
     description: 'Encodes data as Base92, a dense printable-ASCII alphabet.',
+    codec: { directions: ['encode'] },
     aliases: ['base92 encode', 'b92'],
     args: [],
     run: (input) => toBase92(asBytes(input)),
@@ -279,6 +280,7 @@ export const alphabetOperations: Operation[] = [
     name: 'From Base92',
     category: 'Data format',
     description: 'Decodes Base92-encoded data.',
+    codec: { directions: ['decode'] },
     aliases: ['base92 decode'],
     args: [],
     run: (input) => bytesToLatin1(fromBase92(input.trim())),
@@ -288,6 +290,7 @@ export const alphabetOperations: Operation[] = [
     name: 'To Bech32',
     category: 'Data format',
     description: 'Encodes data as a Bech32 or Bech32m string with a checksum.',
+    codec: { directions: ['encode'] },
     aliases: ['bech32 encode', 'segwit', 'bip173'],
     args: [
       { name: 'Human-readable part', type: 'string', value: 'bc' },
@@ -335,6 +338,7 @@ export const alphabetOperations: Operation[] = [
     name: 'From Bech32',
     category: 'Data format',
     description: 'Decodes a Bech32 or Bech32m string and verifies its checksum.',
+    codec: { directions: ['decode'] },
     aliases: ['bech32 decode', 'bitcoin address', 'bip350'],
     args: [
       {
@@ -384,6 +388,7 @@ export const alphabetOperations: Operation[] = [
     name: 'To Braille',
     category: 'Data format',
     description: 'Converts text to six-dot braille symbols.',
+    codec: { directions: ['encode'] },
     aliases: ['braille encode', 'dots'],
     args: [],
     run: (input) =>
@@ -397,6 +402,7 @@ export const alphabetOperations: Operation[] = [
     name: 'From Braille',
     category: 'Data format',
     description: 'Converts six-dot braille symbols back to text.',
+    codec: { directions: ['decode'] },
     aliases: ['braille decode'],
     args: [],
     run: (input) =>
@@ -415,6 +421,7 @@ export const alphabetOperations: Operation[] = [
     name: 'To Modhex',
     category: 'Data format',
     description: 'Converts data to modhex, the alphabet YubiKeys type.',
+    codec: { directions: ['encode'] },
     aliases: ['modhex encode', 'yubikey'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Space', options: MODHEX_DELIM_OPTIONS },
@@ -444,6 +451,7 @@ export const alphabetOperations: Operation[] = [
     name: 'From Modhex',
     category: 'Data format',
     description: 'Converts a modhex string back into its raw bytes.',
+    codec: { directions: ['decode'] },
     aliases: ['modhex decode', 'yubikey decode'],
     args: [],
     run: (input) => {
@@ -471,6 +479,7 @@ export const alphabetOperations: Operation[] = [
     name: 'To COBS',
     category: 'Data format',
     description: 'Encodes bytes with consistent overhead byte stuffing.',
+    codec: { directions: ['encode'] },
     aliases: ['cobs encode', 'byte stuffing'],
     args: [],
     run: (input) => bytesToLatin1(toCobs(asBytes(input))),
@@ -480,6 +489,7 @@ export const alphabetOperations: Operation[] = [
     name: 'From COBS',
     category: 'Data format',
     description: 'Decodes consistent overhead byte stuffing back to raw bytes.',
+    codec: { directions: ['decode'] },
     aliases: ['cobs decode'],
     args: [],
     run: (input) => bytesToLatin1(fromCobs(asBytes(input))),

@@ -457,6 +457,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Base85',
     category: 'Data format',
     description: 'Encodes data as Ascii85, the alphabet used by PostScript and PDF.',
+    codec: { directions: ['encode'] },
     aliases: ['ascii85', 'base85 encode', 'a85'],
     args: [
       { name: 'Alphabet', type: 'option', value: B85_DEFAULT, options: B85_OPTIONS },
@@ -474,6 +475,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Base85',
     category: 'Data format',
     description: 'Decodes Ascii85-encoded data.',
+    codec: { directions: ['decode'] },
     aliases: ['ascii85 decode', 'base85 decode', 'a85 decode'],
     args: [{ name: 'Alphabet', type: 'option', value: B85_DEFAULT, options: B85_OPTIONS }],
     run: (input, args) =>
@@ -490,6 +492,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Base45',
     category: 'Data format',
     description: 'Encodes data as Base45 (RFC 9285), used by EU digital COVID certificates.',
+    codec: { directions: ['encode'] },
     aliases: ['base45 encode', 'b45'],
     args: [],
     run: (input) => toBase45(asBytes(input)),
@@ -499,6 +502,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Base45',
     category: 'Data format',
     description: 'Decodes Base45-encoded data (RFC 9285).',
+    codec: { directions: ['decode'] },
     aliases: ['base45 decode'],
     args: [],
     run: (input) => bytesToLatin1(fromBase45(input)),
@@ -529,6 +533,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Base62',
     category: 'Data format',
     description: 'Encodes data as Base62, common in short identifiers and URL shorteners.',
+    codec: { directions: ['encode'] },
     aliases: ['base62 encode', 'b62'],
     args: [{ name: 'Alphabet', type: 'option', value: B62_DEFAULT, options: B62_OPTIONS }],
     run: (input, args) => {
@@ -546,6 +551,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Base62',
     category: 'Data format',
     description: 'Decodes Base62-encoded data.',
+    codec: { directions: ['decode'] },
     aliases: ['base62 decode'],
     args: [{ name: 'Alphabet', type: 'option', value: B62_DEFAULT, options: B62_OPTIONS }],
     run: (input, args) => {
@@ -568,6 +574,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Octal',
     category: 'Data format',
     description: 'Converts data to octal byte values.',
+    codec: { directions: ['encode'] },
     aliases: ['octal encode', 'base 8'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Space', options: DELIMITER_OPTIONS },
@@ -590,6 +597,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Octal',
     category: 'Data format',
     description: 'Converts octal byte values back to data.',
+    codec: { directions: ['decode'] },
     aliases: ['octal decode'],
     args: [],
     run: (input) => {
@@ -613,6 +621,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Charcode',
     category: 'Data format',
     description: 'Converts each character to its numeric code point.',
+    codec: { directions: ['encode'] },
     aliases: ['charcode encode', 'ord', 'code points'],
     args: [{ name: 'Base', type: 'option', value: '16', options: ['16', '10', '8', '2'] }],
     run: (input, args) => {
@@ -627,6 +636,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Charcode',
     category: 'Data format',
     description: 'Converts numeric code points back to characters.',
+    codec: { directions: ['decode'] },
     aliases: ['charcode decode', 'chr'],
     args: [{ name: 'Base', type: 'option', value: '16', options: ['16', '10', '8', '2'] }],
     run: (input, args) => {
@@ -653,6 +663,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Quoted Printable',
     category: 'Data format',
     description: 'Encodes data as quoted-printable, the MIME transfer encoding for mostly-text.',
+    codec: { directions: ['encode'] },
     aliases: ['qp encode', 'quoted printable encode', 'mime'],
     args: [
       {
@@ -671,6 +682,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Quoted Printable',
     category: 'Data format',
     description: 'Decodes quoted-printable data.',
+    codec: { directions: ['decode'] },
     aliases: ['qp decode', 'quoted printable decode'],
     args: [],
     run: (input) => bytesToLatin1(fromQuotedPrintable(input)),
@@ -685,6 +697,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Punycode',
     category: 'Data format',
     description: 'Converts an internationalised domain name to its ASCII (xn--) form.',
+    codec: { directions: ['encode'] },
     aliases: ['punycode encode', 'idn', 'idna'],
     args: [],
     run: (input) => {
@@ -700,6 +713,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Punycode',
     category: 'Data format',
     description: 'Converts an xn-- domain name back to Unicode.',
+    codec: { directions: ['decode'] },
     aliases: ['punycode decode', 'idn decode'],
     args: [],
     run: (input) => {
@@ -718,6 +732,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Morse Code',
     category: 'Data format',
     description: 'Converts text to Morse code.',
+    codec: { directions: ['encode'] },
     aliases: ['morse encode', 'morse code'],
     args: [
       {
@@ -766,6 +781,7 @@ export const encodingOperations: Operation[] = [
     name: 'From Morse Code',
     category: 'Data format',
     description: 'Converts Morse code back to text.',
+    codec: { directions: ['decode'] },
     aliases: ['morse decode'],
     args: [
       {
@@ -831,6 +847,7 @@ export const encodingOperations: Operation[] = [
     name: 'To UUEncode',
     category: 'Data format',
     description: 'Encodes data with the classic Unix uuencode format.',
+    codec: { directions: ['encode'] },
     aliases: ['uuencode', 'uue'],
     args: [{ name: 'Filename', type: 'string', value: 'file' }],
     run: (input, args) => toUuencode(asBytes(input), String(arg(args, 'Filename', 'file'))),
@@ -840,6 +857,7 @@ export const encodingOperations: Operation[] = [
     name: 'From UUEncode',
     category: 'Data format',
     description: 'Decodes uuencoded data.',
+    codec: { directions: ['decode'] },
     aliases: ['uudecode', 'uue decode'],
     args: [],
     run: (input) => bytesToLatin1(fromUuencode(input)),
@@ -913,6 +931,7 @@ export const encodingOperations: Operation[] = [
     name: 'To HTML Entity (all)',
     category: 'Data format',
     description: 'Escapes every character as a numeric HTML entity, not only the special ones.',
+    codec: { directions: ['encode'] },
     aliases: ['html encode all', 'entity encode everything'],
     args: [{ name: 'Hexadecimal', type: 'boolean', value: false }],
     run: (input, args) => {
@@ -930,6 +949,7 @@ export const encodingOperations: Operation[] = [
     name: 'To Hex (bytes)',
     category: 'Data format',
     description: 'Hex of the raw bytes, without re-encoding them as UTF-8 first.',
+    codec: { directions: ['encode'] },
     aliases: ['raw hex', 'byte hex'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'None', options: DELIMITER_OPTIONS },
