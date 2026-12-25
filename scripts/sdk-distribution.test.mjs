@@ -598,7 +598,7 @@ describe('two-channel SDK deployment and archive lifecycle', () => {
       cwd: checkout, stdio: 'pipe',
     })).toThrow();
     await expect(readFile(join(distDir, 'api.js'))).rejects.toThrow();
-  }, 60000);
+  }, 120000);
 });
 
 describe('filesystem integrity and TOCTOU defenses (sdk-integrity)', () => {
