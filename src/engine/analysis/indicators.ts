@@ -97,13 +97,16 @@ const MAX_PER_KIND = 40;
 
 const MAX_VALUE = 110;
 
+export const INDICATOR_SCAN_LIMIT = 256 * 1024;
+
 function clip(value: string): string {
   return value.length <= MAX_VALUE ? value : `${value.slice(0, MAX_VALUE)}…`;
 }
 
 export function extractIndicators(text: string, depth: number, path: string): Indicator[] {
   if (text.length === 0) return [];
-  const sample = text.length > 256 * 1024 ? text.slice(0, 256 * 1024) : text;
+  const sample =
+    text.length > INDICATOR_SCAN_LIMIT ? text.slice(0, INDICATOR_SCAN_LIMIT) : text;
   const found: Indicator[] = [];
 
   for (const rule of RULES) {
