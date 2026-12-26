@@ -56,11 +56,13 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Rebuild the SDK from a commit on main and compare the digest
+      - name: Rebuild the SDK from the release tag and compare the digest
         shell: bash
         run: |
           commit=$(jq -er '.sourceCommit | select(test("^[0-9a-f]{40}$"))' cli/sdk.json)
           hash=$(jq -er '.sha256 | select(test("^[0-9a-f]{64}$"))' cli/sdk.json)
+          tag=v$(jq -er .engineVersion cli/sdk.json)
+          test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$commit"
           git merge-base --is-ancestor "$commit" origin/main
           git worktree add --detach "$RUNNER_TEMP/source" "$commit"
           cd "$RUNNER_TEMP/source"

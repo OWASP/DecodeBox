@@ -1,6 +1,6 @@
 {
-  "sourceCommit": "bbae3d05305d7f9c31a8618789513b5fbcfc749a",
+  "sourceCommit": "44cd2128bccbd742f5bc4f6446ad25671939bbe2",
   "engineVersion": "0.4.0",
-  "sha256": "53823fc8aeeebb041c5f46c675a61be357903bb8f40d10cca9da80c65d96137d",
-  "url": "https://decodebox.owasp.org/sdk/decodebox.mjs"
+  "sha256": "e8d9317e5e52803bcb97cc69c48acab3db6284c426b53f0c7a697263ef30f6bc",
+  "url": "https://decodebox.owasp.org/sdk/v1/0.4.0/decodebox.mjs"
 }
