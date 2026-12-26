@@ -135,6 +135,7 @@ jobs:
 
       # This suite needs only the root install, even if a separate quality check failed.
       - name: Run browser regressions
+        timeout-minutes: 10
         if: ${{ !cancelled() && matrix.node-version == '24' && steps.install.outcome == 'success' }}
         shell: bash
         run: &browser-regressions |
@@ -180,6 +181,7 @@ jobs:
         if: matrix.node == '22.14.0'
         run: npm run build:sdk
       - name: Run browser regressions
+        timeout-minutes: 10
         if: ${{ !cancelled() && runner.os == 'Windows' && !matrix.node && steps.install.outcome == 'success' }}
         shell: bash
         run: *browser-regressions
