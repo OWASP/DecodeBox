@@ -26,7 +26,8 @@ test('opens a local file, displays its decoded result, and preserves input on pi
 
   await page.waitForFunction(expected => document.querySelector('textarea[aria-label="Input"]')?.value === expected, fixtureContents);
   assert.equal(await input.inputValue(), fixtureContents);
-  await page.getByLabel('Loaded file: open-file.txt').waitFor();
+  const loadedFile = page.getByText('Loaded file: open-file.txt');
+  await loadedFile.waitFor();
 
   const detection = page.getByRole('region', { name: 'What DecodeBox detected' });
   await detection.getByText('Base64', { exact: true }).waitFor({ timeout: 5000 });
@@ -34,12 +35,16 @@ test('opens a local file, displays its decoded result, and preserves input on pi
   await output.getByText('Hello', { exact: true }).waitFor({ timeout: 5000 });
 
   await input.fill('keep this input');
+  await loadedFile.waitFor({ state: 'detached' });
   await fileInput.setInputFiles([]);
 
   assert.equal(await input.inputValue(), 'keep this input');
+  assert.equal(await loadedFile.count(), 0);
 
   await page.getByRole('button', { name: 'Clear the input' }).click();
+  await loadedFile.waitFor({ state: 'detached' });
   await fileInput.setInputFiles(fixture);
   await page.waitForFunction(expected => document.querySelector('textarea[aria-label="Input"]')?.value === expected, fixtureContents);
   assert.equal(await input.inputValue(), fixtureContents);
+  await loadedFile.waitFor();
 });

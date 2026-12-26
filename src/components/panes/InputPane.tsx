@@ -22,7 +22,10 @@ export function InputPane() {
 
   useEffect(() => {
     if (input !== previousInput.current) {
-      if (input !== loadedInput.current) setFileName(null);
+      if (input !== loadedInput.current) {
+        loadedInput.current = null;
+        setFileName(null);
+      }
       previousInput.current = input;
     }
   }, [input]);
@@ -53,7 +56,8 @@ export function InputPane() {
           <span>{formatBytes(encodeInput(input, inputEncoding).length)}</span>
           {input.length > 0 && <span>{t.status.lines(input.split('\n').length)}</span>}
           {fileName && (
-            <span aria-label={t.input.fileName(fileName)} className="max-w-[12rem] truncate" title={fileName}>
+            <span className="max-w-[12rem] truncate" title={fileName}>
+              <span className="sr-only">{t.input.loadedFile} </span>
               {fileName}
             </span>
           )}
