@@ -634,6 +634,7 @@ export const useStore = create<State>((set, get) => ({
     if (token !== analysisToken) return;
 
     const identification = await identify(bytes);
+    if (token !== analysisToken) return;
     const chain = toChain(root);
 
     set({
@@ -844,6 +845,10 @@ function runsInvalidatedBy(state: State, previous: State): boolean {
 }
 
 useStore.subscribe((state, previous) => {
+  const inputChanged =
+    state.input !== previous.input || state.inputEncoding !== previous.inputEncoding;
+  if (inputChanged) analysisToken += 1;
+
   if (!runsInvalidatedBy(state, previous)) return;
   bakeToken += 1;
 
@@ -853,6 +858,7 @@ useStore.subscribe((state, previous) => {
     state.recipeDraft !== null && state.recipeDraft.text === toText(state.steps, state.operations);
   useStore.setState({
     baking: false,
+    ...(inputChanged ? { analysing: false } : {}),
     ...(empty ? { bakeResult: null, stale: false, pausedAt: null } : {}),
     ...(settled ? { recipeDraft: null } : {}),
   });
