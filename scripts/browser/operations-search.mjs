@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
+import { startBrowserServer } from '../browser-server.mjs';
 
 test('clearing searches by keyboard restores focus in Operations and layer search', async t => {
-  const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
+  const server = await startBrowserServer();
   t.after(() => server.close());
-  await server.listen();
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();

@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, devices, firefox, webkit } from 'playwright-core';
-import { createServer } from 'vite';
+import { startBrowserServer } from '../browser-server.mjs';
 
 let server;
-let url;
 before(async () => {
-  server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
-  await server.listen();
-  url = server.resolvedUrls.local[0];
+  server = await startBrowserServer();
 });
-after(async () => { await server?.close(); });
+after(() => server?.close());
 
 const profiles = [
   [webkit, devices['iPhone 16 Pro Max']],
@@ -23,7 +20,7 @@ for (const [engine, profile] of profiles) {
     const browser = await engine.launch();
     t.after(() => browser.close());
     const page = await browser.newPage(profile);
-    await page.goto(url);
+    await page.goto(server.resolvedUrls.local[0]);
     const trigger = page.getByRole('button', { name: 'Main menu' });
     const menu = page.getByRole('menu');
 
