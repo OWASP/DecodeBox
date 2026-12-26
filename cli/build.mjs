@@ -36,7 +36,9 @@ async function save(file, bytes) {
 }
 
 async function download() {
-  if (pin.url !== officialSdkUrl) {
+  const isArchiveVersion = typeof pin.engineVersion === 'string' &&
+    /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/.test(pin.engineVersion);
+  if (!isArchiveVersion || pin.url !== officialSdkUrl) {
     throw new Error('Unexpected SDK URL');
   }
   const response = await fetch(pin.url, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
@@ -67,7 +69,7 @@ if ((values.from !== undefined && !values.snapshot) || (values.check && values.s
   throw new Error('Use --snapshot [--from <file>] or --check');
 }
 if (values.check) {
-  // The public endpoint follows main, so even a new build ID changes the digest.
+  // Published archives do not change, so a different digest needs a maintainer's attention.
   if (!/^[0-9a-f]{64}$/.test(pin.sha256)) throw new Error('Invalid SDK SHA-256 pin');
   const observed = sha256(await readSource(await download()));
   if (observed !== pin.sha256) {

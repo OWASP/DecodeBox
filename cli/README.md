@@ -22,7 +22,7 @@ to stderr. Example for a file containing `https://example.org`:
 {
   "schemaVersion": 1,
   "engineVersion": "0.4.0",
-  "buildId": "bbae3d05305d",
+  "buildId": "44cd2128bccb",
   "truncated": false,
   "findings": [],
   "indicatorCounts": { "url": 1, "domain": 1 }
@@ -73,10 +73,9 @@ still creates a tarball for local installation and testing.
 
 ## SDK integrity
 
-The [official ESM endpoint](https://decodebox.owasp.org/sdk/decodebox.mjs) follows
-`main`. To keep clean builds reproducible, the repository stores a compressed copy
-in `vendor/decodebox.mjs.gz`. The [manifest](sdk.json) records the source commit,
-engine version, URL and SHA-256 of the uncompressed SDK.
+The CLI pins the immutable SDK archive of an `X.Y.0` release. The [manifest](sdk.json)
+records its URL, engine version, tag commit and the SHA-256 of the uncompressed SDK.
+A compressed copy in `vendor/decodebox.mjs.gz` keeps builds offline and reproducible.
 
 `npm run build` verifies the extracted bytes. The npm package ships the
 uncompressed SDK with its embedded notices, along with the CLI's LICENSE and NOTICE.
@@ -85,16 +84,16 @@ and both test commands (`npm test` and `node --test`) work offline.
 
 ### Reviewing a new snapshot
 
-1. In a separate checkout of the upstream revision, run `npm ci` and `npm run build:sdk`.
+1. In a separate checkout of the release tag, run `npm ci` and `npm run build:sdk`.
    Compute the SHA-256 of `dist/sdk/decodebox.mjs` from that trusted build.
-2. Update `sdk.json` with the reviewed digest, full commit on main and engine version.
-   CI rebuilds that commit independently and compares its digest with the pin.
-3. From `cli/`, run `npm run snapshot -- --from /path/to/dist/sdk/decodebox.mjs`
-   to use the trusted build, or `npm run snapshot` to fetch the official module.
+2. Update `sdk.json` with the reviewed digest, archive URL, full tag commit and engine
+   version. CI rebuilds the tag independently and compares its digest with the pin.
+3. From `cli/`, run `npm run snapshot` to fetch the archive, or
+   `npm run snapshot -- --from /path/to/dist/sdk/decodebox.mjs` to use the trusted build.
    Both paths enforce an 8 MiB limit and verify the bytes before replacing the snapshot.
 4. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.
 
 The weekly `npm run check:upstream` job emits a GitHub Actions warning with the
-pinned and observed SHA-256 digests when the endpoint changes. Fetch errors and
+pinned and observed SHA-256 digests if the archive changes. Fetch errors and
 other unexpected failures still fail the job. Monitoring never updates the pin
 or snapshot. Refresh, build, provenance checks and loading require an exact match.
