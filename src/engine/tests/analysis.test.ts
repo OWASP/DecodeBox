@@ -94,6 +94,29 @@ describe('analysis', () => {
     expect(found?.defanged).not.toContain('drop.example.com');
   });
 
+  it('finds a Nano (XNO) wallet address and ignores a malformed one', () => {
+    const nano = 'nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3';
+    const xrb = nano.replace('nano_', 'xrb_');
+    const wallets = (text: string) =>
+      extractIndicators(text, 0, 'Input')
+        .filter((i) => i.kind === 'wallet')
+        .map((i) => i.value);
+
+    expect(wallets(`send 50 XNO to ${nano} to unlock`)).toEqual([nano]);
+    expect(wallets(`legacy ${xrb}`)).toEqual([xrb]);
+    // too short, and 'l' is outside Nano's base32 alphabet
+    expect(wallets(nano.slice(0, -1))).toEqual([]);
+    expect(wallets(`${nano.slice(0, -1)}l`)).toEqual([]);
+    // too long
+    expect(wallets(`${nano}a`)).toEqual([]);
+    // the first character after the prefix must be 1 or 3
+    expect(wallets(`nano_2${nano.slice(6)}`)).toEqual([]);
+    // 0, 2 and v are outside the alphabet too
+    for (const c of ['0', '2', 'v']) {
+      expect(wallets(`${nano.slice(0, 20)}${c}${nano.slice(21)}`)).toEqual([]);
+    }
+  });
+
   it('leaves alone the kinds nothing would linkify', () => {
     const path = extractIndicators('dropped to C:\\Users\\Public\\svc.exe today', 0, 'Input').find(
       (i) => i.kind === 'path',
@@ -176,6 +199,36 @@ describe('analysis', () => {
     expect(result.maxDepth).toBe(0);
   });
 
+  it('reports truncated analysis when indicator or finding scans hit their limits', async () => {
+    const result = await analyse('x'.repeat(256 * 1024) + '\nAKIA1234567890123456');
+
+    expect(result.truncated).toBe(true);
+    expect(toMarkdown(result)).toContain(
+      '> **Warning:** Analysis reached a limit; findings and indicators may be incomplete.',
+    );
+  });
+
+  it('reports finding-scan truncation while still scanning indicators', async () => {
+    const secret = 'AKIA1234567890123456';
+    const result = await analyse('x'.repeat(128 * 1024) + `\n${secret}`);
+
+    expect(result.truncated).toBe(true);
+    expect(toMarkdown(result)).toContain(
+      '> **Warning:** Analysis reached a limit; findings and indicators may be incomplete.',
+    );
+    expect(result.indicators.some((indicator) => indicator.value === secret)).toBe(true);
+    expect(result.findings.some((finding) => finding.id === 'cloud-credential')).toBe(false);
+  });
+
+  it('detects credentials normally when the scan input is below its limits', async () => {
+    const secret = 'AKIA1234567890123456';
+    const result = await analyse(secret);
+
+    expect(result.truncated).toBe(false);
+    expect(result.indicators.some((indicator) => indicator.value === secret)).toBe(true);
+    expect(result.findings.some((finding) => finding.id === 'cloud-credential')).toBe(true);
+  });
+
   it('does not look beyond the configured analysis depth', async () => {
     let payload = 'the innermost secret';
     for (let i = 0; i < 3; i++) {
@@ -193,7 +246,7 @@ describe('analysis', () => {
     const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
 
     try {
-      const result = await analyse('A'.repeat(256_000), { maxDepth: 0 });
+      const result = await analyse('A'.repeat(64_000), { maxDepth: 0 });
 
       expect(result.maxDepth).toBe(0);
       expect(result.truncated).toBe(false);
@@ -232,7 +285,7 @@ describe('analysis', () => {
     const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
 
     try {
-      const result = await analyse('A'.repeat(256_000), { maxNodes: 1 });
+      const result = await analyse('A'.repeat(64_000), { maxNodes: 1 });
 
       expect(result.nodes).toBe(1);
       expect(result.truncated).toBe(false);
