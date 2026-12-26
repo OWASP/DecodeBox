@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, FileCode2, Folder, FolderOpen, Search, Star, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { CATEGORY_ORDER, type OperationDef } from '../../engine';
@@ -157,6 +157,16 @@ export function OperationsPane() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const expandedFolders = useStore((s) => s.expandedFolders);
   const setFolderExpanded = useStore((s) => s.setFolderExpanded);
+  const focusRequested = useStore((s) => s.operationSearchFocusRequested);
+
+  useLayoutEffect(() => {
+    if (!focusRequested) return;
+    const input = searchInputRef.current;
+    input?.focus();
+    input?.select();
+    useStore.setState({ operationSearchFocusRequested: false });
+  }, [focusRequested]);
+
   const grouped = useMemo(() => {
     const q = query.trim();
     const matched = q

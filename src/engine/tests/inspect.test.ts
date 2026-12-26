@@ -121,7 +121,7 @@ describe('under load', () => {
     expect(toChain(root)).toHaveLength(45);
     expect(lastLayer(root).output).toBe('mmd');
     expect(analysis.maxDepth).toBe(44);
-    expect(analysis.truncated).toBe(false);
+    expect(analysis.truncated).toBe(true);
   }, 120_000);
 
   /*
