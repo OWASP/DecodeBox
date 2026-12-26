@@ -585,6 +585,116 @@ describe('file signatures', () => {
   });
 });
 
+describe('Extract strings', () => {
+  const le = (text: string) => Buffer.from(text, 'utf16le').toString('latin1');
+  const extract = (input: string, min = 4) =>
+    renderText(run('strings', input, { Encoding: 'UTF-16LE', 'Minimum length': min }));
+  const none = '(no printable runs found)';
+
+  it('keeps ASCII defaults, formatting and recipes without Encoding', () => {
+    const input = 'abc\0ABCD\x7e\x7fABCD\0' + le('Hello');
+    expect(run('strings', input)).toBe('ABCD~\nABCD');
+    expect(byId.get('strings')!.run(input, [{ name: 'Minimum length', type: 'number', value: 5 }]))
+      .toBe('ABCD~');
+  });
+
+  it('reads the issue example at either alignment without shifted matches', () => {
+    const hello = 'H\0e\0l\0l\0o\0\0\0';
+    expect(extract(hello)).toBe('Hello');
+    expect(extract('\xff' + hello)).toBe('Hello');
+  });
+
+  it('preserves separate copies in byte order across alignment changes', () => {
+    const mixed = 'ASCII\0\0\0' + le('Hello\0\0') + '\xff' + le('café\0Hello\0');
+    expect(extract(mixed)).toBe('Hello\ncafé\nHello');
+  });
+
+  it.each(['café', '中文字符', 'नमस्ते', 'a😀bc', '😀😁😂😃'])('counts code points in %s', (text) => {
+    const size = [...text].length;
+    expect(extract(le(text), size)).toBe(text);
+    expect(extract(le(text), size + 1)).toBe(none);
+  });
+
+  it('prefers a valid pair or a terminator over shifted printable units', () => {
+    expect(extract('\xff' + le('हिन्दी😀'))).toBe('हिन्दी😀');
+    expect(extract('\xff' + le('中文字符\0'))).toBe('中文字符');
+  });
+
+  it('keeps adjacent scripts on either side of a separator', () => {
+    expect(extract(le('中文字符\0Hello\0中文字符'))).toBe('中文字符\nHello\n中文字符');
+    expect(extract(le('中文字符\ud800Hello'))).toBe('中文字符\nHello');
+    expect(extract('\xff' + le('AAAA\0'))).toBe('AAAA');
+    expect(extract(le('快刀一把'))).toBe('快刀一把');
+  });
+
+  it.each([
+    ['中文字符', '\xff'],
+    ['తెలుగు', '\xff'],
+    ['中文字符', '\x00'],
+  ])('keeps %s before a trailing byte %#', (text, tail) => {
+    expect(extract(le(text) + tail)).toBe(text);
+  });
+
+  it.each([
+    ['你好世界', '\n', 'Hello'],
+    ['日本語文字', '\t', 'Привет'],
+    ['Ελλάδα', '\u001f', 'తెలుగు'],
+  ])('keeps runs separated by controls at both offsets %#', (left, gap, right) => {
+    const input = le(left + gap + right);
+    const expected = left + '\n' + right;
+    expect(extract(input)).toBe(expected);
+    expect(extract('\xff' + input)).toBe(expected);
+  });
+
+  it('does not treat the last high byte and a partial unit as a stronger delimiter', () => {
+    expect(extract(le('తెలుగు') + '\0')).toBe('తెలుగు');
+    expect(extract('\xff' + le('Привет\0'))).toBe('Привет');
+    expect(extract(le('中文字符\0\0中文字符'))).toBe('中文字符\n中文字符');
+  });
+
+  it.each(['一二三四', 'Hello一二三四', '一二三四\0一二三四', 'Hello\r\n中文字符'])(
+    'keeps intact runs despite shifted fragments %#',
+    (text) => {
+      expect(extract(le(text))).toBe(text.replace(/\0|\r\n/, '\n'));
+    },
+  );
+
+  it.each(['\0', '\x01'])('can switch alignment after padding %#', (pad) => {
+    expect(extract(le('abcd\0') + pad + le('test\0'))).toBe('abcd\ntest');
+  });
+
+  it('does not extend a separator into the next string or a dangling byte', () => {
+    expect(extract('\xff' + le('AAAA') + '\0')).toBe('AAAA');
+    expect(extract('\xff' + le('中文字符\0一二三四'))).toBe('中文字符\n一二三四');
+    expect(extract('\xff' + le('一二三四\0一二三四'))).toBe('一二三四\n一二三四');
+  });
+
+  it.each(['', '\xff'])('prefers a real delimiter over a shifted surrogate %#', (prefix) => {
+    expect(extract(prefix + le('一二三四\0中文字符'))).toBe('一二三四\n中文字符');
+    expect(extract(prefix + le('一二三四\0'))).toBe('一二三四');
+  });
+
+  it('keeps both qualifying runs when a shifted surrogate splits them unevenly', () => {
+    expect(extract('\xff' + le('一二三四\ud800中文字符'))).toBe('一二三四\n中文字符');
+  });
+
+  it('breaks on non-printable supplementary code points', () => {
+    expect(extract(le('left\u{f0000}right'))).toBe('left\nright');
+  });
+
+  it.each(['', '\xff', le('abc'), le('a😀b') + '\xff'])('rejects short input %#', (input) => {
+    expect(extract(input)).toBe(none);
+  });
+
+  it.each(['\0\0', '\n', '\u007f', '\ud800', '\udc00'])('resumes after a break %#', (gap) => {
+    expect(extract(le('left' + gap + 'right'))).toBe('left\nright');
+  });
+
+  it.each(['\xff', le('\ud800'), le('\ud800') + '\x00'])('keeps a run before truncation %#', (tail) => {
+    expect(extract(le('last') + tail)).toBe('last');
+  });
+});
+
 describe('the remaining settings', () => {
   it('writes NATO with the delimiter and case it is given', () => {
     expect(run('to-nato', 'ab')).toBe('Alfa Bravo');
