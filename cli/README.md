@@ -1,14 +1,72 @@
 # DecodeBox CLI
 
-This package provides the SDK loader for the upcoming `decodebox analyse` command.
-It has no npm dependencies and does not use the web application's build.
-Run the following from `cli/` with Node 22.14+ and npm.
+Analyse one file or stdin locally with the public DecodeBox SDK. Requires Node 22.14+.
+The CLI has no npm dependencies, makes no network requests and does not use the web
+application's build.
+
+## Usage
+
+Examples use a POSIX shell:
+
+```sh
+decodebox analyse sample.b64 --json
+decodebox analyse - --json < sample.b64
+decodebox analyse sample.b64 --json --timeout 30
+```
+
+Use `-` for stdin. Input is read as bytes, up to the SDK limit (currently 4 MiB).
+Empty input is valid. The command writes one JSON document to stdout and diagnostics
+to stderr. Example for a file containing `https://example.org`:
+
+```json
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.4.0",
+  "buildId": "bbae3d05305d",
+  "truncated": false,
+  "findings": [],
+  "indicatorCounts": { "url": 1, "domain": 1 }
+}
+```
+
+Each finding includes `id`, `severity`, `title`, `depth` and the decoding `path`.
+The report omits raw input, decoded content, evidence and individual indicator values.
+Counts group indicators by kind, even when there are no findings.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Complete report, including any findings |
+| 2 | Invalid arguments, unreadable input or input over the size limit |
+| 3 | SDK verification, analysis, timeout or output failure |
+| 4 | The SDK truncated analysis. Read the partial JSON report on stdout |
+
+`--timeout` accepts 1 to 99999 whole seconds (default 60). The timer starts after
+the CLI reads the input. Analysis runs in a worker so the CLI can stop even a
+synchronous SDK call. A timeout leaves stdout empty.
+
+By default, diagnostics omit arguments, input and decoded data. Set
+`DECODEBOX_DEBUG=1` for SDK and analysis stack traces, which may contain sensitive
+details.
+
+When piping from another command, use `set -o pipefail`. If the producer fails,
+the CLI cannot tell its partial output from complete input.
+
+`decodebox --help` prints usage and `decodebox --version` prints the CLI and SDK versions.
+
+## Build and test
+
+Run from `cli/` in a checkout. No web application build or dependencies are needed.
 
 ```sh
 npm ci --offline
 npm test
 npm pack
 ```
+
+For local development, run `node decodebox.mjs analyse sample.b64 --json` after
+`npm run build`. To try the packaged command, install the tarball into a fresh
+directory with `npm install --offline --prefix . /path/to/decodebox-cli-0.1.0.tgz`
+and run `node_modules/.bin/decodebox` (on Windows, `node_modules\.bin\decodebox.cmd`).
 
 The package is private until the maintainers are ready to publish. `npm pack`
 still creates a tarball for local installation and testing.
