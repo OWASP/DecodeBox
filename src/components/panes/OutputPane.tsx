@@ -232,7 +232,7 @@ export function OutputPane() {
             </div>
           )}
 
-          {result?.error && (
+          {result?.error && !stale && (
             <div
               role="alert"
               className="shrink-0 border-b border-line px-3 py-2 font-mono text-micro"

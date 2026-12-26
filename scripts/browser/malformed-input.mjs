@@ -22,21 +22,36 @@ corrupted[corrupted.length - 8] ^= 1; // Flip a bit in the CRC, leaving the payl
 
 const cases = [
   {
+    name: 'From Base64',
     steps: ['From Base64'],
+    failingStep: 1,
     valid: 'SGVsbG8=',
     malformed: 'V29yb',
     corrected: 'V29ybGQ=',
     reason: /incomplete Base64/i,
   },
   {
+    name: 'From Hex',
     steps: ['From Hex'],
+    failingStep: 1,
     valid: '48 65 6c 6c 6f',
     malformed: '57 6f 7z 6c 64',
     corrected: '57 6f 72 6c 64',
     reason: /hex digits/i,
   },
   {
+    name: 'From Base64 → Gunzip (fails on Step 1)',
     steps: ['From Base64', 'Gunzip'],
+    failingStep: 1,
+    valid: gzipSync('Hello').toString('base64'),
+    malformed: 'V29yb',
+    corrected: gzip.toString('base64'),
+    reason: /incomplete Base64/i,
+  },
+  {
+    name: 'From Base64 → Gunzip (fails on Step 2)',
+    steps: ['From Base64', 'Gunzip'],
+    failingStep: 2,
     valid: gzipSync('Hello').toString('base64'),
     malformed: corrupted.toString('base64'),
     corrected: gzip.toString('base64'),
@@ -44,8 +59,8 @@ const cases = [
   },
 ];
 
-for (const { steps, valid, malformed, corrected, reason } of cases) {
-  test(`${steps.at(-1)} reports malformed input and recovers after editing`, async t => {
+for (const { name: caseName, steps, failingStep, valid, malformed, corrected, reason } of cases) {
+  test(`${caseName} reports malformed input and recovers after editing`, async t => {
     const page = await browser.newPage();
     t.after(() => page.close());
     await page.goto(server.resolvedUrls.local[0]);
@@ -67,7 +82,7 @@ for (const { steps, valid, malformed, corrected, reason } of cases) {
     await input.fill(malformed);
     await failure.waitFor();
     const message = await failure.innerText();
-    assert.ok(message.includes(`Step ${steps.length} (${steps.at(-1)}) failed`), message);
+    assert.ok(message.includes(`Step ${failingStep} (${steps[failingStep - 1]}) failed`), message);
     assert.match(message, reason);
     assert.equal(await input.inputValue(), malformed);
     assert.equal(await input.isEditable(), true);
