@@ -5,15 +5,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
+import { startBrowserServer } from '../browser-server.mjs';
 
 const fixture = fileURLToPath(new URL('../../tests/fixtures/open-file.txt', import.meta.url));
 const fixtureContents = readFileSync(fixture, 'utf8');
 
 test('opens a local file, displays its decoded result, and preserves input on picker cancellation', async t => {
-  const server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
+  const server = await startBrowserServer();
   t.after(() => server.close());
-  await server.listen();
 
   const browser = await chromium.launch();
   t.after(() => browser.close());
