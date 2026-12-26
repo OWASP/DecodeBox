@@ -383,6 +383,8 @@ export const t = {
     saveDetected: (chain: string) => `Save what detection found: ${chain}`,
     detectedNote: 'The recipe is empty, so this saves the chain detection found.',
     saved: 'Saved',
+    searchPlaceholder: 'Search saved recipes',
+    noMatches: 'No matching recipes.',
     empty: 'Nothing saved yet.',
     remove: (name: string) => `Delete ${name}`,
     exportRecipes: 'Export all',
