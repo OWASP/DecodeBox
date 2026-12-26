@@ -204,15 +204,20 @@ function inputOf(value: Input) {
   checkLength(size, MAX_INPUT);
   return bytesToLatin1(new Uint8Array(value as ArrayBuffer));
 }
+const fnToString = Function.prototype.toString;
+
 function record(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
   if (proto === null || proto === Object.prototype) return true;
-  return (
-    Object.getPrototypeOf(proto) === null &&
-    Object.hasOwn(proto, 'hasOwnProperty') &&
-    Object.prototype.toString.call(value) === '[object Object]'
-  );
+  if (Object.getPrototypeOf(proto) !== null) return false;
+  const ctor = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+  if (typeof ctor !== 'function' || ctor.prototype !== proto) return false;
+  try {
+    return /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/.test(fnToString.call(ctor));
+  } catch {
+    return false;
+  }
 }
 type RecipeInput = readonly (Step | RecipeStep)[] | Pick<Recipe, 'steps'>;
 

@@ -266,5 +266,33 @@ describe('public SDK v1', () => {
       name: 'DecodeBoxError',
       code: 'INVALID_INPUT',
     });
+
+    const spoofedDisabled = Object.create({
+      __proto__: null,
+      hasOwnProperty: false,
+      disabled: true,
+    }) as { opId: string };
+    spoofedDisabled.opId = 'to-base64';
+    await expect(sdk.bake('A', [spoofedDisabled])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+
+    const localTagged = { opId: 'to-base64', [Symbol.toStringTag]: 'Step' };
+    const foreignTagged = runInNewContext('({ opId: "to-base64", [Symbol.toStringTag]: "Step" })');
+    expect((await sdk.bake('A', [localTagged])).output).toBe('QQ==');
+    expect((await sdk.bake('A', [foreignTagged])).output).toBe('QQ==');
+
+    const localThrowingTag = {
+      opId: 'to-base64',
+      get [Symbol.toStringTag]() {
+        throw new TypeError('boom');
+      },
+    };
+    const foreignThrowingTag = runInNewContext(
+      '({ opId: "to-base64", get [Symbol.toStringTag]() { throw new TypeError("boom"); } })',
+    );
+    expect((await sdk.bake('A', [localThrowingTag])).output).toBe('QQ==');
+    expect((await sdk.bake('A', [foreignThrowingTag])).output).toBe('QQ==');
   });
 });
