@@ -62,7 +62,7 @@ indicators and security findings.
    [`CATEGORY_ORDER`](src/engine/operations/categories.ts). If the category is new, add its name
    to that array in the desired display order.
 4. Test the operation in a recipe, following the [network tests](tests/engine/network.test.ts).
-   To verify registration, run the [catalogue tests](tests/engine/tests/catalogue.test.ts)
+   To verify registration, run the [catalogue tests](tests/engine/catalogue.test.ts)
    with `npm test -- --run tests/engine/catalogue.test.ts`.
 
 ## Source Tree
