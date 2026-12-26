@@ -54,6 +54,7 @@ function recipeNames() {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  localStorage.setItem('decodebox-recipes', JSON.stringify(SAVED_RECIPES));
   useStore.setState({
     operations: OPERATIONS,
     savedRecipes: SAVED_RECIPES,
@@ -69,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  localStorage.removeItem('decodebox-recipes');
   vi.unstubAllGlobals();
 });
 
@@ -107,5 +109,47 @@ describe('RecipeLibrary', () => {
 
     expect(recipeNames()).toEqual([]);
     expect(container.textContent).toContain(t.library.noMatches);
+  });
+
+  it('loads the targeted recipe when clicking a filtered result that is not first in the full list', () => {
+    act(() => {
+      root.render(<RecipeLibrary />);
+    });
+
+    act(() => {
+      setInputValue(searchInput(), 'decoder');
+    });
+    expect(recipeNames()).toEqual(['Hex decoder']);
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('ul li button')!.click();
+    });
+
+    expect(useStore.getState().steps.map((s) => s.opId)).toEqual(['from-hex']);
+  });
+
+  it('deletes the targeted filtered recipe and restores the remaining order when cleared', () => {
+    act(() => {
+      root.render(<RecipeLibrary />);
+    });
+
+    act(() => {
+      setInputValue(searchInput(), 'decoder');
+    });
+    expect(recipeNames()).toEqual(['Hex decoder']);
+
+    act(() => {
+      container
+        .querySelector<HTMLButtonElement>(`button[aria-label="${t.library.remove('Hex decoder')}"]`)!
+        .click();
+    });
+
+    expect(useStore.getState().savedRecipes.map((r) => r.id)).toEqual(['r-1', 'r-3']);
+    expect(container.textContent).toContain(t.library.noMatches);
+
+    act(() => {
+      setInputValue(searchInput(), '');
+    });
+    expect(recipeNames()).toEqual(['Log unpacker', 'URL cleaner']);
   });
 });
