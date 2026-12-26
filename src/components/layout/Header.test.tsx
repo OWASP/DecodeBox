@@ -91,13 +91,14 @@ describe('workbench header', () => {
     useStore.setState({ sidebarOpen: false, activity: 'detection', mobilePane: 'input' });
     mount(true, false, true);
 
-    expect(container.querySelector('input[type="search"]')).toBeNull();
+    const search = () => container.querySelector(`input[aria-label="${t.operations.search}"]`);
+    expect(search()).toBeNull();
     click(container.querySelector('header button')!);
 
     await vi.waitFor(() => {
       expect(useStore.getState().sidebarOpen).toBe(true);
       expect(useStore.getState().activity).toBe('operations');
-      expect(document.activeElement).toBe(container.querySelector('input[type="search"]'));
+      expect(document.activeElement).toBe(search());
     }, { timeout: 1000 });
   });
 
