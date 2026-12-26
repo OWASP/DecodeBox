@@ -92,6 +92,7 @@ interface State {
   view: View;
   activity: Activity;
   sidebarOpen: boolean;
+  operationSearchFocusRequested: boolean;
   recipeView: 'visual' | 'text';
   recipeDraft: RecipeDraft | null;
   theme: Theme;
@@ -315,6 +316,7 @@ export const useStore = create<State>((set, get) => ({
   activity: read('decodebox-activity', 'operations' as Activity),
   view: viewFor(read('decodebox-activity', 'operations' as Activity)),
   sidebarOpen: read('decodebox-sidebar-open', true),
+  operationSearchFocusRequested: false,
   recipeView: 'visual',
   recipeDraft: null,
   theme: readTheme(),
@@ -462,23 +464,12 @@ export const useStore = create<State>((set, get) => ({
 
   focusSearch: (desktop = typeof window.matchMedia !== 'function' ||
     window.matchMedia('(min-width: 768px)').matches) => {
-    if (desktop) {
-      get().setActivity('operations');
-      get().setSidebarOpen(true);
-    } else {
-      get().setMobilePane('operations');
-    }
+    // The Search view replaces the entire workspace, including mobile panes.
+    if (desktop || get().view === 'ctf') get().setActivity('operations');
+    if (desktop) get().setSidebarOpen(true);
+    else get().setMobilePane('operations');
 
-    const tick = (left: number) => {
-      const search = document.querySelector<HTMLInputElement>('input[type="search"]');
-      if (search) {
-        search.focus();
-        search.select();
-      } else if (left > 0) {
-        window.setTimeout(() => tick(left - 1), 25);
-      }
-    };
-    tick(20);
+    set({ operationSearchFocusRequested: true });
   },
 
   updateArg: (uid, argName, patch) => {
