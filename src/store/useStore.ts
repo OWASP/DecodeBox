@@ -92,6 +92,7 @@ interface State {
   view: View;
   activity: Activity;
   sidebarOpen: boolean;
+  operationSearchFocusRequested: boolean;
   recipeView: 'visual' | 'text';
   recipeDraft: RecipeDraft | null;
   theme: Theme;
@@ -114,7 +115,7 @@ interface State {
   toggleStep: (uid: string) => void;
   toggleBreakpoint: (uid: string) => void;
   selectStep: (uid: string | null) => void;
-  focusSearch: () => void;
+  focusSearch: (desktop?: boolean) => void;
   updateArg: (uid: string, argName: string, patch: Partial<OperationArg>) => void;
   setSteps: (steps: RecipeStep[]) => void;
   clearRecipe: () => void;
@@ -315,6 +316,7 @@ export const useStore = create<State>((set, get) => ({
   activity: read('decodebox-activity', 'operations' as Activity),
   view: viewFor(read('decodebox-activity', 'operations' as Activity)),
   sidebarOpen: read('decodebox-sidebar-open', true),
+  operationSearchFocusRequested: false,
   recipeView: 'visual',
   recipeDraft: null,
   theme: readTheme(),
@@ -460,10 +462,14 @@ export const useStore = create<State>((set, get) => ({
 
   selectStep: (uid) => set({ selectedStepUid: uid }),
 
-  focusSearch: () => {
-    const search = document.querySelector<HTMLInputElement>('input[type="search"]');
-    search?.focus();
-    search?.select();
+  focusSearch: (desktop = typeof window.matchMedia !== 'function' ||
+    window.matchMedia('(min-width: 768px)').matches) => {
+    // The Search view replaces the entire workspace, including mobile panes.
+    if (desktop || get().view === 'ctf') get().setActivity('operations');
+    if (desktop) get().setSidebarOpen(true);
+    else get().setMobilePane('operations');
+
+    set({ operationSearchFocusRequested: true });
   },
 
   updateArg: (uid, argName, patch) => {
