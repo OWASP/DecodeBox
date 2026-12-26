@@ -752,8 +752,20 @@ export const dataFormatOperations: Operation[] = [
     aliases: ['parse hexdump', 'undump'],
     args: [],
     run: (input) => {
-      const hex = input
-        .split('\n')
+      const lines = input.split(/\r?\n/);
+      let lastNonEmpty = lines.length - 1;
+      while (lastNonEmpty >= 0 && lines[lastNonEmpty]!.trim().length === 0) lastNonEmpty -= 1;
+      const lastLine = lastNonEmpty >= 0 ? lines[lastNonEmpty]! : '';
+      const hasFormattedLine =
+        lastNonEmpty > 0 &&
+        lines
+          .slice(0, lastNonEmpty)
+          .some((line) => /^\s*[0-9a-fA-F]{4,}:?\s+[0-9a-fA-F]{2}/.test(line));
+      if (hasFormattedLine && /^\s*[0-9a-fA-F]{4,}:?\s*$/.test(lastLine)) {
+        lines.splice(lastNonEmpty, 1);
+      }
+
+      const hex = lines
         .map((line) => {
           const withoutAscii = line.replace(/\|.*\|?\s*$/, '');
           return withoutAscii.replace(/^\s*[0-9a-fA-F]{4,}:?\s/, '');
