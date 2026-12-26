@@ -44,6 +44,13 @@ export function toMarkdown(analysis: Analysis, flags?: FoundFlag[]): string {
     '',
   );
 
+  if (analysis.truncated) {
+    lines.push(
+      '> **Warning:** Analysis reached a limit; findings and indicators may be incomplete.',
+      '',
+    );
+  }
+
   if (flags && flags.length > 0) {
     lines.push('## Flags', '');
     for (const flag of flags) {

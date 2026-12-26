@@ -597,7 +597,7 @@ export function Pipeline() {
 
         <button
           type="button"
-          onClick={focusSearch}
+          onClick={() => focusSearch()}
           onDragOver={(event) => {
             if (!carriesOperation(event)) return;
             event.preventDefault();

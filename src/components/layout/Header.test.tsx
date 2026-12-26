@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { t } from '../../i18n/en';
 import { useStore } from '../../store/useStore';
+import { Workspace } from './Workspace';
 import { Header } from './Header';
 
 const labels = [t.header.download, t.header.documentation, t.header.theme, t.header.help, t.header.github];
@@ -16,13 +17,23 @@ function WorkbenchHeader() {
   return <Header />;
 }
 
-function mount(desktop: boolean, prefersDark = false) {
+function SearchWorkbench() {
+  useHotkeys();
+  return (
+    <>
+      <Header />
+      <Workspace />
+    </>
+  );
+}
+
+function mount(desktop: boolean, prefersDark = false, includeWorkspace = false) {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query === '(min-width: 768px)' ? desktop : prefersDark,
     addEventListener() {},
     removeEventListener() {},
   }));
-  act(() => root.render(<WorkbenchHeader />));
+  act(() => root.render(includeWorkspace ? <SearchWorkbench /> : <WorkbenchHeader />));
 }
 
 function action(label: string) {
@@ -73,6 +84,22 @@ describe('workbench header', () => {
     checkLinks();
     click(action(t.header.help));
     expect(useStore.getState().dialog).toBe('help');
+  });
+
+  it('opens the operations sidebar and focuses search when the navbar button is clicked', async () => {
+    await useStore.getState().loadOperations();
+    useStore.setState({ sidebarOpen: false, activity: 'detection', mobilePane: 'input' });
+    mount(true, false, true);
+
+    const search = () => container.querySelector(`input[aria-label="${t.operations.search}"]`);
+    expect(search()).toBeNull();
+    click(container.querySelector('header button')!);
+
+    await vi.waitFor(() => {
+      expect(useStore.getState().sidebarOpen).toBe(true);
+      expect(useStore.getState().activity).toBe('operations');
+      expect(document.activeElement).toBe(search());
+    }, { timeout: 1000 });
   });
 
   it('offers the five actions only inside the mobile menu and preserves their effects', () => {
