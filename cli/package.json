@@ -10,11 +10,16 @@
     "directory": "cli"
   },
   "type": "module",
+  "bin": {
+    "decodebox": "decodebox.mjs"
+  },
   "engines": {
     "node": ">=22.14.0"
   },
   "files": [
     "NOTICE",
+    "analyse-worker.mjs",
+    "decodebox.mjs",
     "sdk.json",
     "sdk.mjs",
     "dist/decodebox.mjs"
