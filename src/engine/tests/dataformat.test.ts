@@ -741,3 +741,35 @@ describe('Base62 at scale', () => {
     expect(Date.now() - started).toBeLessThan(10000);
   }, 20000);
 });
+
+describe('CSV to JSON empty records', () => {
+  it('preserves delimiter-only empty records while ignoring blank lines', async () => {
+    expect(JSON.parse(await run('a,b\n,', 'csv-to-json'))).toEqual([{ a: '', b: '' }]);
+    expect(JSON.parse(await run('a,b\n\n,\n\n', 'csv-to-json'))).toEqual([{ a: '', b: '' }]);
+  });
+
+  it('preserves quoted empty fields at EOF, including single-column CSV', async () => {
+    expect(JSON.parse(await run('a\n""', 'csv-to-json'))).toEqual([{ a: '' }]);
+    expect(JSON.parse(await run('a,b\n"",""', 'csv-to-json'))).toEqual([{ a: '', b: '' }]);
+  });
+
+  it('handles CRLF line endings for empty records without leaving \\r', async () => {
+    expect(JSON.parse(await run('a,b\r\n,\r\n1,2\r\n', 'csv-to-json'))).toEqual([
+      { a: '', b: '' },
+      { a: '1', b: '2' },
+    ]);
+  });
+
+  it('supports header mode on and off and ignores a trailing newline alone', async () => {
+    expect(JSON.parse(await run('a,b\n1,2\n', 'csv-to-json'))).toEqual([{ a: '1', b: '2' }]);
+    expect(
+      JSON.parse(await run('a,b\n,\n', ['csv-to-json', { 'First row is a header': false }])),
+    ).toEqual([
+      ['a', 'b'],
+      ['', ''],
+    ]);
+    expect(
+      JSON.parse(await run(',\n', ['csv-to-json', { 'First row is a header': false }])),
+    ).toEqual([['', '']]);
+  });
+});
