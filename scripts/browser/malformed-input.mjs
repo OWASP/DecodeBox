@@ -2,13 +2,12 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
+import { startBrowserServer } from '../browser-server.mjs';
 
 let server;
 let browser;
 before(async () => {
-  server = await createServer({ server: { host: '127.0.0.1', port: 0, open: false } });
-  await server.listen();
+  server = await startBrowserServer();
   browser = await chromium.launch();
 });
 after(async () => {
