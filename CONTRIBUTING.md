@@ -51,6 +51,26 @@ npm test -- --run
 npm run build
 ```
 
+### Test locations
+
+Place new automated tests under the root `tests/` directory, grouped by the
+application area they cover.
+
+For example:
+
+- Application tests belong in `tests/app/`.
+- Component tests belong in `tests/components/`.
+- Engine tests belong in `tests/engine/`.
+- Hook, library, SDK and store tests belong in their corresponding directories.
+- SDK distribution tests belong in `tests/scripts/`.
+
+Keep SDK declaration tests in `tests/sdk-types/`, using their independent
+TypeScript configuration.
+
+Standalone tooling checks, including `cli/test/`, `scripts/browser/` and
+`.github/scripts/`, should remain in their existing locations and retain
+their dedicated execution commands.
+
 - **Operations.** Follow the [registration steps](ARCHITECTURE.md#adding-an-operation).
   Use a stable kebab-case ID and test typical, boundary, and malformed inputs.
 - **Interface.** Use the [translation map](src/i18n/en.ts). Check keyboard navigation,

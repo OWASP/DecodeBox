@@ -109,7 +109,7 @@ jobs:
             if (DecodeBox.capabilities().runtime !== "graaljs-java") throw Error("Java provider missing");
             DecodeBox.executeOperation("sha-256", "abc").then(print);
           ' | grep -Fx ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
-          node_modules/.bin/rolldown src/engine/tests/java-key-handles.check.js \
+          node_modules/.bin/rolldown tests/engine/java-key-handles.check.js \
             --format iife --platform neutral --file "$RUNNER_TEMP/key-handles.js"
           "$RUNNER_TEMP/graaljs/bin/js" "$RUNNER_TEMP/key-handles.js" | tee "$RUNNER_TEMP/key-handles.log"
           grep -Fxq 'Java key handles passed' "$RUNNER_TEMP/key-handles.log"
@@ -171,11 +171,11 @@ jobs:
       - name: Test SDK distribution and build
         if: runner.os == 'macOS'
         run: |
-          npm test -- --run scripts/sdk-distribution.test.mjs
+          npm test -- --run tests/scripts/sdk-distribution.test.mjs
           npm run build:sdk
       - name: Verify SDK filesystem integrity
         if: runner.os == 'Windows'
-        run: npm test -- --run scripts/sdk-distribution.test.mjs scripts/sdk-integrity-dev.test.mjs -t "filesystem integrity"
+        run: npm test -- --run tests/scripts/sdk-distribution.test.mjs tests/scripts/sdk-integrity-dev.test.mjs -t "filesystem integrity"
       - name: Build the SDK on Windows with Node.js 22.14.0
         if: matrix.node == '22.14.0'
         run: npm run build:sdk
