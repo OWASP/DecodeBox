@@ -111,6 +111,16 @@ const getTypedArrayTag = Object.getOwnPropertyDescriptor(
   Symbol.toStringTag,
 )!.get!;
 
+const getTypedArrayBuffer = Object.getOwnPropertyDescriptor(
+  typedArrayPrototype,
+  'buffer',
+)!.get!;
+
+const getTypedArrayByteOffset = Object.getOwnPropertyDescriptor(
+  typedArrayPrototype,
+  'byteOffset',
+)!.get!;
+
 const getTypedArrayByteLength = Object.getOwnPropertyDescriptor(
   typedArrayPrototype,
   'byteLength',
@@ -120,6 +130,27 @@ const getArrayBufferByteLength = Object.getOwnPropertyDescriptor(
   ArrayBuffer.prototype,
   'byteLength',
 )!.get!;
+
+const getArrayBufferDetached = Object.getOwnPropertyDescriptor(
+  ArrayBuffer.prototype,
+  'detached',
+)?.get;
+
+function isDetachedBuffer(buffer: ArrayBufferLike): boolean {
+  if (getArrayBufferDetached) {
+    try {
+      return Boolean(getArrayBufferDetached.call(buffer));
+    } catch {
+      // Not a plain ArrayBuffer (e.g. SharedArrayBuffer).
+    }
+  }
+  try {
+    new Uint8Array(buffer, 0, 0);
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 const MAX_INPUT = 4 * 1024 * 1024;
 const MAX_STEPS = 128;
@@ -159,23 +190,34 @@ function inputOf(value: Input) {
   if (!isUint8Array && !isArrayBuffer)
     return bad('Expected a string, Uint8Array or ArrayBuffer.');
 
-  const size = isUint8Array
-    ? getTypedArrayByteLength.call(value)
-    : arrayBufferByteLength!;
+  if (isUint8Array) {
+    const buffer = getTypedArrayBuffer.call(value) as ArrayBufferLike;
+    if (isDetachedBuffer(buffer)) return bad('Buffer is detached.');
+    const offset = getTypedArrayByteOffset.call(value) as number;
+    const size = getTypedArrayByteLength.call(value) as number;
+    checkLength(size, MAX_INPUT);
+    return bytesToLatin1(new Uint8Array(buffer, offset, size));
+  }
 
+  if (isDetachedBuffer(value as ArrayBuffer)) return bad('Buffer is detached.');
+  const size = arrayBufferByteLength!;
   checkLength(size, MAX_INPUT);
-
-  return bytesToLatin1(
-    isUint8Array ? (value as Uint8Array) : new Uint8Array(value as ArrayBuffer),
-  );
+  return bytesToLatin1(new Uint8Array(value as ArrayBuffer));
 }
+const fnToString = Function.prototype.toString;
+
 function record(value: unknown): value is Record<string, unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
-  );
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  if (proto === null || proto === Object.prototype) return true;
+  if (Object.getPrototypeOf(proto) !== null) return false;
+  const ctor = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+  if (typeof ctor !== 'function' || ctor.prototype !== proto) return false;
+  try {
+    return /^function Object\(\)\s*\{\s*\[native code\]\s*\}$/.test(fnToString.call(ctor));
+  } catch {
+    return false;
+  }
 }
 type RecipeInput = readonly (Step | RecipeStep)[] | Pick<Recipe, 'steps'>;
 
