@@ -1,3 +1,5 @@
+/* global document */
+
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +23,6 @@ test('opens a local file, displays its decoded result, and preserves input on pi
   const input = page.getByRole('textbox', { name: 'Input', exact: true });
   const fileInput = page.locator('input[type="file"]');
   await fileInput.setInputFiles(fixture);
-  assert.equal(await fileInput.evaluate(element => element.files?.[0]?.name), 'open-file.txt');
-  await fileInput.dispatchEvent('change');
 
   await page.waitForFunction(expected => document.querySelector('textarea[aria-label="Input"]')?.value === expected, fixtureContents);
   assert.equal(await input.inputValue(), fixtureContents);
@@ -35,7 +35,11 @@ test('opens a local file, displays its decoded result, and preserves input on pi
 
   await input.fill('keep this input');
   await fileInput.setInputFiles([]);
-  await fileInput.dispatchEvent('change');
 
   assert.equal(await input.inputValue(), 'keep this input');
+
+  await page.getByRole('button', { name: 'Clear the input' }).click();
+  await fileInput.setInputFiles(fixture);
+  await page.waitForFunction(expected => document.querySelector('textarea[aria-label="Input"]')?.value === expected, fixtureContents);
+  assert.equal(await input.inputValue(), fixtureContents);
 });

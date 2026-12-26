@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileUp, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { encodeInput, formatBytes, INPUT_ENCODINGS } from '../../engine';
@@ -16,18 +16,32 @@ export function InputPane() {
   const clearInput = useStore((s) => s.clearInput);
   const [dragging, setDragging] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
+  const loadedInput = useRef<string | null>(null);
+  const previousInput = useRef(input);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (input !== previousInput.current) {
+      if (input !== loadedInput.current) setFileName(null);
+      previousInput.current = input;
+    }
+  }, [input]);
 
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let text = '';
-    const chunk = 8192;
-    for (let i = 0; i < bytes.length; i += chunk) {
-      text += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let text = '';
+      const chunk = 8192;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        text += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      loadedInput.current = text;
+      setFileName(file.name);
+      setInput(text, 'Raw bytes');
+    } finally {
+      if (fileInput.current) fileInput.current.value = '';
     }
-    setFileName(file.name);
-    setInput(text, 'Raw bytes');
   };
 
   return (
@@ -53,6 +67,7 @@ export function InputPane() {
           <IconButton
             label={t.input.clear}
             onClick={() => {
+              loadedInput.current = null;
               setFileName(null);
               clearInput();
             }}
@@ -87,6 +102,7 @@ export function InputPane() {
           id="decodebox-input"
           value={input}
           onChange={(e) => {
+            loadedInput.current = null;
             setFileName(null);
             setInput(e.target.value);
           }}
