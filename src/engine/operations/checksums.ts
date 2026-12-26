@@ -469,6 +469,7 @@ export const checksumOperations: Operation[] = [
     name: 'Parity Bit',
     category: 'Hashing',
     description: 'Adds or checks the single bit that makes the count of ones even or odd.',
+    codec: { directions: ['encode', 'decode'], directionArgument: 'Direction' },
     aliases: ['parity', 'check bit'],
     args: [
       { name: 'Mode', type: 'option', value: 'Even Parity', options: ['Even Parity', 'Odd Parity'] },

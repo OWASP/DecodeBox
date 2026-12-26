@@ -464,6 +464,7 @@ export const fileOperations: Operation[] = [
     name: 'Extract from ZIP',
     category: 'Compression',
     description: 'Pulls one file out of a ZIP archive by name or index.',
+    codec: { directions: ['decode'] },
     aliases: ['unzip', 'zip extract', 'open archive'],
     args: [{ name: 'File', type: 'string', value: '', hint: 'Name, or a number for the index' }],
     run: async (input, args) => {
@@ -597,6 +598,7 @@ export const fileOperations: Operation[] = [
     name: 'To Data URI',
     category: 'Data format',
     description: 'Wraps the input as a data: URI with a detected or chosen MIME type.',
+    codec: { directions: ['encode'] },
     aliases: ['data url', 'inline file', 'base64 image'],
     args: [{ name: 'MIME type', type: 'string', value: 'auto', hint: 'auto, or e.g. image/png' }],
     run: (input, args) => {
@@ -614,6 +616,7 @@ export const fileOperations: Operation[] = [
     name: 'From Data URI',
     category: 'Data format',
     description: 'Extracts the payload from a data: URI.',
+    codec: { directions: ['decode'] },
     aliases: ['parse data url', 'decode data uri'],
     args: [],
     run: (input, _args, inputIsText) => {

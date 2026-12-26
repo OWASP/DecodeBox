@@ -493,6 +493,7 @@ export const amfOperations: Operation[] = [
     name: 'AMF Decode',
     category: 'Data format',
     description: 'Reads Adobe Action Message Format (AMF0 or AMF3) and writes it as JSON.',
+    codec: { directions: ['decode'] },
     aliases: ['action message format', 'flash remoting', 'rtmp', 'amf0', 'amf3'],
     args: [
       { name: 'Format', type: 'option', value: 'AMF3', options: ['AMF3', 'AMF0'] },
@@ -512,6 +513,7 @@ export const amfOperations: Operation[] = [
     name: 'AMF Encode',
     category: 'Data format',
     description: 'Writes JSON as Adobe Action Message Format (AMF0 or AMF3).',
+    codec: { directions: ['encode'] },
     aliases: ['action message format', 'flash remoting', 'amf0', 'amf3'],
     args: [{ name: 'Format', type: 'option', value: 'AMF3', options: ['AMF3', 'AMF0'] }],
     run: (input, args) => {

@@ -279,6 +279,7 @@ export const xpressOperations: Operation[] = [
     name: 'XPRESS Decompress',
     category: 'Compression',
     description: "Decompresses Microsoft's plain LZ77 XPRESS, used throughout Windows.",
+    codec: { directions: ['decode'] },
     aliases: ['ms-xca', 'xpress lz77', 'windows compression', 'rtldecompressbuffer'],
     budgetMs: 30000,
     args: [],
@@ -293,6 +294,7 @@ export const xpressOperations: Operation[] = [
     name: 'XPRESS LZ77+Huffman Decompress',
     category: 'Compression',
     description: "Decompresses Microsoft's XPRESS Huffman variant, one 64 KiB chunk at a time.",
+    codec: { directions: ['decode'] },
     aliases: ['ms-xca huffman', 'xpress huff', 'windows compression huffman'],
     budgetMs: 30000,
     args: [

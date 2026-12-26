@@ -716,6 +716,7 @@ export const codeTidyOperations: Operation[] = [
     name: 'PHP Serialize',
     category: 'Code tidy',
     description: 'Turns JSON into the format PHP serialize() produces.',
+    codec: { directions: ['encode'] },
     aliases: ['php', 'serialize'],
     args: [],
     run: (input) => {
@@ -733,6 +734,7 @@ export const codeTidyOperations: Operation[] = [
     name: 'PHP Deserialize',
     category: 'Code tidy',
     description: 'Reads PHP serialized data and prints it as JSON.',
+    codec: { directions: ['decode'] },
     aliases: ['unserialize', 'php decode'],
     args: [{ name: 'Output valid JSON', type: 'boolean', value: true }],
     run: (input, args) => {

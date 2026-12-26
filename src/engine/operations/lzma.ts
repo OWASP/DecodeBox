@@ -542,6 +542,7 @@ export const lzmaOperations: Operation[] = [
     name: 'LZMA Decompress',
     category: 'Compression',
     description: 'Decompresses a plain .lzma stream, the format 7-Zip writes without a container.',
+    codec: { directions: ['decode'] },
     aliases: ['unlzma', 'lzma decode', '7z lzma'],
     budgetMs: 30000,
     args: [],
@@ -553,6 +554,7 @@ export const lzmaOperations: Operation[] = [
     name: 'LZMA Compress',
     category: 'Compression',
     description: 'Compresses data as a plain .lzma stream with a 13-byte header.',
+    codec: { directions: ['encode'] },
     aliases: ['lzma', 'lzma encode'],
     budgetMs: 30000,
     args: [

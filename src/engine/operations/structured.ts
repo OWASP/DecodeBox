@@ -115,6 +115,7 @@ export const structuredOperations: Operation[] = [
     name: 'CSV to JSON',
     category: 'Data format',
     description: 'Converts delimited rows into JSON, using the first row as keys.',
+    codec: { directions: ['decode'] },
     aliases: ['csv', 'parse csv', 'tsv to json'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Comma', options: Object.keys(CSV_DELIMITERS) },
@@ -152,6 +153,7 @@ export const structuredOperations: Operation[] = [
     name: 'JSON to CSV',
     category: 'Data format',
     description: 'Converts an array of objects into delimited rows.',
+    codec: { directions: ['encode'] },
     aliases: ['to csv', 'export csv'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Comma', options: Object.keys(CSV_DELIMITERS) },
@@ -215,6 +217,7 @@ export const structuredOperations: Operation[] = [
     name: 'JSON Escape',
     category: 'Data format',
     description: 'Escapes the input so it can be embedded as a JSON string.',
+    codec: { directions: ['encode'] },
     aliases: ['escape json', 'stringify'],
     args: [
       {
@@ -249,6 +252,7 @@ export const structuredOperations: Operation[] = [
     name: 'JSON Unescape',
     category: 'Data format',
     description: 'Turns a JSON string literal back into its raw text.',
+    codec: { directions: ['decode'] },
     aliases: ['unescape json', 'parse json string'],
     args: [],
     run: (input) => {

@@ -124,6 +124,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Base64',
     category: 'Data format',
     description: 'Decodes Base64-encoded data back to its original form.',
+    codec: { directions: ['decode'] },
     aliases: ['b64', 'base64 decode', 'atob', 'unbase64'],
     args: [
       { name: 'Alphabet', type: 'option', value: B64_STANDARD, ...optionsFor(BASE64_ALPHABETS) },
@@ -145,6 +146,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Base64',
     category: 'Data format',
     description: 'Encodes data as Base64.',
+    codec: { directions: ['encode'] },
     aliases: ['base64 encode', 'btoa'],
     args: [
       { name: 'Alphabet', type: 'option', value: B64_STANDARD, ...optionsFor(BASE64_ALPHABETS) },
@@ -156,6 +158,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Base32',
     category: 'Data format',
     description: 'Decodes Base32-encoded data (RFC 4648).',
+    codec: { directions: ['decode'] },
     aliases: ['base32 decode', 'b32'],
     args: [
       { name: 'Alphabet', type: 'option', value: B32_STANDARD, ...optionsFor(BASE32_ALPHABETS) },
@@ -177,6 +180,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Base32',
     category: 'Data format',
     description: 'Encodes data as Base32 (RFC 4648).',
+    codec: { directions: ['encode'] },
     aliases: ['base32 encode'],
     args: [
       { name: 'Alphabet', type: 'option', value: B32_STANDARD, ...optionsFor(BASE32_ALPHABETS) },
@@ -188,6 +192,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Base58',
     category: 'Data format',
     description: 'Decodes Base58, the alphabet used by Bitcoin and IPFS.',
+    codec: { directions: ['decode'] },
     aliases: ['base58 decode', 'b58'],
     args: [{ name: 'Alphabet', type: 'option', value: B58_DEFAULT, options: B58_OPTIONS }],
     run: (input, args) => bytesToLatin1(decodeBase58(input, base58Alphabet(args))),
@@ -202,6 +207,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Base58',
     category: 'Data format',
     description: 'Encodes data as Base58.',
+    codec: { directions: ['encode'] },
     aliases: ['base58 encode'],
     args: [{ name: 'Alphabet', type: 'option', value: B58_DEFAULT, options: B58_OPTIONS }],
     run: (input, args) => encodeBase58(asBytes(input), base58Alphabet(args)),
@@ -211,6 +217,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Hex',
     category: 'Data format',
     description: 'Converts a hexadecimal string back to raw data.',
+    codec: { directions: ['decode'] },
     aliases: ['hex decode', 'unhex', 'hex2str'],
     args: [
       {
@@ -259,6 +266,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Hex',
     category: 'Data format',
     description: 'Converts data to its hexadecimal representation.',
+    codec: { directions: ['encode'] },
     aliases: ['hex encode', 'str2hex'],
     args: [
       {
@@ -297,6 +305,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'URL Decode',
     category: 'Data format',
     description: 'Converts percent-encoded characters back to their original form.',
+    codec: { directions: ['decode'] },
     aliases: ['percent decode', 'unescape url', 'urldecode'],
     args: [{ name: 'Treat + as space', type: 'boolean', value: true }],
     run: (input, args) => {
@@ -324,6 +333,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'URL Encode',
     category: 'Data format',
     description: 'Percent-encodes characters that are unsafe in a URL.',
+    codec: { directions: ['encode'] },
     aliases: ['percent encode', 'urlencode'],
     args: [{ name: 'Encode all special chars', type: 'boolean', value: false }],
     run: (input, args) => percentEncode(input, arg(args, 'Encode all special chars', false)),
@@ -333,6 +343,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From HTML Entity',
     category: 'Data format',
     description: 'Converts HTML entities back to the characters they represent.',
+    codec: { directions: ['decode'] },
     aliases: ['html decode', 'unescape html'],
     args: [],
     run: (input) =>
@@ -363,6 +374,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To HTML Entity',
     category: 'Data format',
     description: 'Escapes characters that have special meaning in HTML.',
+    codec: { directions: ['encode'] },
     aliases: ['html encode', 'escape html'],
     args: [
       {
@@ -398,6 +410,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Binary',
     category: 'Data format',
     description: 'Converts a string of 1s and 0s back to data.',
+    codec: { directions: ['decode'] },
     aliases: ['binary decode', 'bin2str'],
     args: [
       {
@@ -441,6 +454,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Binary',
     category: 'Data format',
     description: 'Converts data to a string of 1s and 0s.',
+    codec: { directions: ['encode'] },
     aliases: ['binary encode', 'str2bin'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Space', options: DELIMITER_OPTIONS },
@@ -465,6 +479,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Decimal',
     category: 'Data format',
     description: 'Converts a list of decimal byte values back to data.',
+    codec: { directions: ['decode'] },
     aliases: ['decimal decode', 'dec2str'],
     args: [
       {
@@ -528,6 +543,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Decimal',
     category: 'Data format',
     description: 'Converts data to a list of decimal byte values.',
+    codec: { directions: ['encode'] },
     aliases: ['decimal encode', 'str2dec'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Space', options: DELIMITER_OPTIONS },
@@ -550,6 +566,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'Unescape Unicode Characters',
     category: 'Data format',
     description: 'Converts \\u-escaped sequences back to characters.',
+    codec: { directions: ['decode'] },
     aliases: ['unicode decode', 'unescape'],
     args: [
       {
@@ -601,6 +618,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'Escape Unicode Characters',
     category: 'Data format',
     description: 'Converts non-ASCII characters to \\u-escaped sequences.',
+    codec: { directions: ['encode'] },
     aliases: ['unicode encode', 'escape'],
     args: [
       {
@@ -648,6 +666,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From UTF-16LE',
     category: 'Data format',
     description: 'Decodes UTF-16 little-endian text, the encoding Windows tooling emits.',
+    codec: { directions: ['decode'] },
     aliases: ['utf16', 'utf-16le', 'unicode decode', 'widechar', 'powershell encodedcommand'],
     args: [
       {
@@ -696,6 +715,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Hexdump',
     category: 'Data format',
     description: 'Formats data as a classic offset / hex / ASCII dump.',
+    codec: { directions: ['encode'] },
     aliases: ['hexdump', 'xxd', 'hex view'],
     args: [
       {
@@ -749,6 +769,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Hexdump',
     category: 'Data format',
     description: 'Extracts the data from a hexdump, ignoring offsets and the ASCII column.',
+    codec: { directions: ['decode'] },
     aliases: ['parse hexdump', 'undump'],
     args: [],
     run: (input) => {

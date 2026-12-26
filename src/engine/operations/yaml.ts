@@ -423,6 +423,7 @@ export const yamlOperations: Operation[] = [
     name: 'YAML to JSON',
     category: 'Data format',
     description: 'Reads a YAML document and writes the same data as JSON.',
+    codec: { directions: ['decode'] },
     aliases: ['from yaml', 'parse yaml', 'yml'],
     args: [
       { name: 'Indent', type: 'number', value: 2, min: 0, max: 8 },
@@ -441,6 +442,7 @@ export const yamlOperations: Operation[] = [
     name: 'JSON to YAML',
     category: 'Data format',
     description: 'Writes JSON as a YAML document.',
+    codec: { directions: ['encode'] },
     aliases: ['to yaml', 'yml'],
     args: [],
     run: (input) => {
