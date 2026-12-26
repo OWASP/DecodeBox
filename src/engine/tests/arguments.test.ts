@@ -337,6 +337,27 @@ describe('hexdump', () => {
       );
     }
   });
+
+  it('round-trips single and multi-line dumps with Include final length on and off', () => {
+    for (const includeLength of [false, true]) {
+      expect(
+        run('to-hex', run('from-hexdump', run('to-hexdump', 'A', { 'Include final length': includeLength }))),
+      ).toBe('41');
+
+      const multiLine = 'hello world, this spans multiple lines';
+      expect(
+        run(
+          'from-hexdump',
+          run('to-hexdump', multiLine, { 'Bytes per line': 16, 'Include final length': includeLength }),
+        ),
+      ).toBe(multiLine);
+    }
+  });
+
+  it('preserves standalone eight-digit hex values as data', () => {
+    expect(run('to-hex', run('from-hexdump', '00000001'))).toBe('00 00 00 01');
+    expect(run('to-hex', run('from-hexdump', 'deadbeef'))).toBe('de ad be ef');
+  });
 });
 
 describe('morse', () => {
