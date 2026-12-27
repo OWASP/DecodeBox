@@ -24,6 +24,8 @@ function match(text: string, pattern: RegExp): string | null {
 
 const NESTING_ALARM = 4;
 
+export const FINDING_SCAN_LIMIT = 128 * 1024;
+
 const RULES: Rule[] = [
   {
     id: 'private-key',
@@ -352,7 +354,7 @@ export function findIssues(
   format: string,
 ): Finding[] {
   if (text.length === 0) return [];
-  const sample = text.length > 128 * 1024 ? text.slice(0, 128 * 1024) : text;
+  const sample = text.length > FINDING_SCAN_LIMIT ? text.slice(0, FINDING_SCAN_LIMIT) : text;
   const context: RuleContext = { depth, format, decoded: depth > 0 };
 
   const found: Finding[] = [];

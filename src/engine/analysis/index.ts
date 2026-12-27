@@ -3,8 +3,8 @@ import type { Analysis, AnalyseOptions } from './types';
 import { DEFAULT_ANALYSE_OPTIONS, SEVERITY_ORDER } from './types';
 import { explore, type Spine } from './explore';
 import { flatten } from './report';
-import { extractIndicators, mergeIndicators } from './indicators';
-import { findIssues, mergeFindings } from './findings';
+import { extractIndicators, INDICATOR_SCAN_LIMIT, mergeIndicators } from './indicators';
+import { FINDING_SCAN_LIMIT, findIssues, mergeFindings } from './findings';
 
 export async function analyse(
   input: string,
@@ -16,6 +16,10 @@ export async function analyse(
 
   const { root, nodes, truncated } = await explore(input, settings, spine);
   const all = flatten(root);
+  const indicatorScanTruncated = all.some(
+    (node) => node.output.length > INDICATOR_SCAN_LIMIT,
+  );
+  const findingScanTruncated = all.some((node) => node.output.length > FINDING_SCAN_LIMIT);
 
   const indicators = mergeIndicators(
     all.flatMap((node) => extractIndicators(node.output, node.depth, node.path)),
@@ -34,7 +38,7 @@ export async function analyse(
     indicators,
     findings,
     durationMs: runtime.now() - started,
-    truncated,
+    truncated: truncated || indicatorScanTruncated || findingScanTruncated,
   };
 }
 

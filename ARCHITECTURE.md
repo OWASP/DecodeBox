@@ -49,6 +49,7 @@ indicators and security findings.
 | A recipe fails in both the workbench and SDK | Check the failing step in `result.error`, then its implementation and [engine tests](src/engine/tests/). |
 | Only the workbench output is wrong | Compare the input encoding and steps in the [store](src/store/useStore.ts) with the SDK input. |
 | Only a shared recipe behaves differently | Compare the operation IDs, arguments, and format toggles in [share.ts](src/lib/share.ts). |
+| Only the UI, layout, or text is wrong | Check [components](src/components/), the [translation map](src/i18n/en.ts), and [theme.css](src/styles/theme.css). |
 
 ## Adding an Operation
 

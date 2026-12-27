@@ -522,6 +522,7 @@ export const publicKeyOperations: Operation[] = [
     name: 'PEM to JWK',
     category: 'Public Key',
     description: 'Converts a PEM key into the JSON Web Key form used by JOSE and OIDC.',
+    codec: { directions: ['decode'] },
     aliases: ['jwk', 'json web key', 'pem convert'],
     budgetMs: 30000,
     args: [
@@ -559,6 +560,7 @@ export const publicKeyOperations: Operation[] = [
     name: 'JWK to PEM',
     category: 'Public Key',
     description: 'Converts a JSON Web Key back into PEM.',
+    codec: { directions: ['encode'] },
     aliases: ['json web key to pem', 'jwk convert'],
     budgetMs: 30000,
     args: [{ name: 'Hash', type: 'option', value: 'SHA-256', options: HASHES }],

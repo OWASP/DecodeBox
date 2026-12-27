@@ -15,6 +15,7 @@ export const charsetOperations: Operation[] = [
     name: 'Encode text',
     category: 'Data format',
     description: 'Writes the input as bytes in another character set.',
+    codec: { directions: ['encode'] },
     aliases: ['charset encode', 'code page', 'iconv'],
     args: [
       { name: 'Encoding', type: 'option', value: 'UTF-8', options: ENCODABLE_CHARSET_NAMES },
@@ -29,6 +30,7 @@ export const charsetOperations: Operation[] = [
     name: 'Decode text',
     category: 'Data format',
     description: 'Reads the input bytes as text in another character set.',
+    codec: { directions: ['decode'] },
     aliases: ['charset decode', 'code page decode', 'mojibake'],
     args: [{ name: 'Encoding', type: 'option', value: 'UTF-8', options: CHARSET_NAMES }],
     run: (input, args) => {
@@ -41,6 +43,7 @@ export const charsetOperations: Operation[] = [
     name: 'Text Encoding Brute Force',
     category: 'Data format',
     description: 'Shows what the input would say in every character set available.',
+    codec: { directions: ['encode', 'decode'], directionArgument: 'Mode' },
     aliases: ['charset brute force', 'try all encodings', 'mojibake fix'],
     args: [{ name: 'Mode', type: 'option', value: 'Decode', options: ['Decode', 'Encode'] }],
     run: (input, args) => {

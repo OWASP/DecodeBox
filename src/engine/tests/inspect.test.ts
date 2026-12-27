@@ -121,7 +121,7 @@ describe('under load', () => {
     expect(toChain(root)).toHaveLength(45);
     expect(lastLayer(root).output).toBe('mmd');
     expect(analysis.maxDepth).toBe(44);
-    expect(analysis.truncated).toBe(false);
+    expect(analysis.truncated).toBe(true);
   }, 120_000);
 
   /*
@@ -163,6 +163,16 @@ describe('the base-N decoder on its fast path', () => {
 
   it('leaves input that is already clean exactly as it is', () => {
     expect(new TextDecoder().decode(decodeBaseN('SGVsbG8gd29ybGQh', B64, 64))).toBe('Hello world!');
+  });
+
+  it('rejects a lone Base64 digit after removing noise and padding', () => {
+    expect(() => decodeBaseN('V', B64)).toThrow(/incomplete Base64/i);
+    expect(() => decodeBaseN('V29y b===', B64)).toThrow(/incomplete Base64/i);
+  });
+
+  it('still decodes unpadded Base64 endings of two or three digits', () => {
+    expect(new TextDecoder().decode(decodeBaseN('Vw', B64))).toBe('W');
+    expect(new TextDecoder().decode(decodeBaseN('V28', B64))).toBe('Wo');
   });
 
   it('names the stray character when it is told not to remove any', () => {

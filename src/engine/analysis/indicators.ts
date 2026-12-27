@@ -57,7 +57,8 @@ const RULES: Rule[] = [
   },
   {
     kind: 'wallet',
-    pattern: /\b(?:[13][a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-z0-9]{25,62}|0x[a-fA-F0-9]{40})\b/g,
+    pattern:
+      /\b(?:[13][a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-z0-9]{25,62}|0x[a-fA-F0-9]{40}|(?:nano|xrb)_[13][13-9a-km-uw-z]{59})\b/g,
   },
   {
     kind: 'crypto-key',
@@ -96,13 +97,16 @@ const MAX_PER_KIND = 40;
 
 const MAX_VALUE = 110;
 
+export const INDICATOR_SCAN_LIMIT = 256 * 1024;
+
 function clip(value: string): string {
   return value.length <= MAX_VALUE ? value : `${value.slice(0, MAX_VALUE)}…`;
 }
 
 export function extractIndicators(text: string, depth: number, path: string): Indicator[] {
   if (text.length === 0) return [];
-  const sample = text.length > 256 * 1024 ? text.slice(0, 256 * 1024) : text;
+  const sample =
+    text.length > INDICATOR_SCAN_LIMIT ? text.slice(0, INDICATOR_SCAN_LIMIT) : text;
   const found: Indicator[] = [];
 
   for (const rule of RULES) {

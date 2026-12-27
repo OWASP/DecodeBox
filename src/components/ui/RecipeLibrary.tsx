@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Download, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
@@ -19,13 +19,30 @@ export function RecipeLibrary() {
   const setDialog = useStore((s) => s.setDialog);
 
   const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
   const [message, setMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const operationNames = useMemo(
+    () => new Map(operations.map((o) => [o.id, o.name])),
+    [operations],
+  );
+
   const describe = (opIds: string[]) =>
-    opIds
-      .map((id) => operations.find((o) => o.id === id)?.name ?? id)
-      .join(' → ');
+    opIds.map((id) => operationNames.get(id) ?? id).join(' → ');
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (normalizedQuery === '') return saved;
+    return saved.filter((recipe) => {
+      if (recipe.name.toLowerCase().includes(normalizedQuery)) return true;
+      return recipe.steps.some((step) => {
+        if (step.opId.toLowerCase().includes(normalizedQuery)) return true;
+        const opName = operationNames.get(step.opId);
+        return opName ? opName.toLowerCase().includes(normalizedQuery) : false;
+      });
+    });
+  }, [normalizedQuery, operationNames, saved]);
 
   const detected = chain.length > 1 ? (chain[chain.length - 1]?.steps ?? []) : [];
   const usingDetected = steps.length === 0 && detected.length > 0;
@@ -147,38 +164,54 @@ export function RecipeLibrary() {
             {t.library.empty}
           </p>
         ) : (
-          <ul className="max-h-64 space-y-1 overflow-y-auto">
-            {saved.map((recipe) => (
-              <li key={recipe.id}>
-                <div className="group flex items-center gap-1 rounded-control border border-line transition-colors duration-150 hover:border-accent-line">
-                  <button
-                    type="button"
-                    onClick={() => loadSavedRecipe(recipe.id)}
-                    disabled={!savedRecipesReady}
-                    className="min-w-0 flex-1 px-2.5 py-1.5 text-start"
-                  >
-                    <span className="block truncate text-xs2">{recipe.name}</span>
-                    <span className="block truncate font-mono text-[10px] text-faint">
-                      {describe(recipe.steps.map((s) => s.opId))}
-                    </span>
-                  </button>
-                  <IconButton
-                    label={t.library.remove(recipe.name)}
-                    onClick={() => {
-                      if (removeSavedRecipe(recipe.id)) {
-                        setMessage('');
-                      } else {
-                        setMessage('Could not delete recipe from browser storage.');
-                      }
-                    }}
-                    className="h-7 w-7 shrink-0"
-                  >
-                    <Trash2 size={12} aria-hidden="true" />
-                  </IconButton>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.library.searchPlaceholder}
+              aria-label={t.library.searchPlaceholder}
+              className="mb-2 w-full rounded-control border border-line bg-surface-2 px-2.5 py-1.5 text-xs2 outline-hidden transition-colors duration-150 focus:border-accent-line"
+            />
+            {filtered.length === 0 ? (
+              <p className="rounded-control border border-dashed border-line px-3 py-5 text-center text-micro text-faint">
+                {t.library.noMatches}
+              </p>
+            ) : (
+              <ul className="max-h-64 space-y-1 overflow-y-auto">
+                {filtered.map((recipe) => (
+                  <li key={recipe.id}>
+                    <div className="group flex items-center gap-1 rounded-control border border-line transition-colors duration-150 hover:border-accent-line">
+                      <button
+                        type="button"
+                        onClick={() => loadSavedRecipe(recipe.id)}
+                        disabled={!savedRecipesReady}
+                        className="min-w-0 flex-1 px-2.5 py-1.5 text-start"
+                      >
+                        <span className="block truncate text-xs2">{recipe.name}</span>
+                        <span className="block truncate font-mono text-[10px] text-faint">
+                          {describe(recipe.steps.map((s) => s.opId))}
+                        </span>
+                      </button>
+                      <IconButton
+                        label={t.library.remove(recipe.name)}
+                        onClick={() => {
+                          if (removeSavedRecipe(recipe.id)) {
+                            setMessage('');
+                          } else {
+                            setMessage('Could not delete recipe from browser storage.');
+                          }
+                        }}
+                        className="h-7 w-7 shrink-0"
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                      </IconButton>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </div>
 

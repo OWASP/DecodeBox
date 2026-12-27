@@ -9,9 +9,17 @@ export interface OperationArg {
   optionLabels?: Record<string, string>;
   toggleValues?: string[];
   toggleValue?: string;
+  visibleWhen?: { name: string; value: string };
   hint?: string;
   min?: number;
   max?: number;
+}
+
+export type CodecDirection = 'encode' | 'decode';
+
+export interface CodecMetadata {
+  directions: CodecDirection[];
+  directionArgument?: string;
 }
 
 export interface OperationDef {
@@ -22,6 +30,7 @@ export interface OperationDef {
   aliases: string[];
   args: OperationArg[];
   isFlowControl?: boolean;
+  codec?: CodecMetadata;
 }
 
 export interface RecipeStep {

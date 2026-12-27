@@ -238,7 +238,9 @@ function Block({
 
       {open && step.args.length > 0 && (
         <div className="grid gap-1.5 border-t border-line px-2 py-1.5">
-          {step.args.map((arg) => (
+          {step.args.filter(({ visibleWhen }) =>
+            !visibleWhen || step.args.some((a) => a.name === visibleWhen.name && a.value === visibleWhen.value),
+          ).map((arg) => (
             <ArgControl
               key={arg.name}
               stepUid={step.uid}
@@ -597,7 +599,7 @@ export function Pipeline() {
 
         <button
           type="button"
-          onClick={focusSearch}
+          onClick={() => focusSearch()}
           onDragOver={(event) => {
             if (!carriesOperation(event)) return;
             event.preventDefault();
