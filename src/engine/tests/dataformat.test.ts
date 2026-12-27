@@ -772,6 +772,25 @@ describe('CSV to JSON empty records', () => {
       JSON.parse(await run(',\n', ['csv-to-json', { 'First row is a header': false }])),
     ).toEqual([['', '']]);
   });
+
+  it('distinguishes a quoted empty field from an unterminated field', async () => {
+    expect(JSON.parse(await run('a\n""\n', 'csv-to-json'))).toEqual([{ a: '' }]);
+    expect(await failure('a\n"', 'csv-to-json')).toMatch(/Unterminated quoted CSV field/);
+    expect(await failure('a,b\r\n1,"two\r\nlines', 'csv-to-json')).toMatch(/Unterminated quoted CSV field/);
+    expect(await failure('"""', ['csv-to-json', { 'First row is a header': false }]))
+      .toMatch(/Unterminated quoted CSV field/);
+  });
+
+  it('preserves escaped quotes and line breaks inside quoted fields', async () => {
+    const input = 'a,b\r\n"one\r\ntwo","say ""hi"""\r\n,"end\r"\n,"last\r"';
+    expect(JSON.parse(await run(input, 'csv-to-json'))).toEqual([
+      { a: 'one\r\ntwo', b: 'say "hi"' },
+      { a: '', b: 'end\r' },
+      { a: '', b: 'last\r' },
+    ]);
+  });
+});
+
 describe('Base58 at scale', () => {
   const ALPHABETS: Record<string, string> = {
     'Bitcoin (and IPFS)': '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz',
