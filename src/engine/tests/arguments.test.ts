@@ -587,8 +587,10 @@ describe('file signatures', () => {
 
 describe('Extract strings', () => {
   const le = (text: string) => Buffer.from(text, 'utf16le').toString('latin1');
-  const extract = (input: string, min = 4) =>
-    renderText(run('strings', input, { Encoding: 'UTF-16LE', 'Minimum length': min }));
+  const extract = (input: string, min = 4, alignment = 'Auto') =>
+    renderText(run('strings', input, {
+      Encoding: 'UTF-16LE', 'Minimum length': min, 'Byte Alignment': alignment,
+    }));
   const none = '(no printable runs found)';
 
   it('keeps ASCII defaults, formatting and recipes without Encoding', () => {
@@ -596,6 +598,43 @@ describe('Extract strings', () => {
     expect(run('strings', input)).toBe('ABCD~\nABCD');
     expect(byId.get('strings')!.run(input, [{ name: 'Minimum length', type: 'number', value: 5 }]))
       .toBe('ABCD~');
+  });
+
+  it('defaults older UTF-16LE recipes to Auto and ignores alignment for ASCII', () => {
+    const input = '\xff' + le('Hello\0');
+    expect(byId.get('strings')!.run(input, [{ name: 'Encoding', type: 'option', value: 'UTF-16LE' }]))
+      .toBe('Hello');
+    expect(run('strings', 'text\0text', { 'Byte Alignment': 'Both' })).toBe('text\ntext');
+  });
+
+  it('lets the caller choose either reading of ambiguous bytes', () => {
+    const input = '\xff' + le('안녕하세요');
+    const even = Buffer.from(input, 'latin1').toString('utf16le');
+    expect(extract(input, 4, 'Even')).toBe(even);
+    expect(extract(input, 4, 'Odd')).toBe('안녕하세요');
+    expect(extract(input, 4, 'Both')).toBe('[Even @ 0] ' + even + '\n[Odd @ 1] 안녕하세요');
+  });
+
+  it('merges both streams in byte order, retaining duplicates and filtering each run', () => {
+    const input = le('ABCD\0ABCD\0');
+    const odd = Buffer.from(input, 'latin1').toString('utf16le', 9, 17);
+    expect(extract(input, 4, 'Both')).toBe('[Even @ 0] ABCD\n[Odd @ 9] ' + odd + '\n[Even @ 10] ABCD');
+    expect(extract(input, 5, 'Both')).toBe(none);
+    expect(extract(le('Hello\0'), 5, 'Both')).toBe('[Even @ 0] Hello');
+  });
+
+  it.each(['Even', 'Odd'])('honors code points, invalid units and truncation in %s', (mode) => {
+    const input = (mode === 'Odd' ? '\xff' : '') + le('a😀bc\ud800next\udc00last') + '\xff';
+    expect(extract(input, 4, mode)).toBe('a😀bc\nnext\nlast');
+    expect(extract(input, 5, mode)).toBe(none);
+  });
+
+  it.each(['中文字符', '東京大学', 'ن  一\0', '一二三一\0'])('improves Auto for %s at an odd offset', (text) => {
+    expect(extract('\xff' + le(text))).toBe(text.replace('\0', ''));
+  });
+
+  it('retains the first string before a short fragment and a partial byte', () => {
+    expect(extract(le('中文字符\0A') + '\0')).toBe('中文字符');
   });
 
   it('reads the issue example at either alignment without shifted matches', () => {
