@@ -29,6 +29,41 @@ test('clearing searches by keyboard restores focus in Operations and layer searc
     assert.equal(await search.evaluate(focused), true);
   }
 
+  await t.test('saved recipe search and the last result stay accessible in short windows', async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    const recipes = Array.from({ length: 8 }, (_, i) => ({
+      id: String(i),
+      name: `Example ${i}`,
+      steps: [{ uid: 'step', opId: 'from-hex', args: [], disabled: false }],
+      savedAt: i,
+    }));
+    await page.addInitScript(saved => {
+      globalThis.localStorage.setItem('decodebox-recipes', JSON.stringify(saved));
+    }, recipes);
+    await page.goto(server.resolvedUrls.local[0]);
+    await page.getByText('Data format', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Saved recipes', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Recipes' });
+    const search = dialog.getByRole('searchbox');
+    await search.fill('Example 3');
+    await dialog.getByRole('button', { name: 'Delete Example 3' }).waitFor();
+    assert.equal(await dialog.getByRole('listitem').count(), 1);
+    await search.clear();
+    for (const [width, index] of [[960, 7], [360, 6]]) {
+      await page.setViewportSize({ width, height: 496 });
+      const remove = dialog.getByRole('button', { name: `Delete Example ${index}` });
+      await remove.scrollIntoViewIfNeeded();
+      const box = await remove.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= 496, `last result clipped at ${width}px`);
+      await remove.click();
+      await remove.waitFor({ state: 'detached' });
+      await search.focus();
+      const field = await search.boundingBox();
+      assert.ok(field.y >= 0 && field.y + field.height <= 496, 'search clipped after deletion');
+    }
+  });
+
   await page.getByRole('textbox', { name: 'Input', exact: true }).fill('SGVsbG8=');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const layers = page.getByRole('searchbox', { name: /Search every layer/ });
