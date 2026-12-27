@@ -130,6 +130,22 @@ describe('removing whitespace', () => {
   });
 });
 
+describe('Count occurrences', () => {
+  it.each(['Simple string', 'Regex'])('ignores case only when enabled in %s mode', (type) => {
+    const input = 'Error error ERROR';
+    const args = { Search: 'error', Type: type };
+    expect(run('count-occurrences', input, args)).toBe('1');
+    expect(run('count-occurrences', input, { ...args, 'Case insensitive': true })).toBe('3');
+  });
+
+  it('keeps dots literal in case-insensitive Simple string searches', () => {
+    const input = 'A.B a.b axb';
+    const args = { Search: 'a.b', 'Case insensitive': true };
+    expect(run('count-occurrences', input, { ...args, Type: 'Simple string' })).toBe('2');
+    expect(run('count-occurrences', input, { ...args, Type: 'Regex' })).toBe('3');
+  });
+});
+
 describe('unique', () => {
   it('splits on the delimiter it is given', () => {
     expect(run('unique', `a${LF}b${LF}a`)).toBe(`a${LF}b`);
