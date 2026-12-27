@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { fileSignatureOf, formatBytes, imageMimeOf, renderText } from '../../engine';
-import { hexdumpOf } from '../../engine';
+import { formatJson, hexdumpOf } from '../../engine';
 import { Watermark } from '../layout/Watermark';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
@@ -12,13 +12,13 @@ import { DetectionStrip } from './DetectionStrip';
 import { HashBand } from './HashBand';
 import { Pane } from './Pane';
 
-function formatJson(text: string): { json: boolean; pretty: string } {
+function jsonPreview(text: string): { json: boolean; pretty: string } {
   const trimmed = text.trim();
   if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
     return { json: false, pretty: text };
   }
   try {
-    return { json: true, pretty: JSON.stringify(JSON.parse(trimmed), null, 2) };
+    return { json: true, pretty: formatJson(trimmed, 2) };
   } catch {
     return { json: false, pretty: text };
   }
@@ -76,7 +76,7 @@ export function OutputPane() {
   }, [output, shown]);
 
   const { json, pretty } = useMemo(
-    () => (isImage ? { json: false, pretty: shown } : formatJson(shown)),
+    () => (isImage ? { json: false, pretty: shown } : jsonPreview(shown)),
     [isImage, shown],
   );
 

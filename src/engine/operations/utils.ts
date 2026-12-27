@@ -1,3 +1,4 @@
+import { formatJson } from '../core/json';
 import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { latin1ToBytes } from '../core/bytes';
@@ -84,15 +85,7 @@ export const utilOperations: Operation[] = [
     description: 'Formats JSON with consistent indentation.',
     aliases: ['pretty json', 'format json', 'prettify'],
     args: [{ name: 'Indent', type: 'number', value: 2 }],
-    run: (input, args) => {
-      try {
-        return JSON.stringify(JSON.parse(input), null, Number(arg(args, 'Indent', 2)));
-      } catch (error) {
-        throw new OperationError(
-          `Not valid JSON: ${error instanceof Error ? error.message : 'parse failed'}`,
-        );
-      }
-    },
+    run: (input, args) => formatJson(input, Number(arg(args, 'Indent', 2))),
     detection: {
       formatName: 'JSON',
       pattern: /^\s*[[{][\s\S]*[\]}]\s*$/,
@@ -116,7 +109,7 @@ export const utilOperations: Operation[] = [
     ],
     run: (input, args) => {
       try {
-        return JSON.stringify(JSON.parse(input));
+        return formatJson(input);
       } catch {
         if (arg(args, 'On invalid JSON', 'Fail') === 'Strip whitespace anyway') {
           let out = '';

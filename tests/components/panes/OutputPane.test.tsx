@@ -52,9 +52,9 @@ it('parses JSON once and does not re-parse when toggling wrap or copying', async
     useStore.setState({
       steps: [{ uid: 'step-1', opId: 'to-hex', args: [], disabled: false }],
       bakeResult: {
-        output: '{"hello":"world"}',
+        output: '{"id":9223372036854775807}',
         outputType: 'text',
-        byteLength: 17,
+        byteLength: 26,
         durationMs: 1,
         completedOperations: [],
       },
@@ -62,6 +62,8 @@ it('parses JSON once and does not re-parse when toggling wrap or copying', async
 
     await act(() => root.render(<OutputPane />));
     expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    expect(container.querySelector('pre')?.textContent).toContain('9223372036854775807');
 
     const wrapButton = container.querySelector<HTMLButtonElement>(`[aria-label="${t.output.wrap}"]`)!;
     act(() => wrapButton.click());
@@ -71,7 +73,7 @@ it('parses JSON once and does not re-parse when toggling wrap or copying', async
     await act(async () => {
       copyButton.click();
     });
-    expect(writeText).toHaveBeenCalledWith('{"hello":"world"}');
+    expect(writeText).toHaveBeenCalledWith('{"id":9223372036854775807}');
     expect(parseSpy).toHaveBeenCalledTimes(1);
   } finally {
     act(() => root.unmount());

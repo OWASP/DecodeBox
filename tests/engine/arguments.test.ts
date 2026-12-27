@@ -251,6 +251,42 @@ describe('haversine', () => {
   });
 });
 
+describe('JSON number precision', () => {
+  const ids = '[9223372036854775807,[-9223372036854775809,"9223372036854775807"]]';
+  const input = `{"z": ${ids}, "a": 1.2300e+40}`;
+
+  it('minifies without rounding or quoting numbers', () => {
+    expect(run('json-minify', input)).toBe(`{"z":${ids},"a":1.2300e+40}`);
+  });
+
+  it('keeps exact digits with custom indentation', () => {
+    expect(run('json-beautify', ids, { Indent: 1 })).toBe(`[
+ 9223372036854775807,
+ [
+  -9223372036854775809,
+  "9223372036854775807"
+ ]
+]`);
+  });
+
+  it('keeps numbers with their keys in either sort order', () => {
+    expect(run('sort-json-keys', input, { Indent: 0 })).toBe(`{"a":1.2300e+40,"z":${ids}}`);
+    expect(run('sort-json-keys', input, { Indent: 0, Order: 'Descending' })).toBe(
+      `{"z":${ids},"a":1.2300e+40}`,
+    );
+  });
+
+  it('distinguishes numeric keys, escaped quotes and number tokens', () => {
+    const text = String.raw`{"0":"\"123\"","1":[-0,1e400,0.10000000000000001]}`;
+    expect(run('json-minify', text)).toBe(text);
+  });
+
+  it.each(['json-minify', 'json-beautify', 'sort-json-keys'])('rejects malformed numbers in %s', (id) => {
+    expect(() => run(id, '[01]')).toThrow('Not valid JSON');
+    expect(() => run(id, '[1e]')).toThrow('Not valid JSON');
+  });
+});
+
 describe('sorting JSON keys', () => {
   it('sorts both ways', () => {
     expect(run('sort-json-keys', '{"b":1,"a":2}', { Indent: 0 })).toBe('{"a":2,"b":1}');
