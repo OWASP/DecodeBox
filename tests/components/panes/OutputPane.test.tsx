@@ -355,7 +355,7 @@ it('keeps .txt extension when downloading short text matching 2- or 3-byte signa
   const initial = useStore.getState();
 
   try {
-    for (const sample of ['MZ', 'BM', 'BZh']) {
+    for (const sample of ['MZ', 'BM', 'BZh', 'MZ€', 'BM€']) {
       downloadName = '';
       await act(() => {
         useStore.setState({
@@ -363,7 +363,7 @@ it('keeps .txt extension when downloading short text matching 2- or 3-byte signa
           bakeResult: {
             output: sample,
             outputType: 'text',
-            byteLength: sample.length,
+            byteLength: new TextEncoder().encode(sample).length,
             durationMs: 1,
             completedOperations: [],
           },
