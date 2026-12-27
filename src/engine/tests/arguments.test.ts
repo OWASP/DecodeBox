@@ -629,6 +629,17 @@ describe('Extract strings', () => {
     },
   );
 
+  it('does not read a trailing U+4E00 and the terminator as Latin-1 text', () => {
+    for (const prefix of ['', '\xff']) {
+      expect(extract(prefix + le('中文第一\0'))).toBe('中文第一');
+      expect(extract(prefix + le('文件夹一\ud800'))).toBe('文件夹一');
+    }
+  });
+
+  it('retains the first code unit when a partial byte forms a shifted control', () => {
+    expect(extract(le('Łódź') + '\0')).toBe('Łódź');
+  });
+
   it('preserves adjacent strings across mixed scripts and short fragments', () => {
     const input = le('€100\0سلام دنیا\0中文字符\0A\0');
     expect(extract(input)).toBe('€100\nسلام دنیا\n中文字符');
