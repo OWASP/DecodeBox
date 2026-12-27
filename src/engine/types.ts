@@ -37,7 +37,7 @@ export interface OperationDef {
 export interface RecipeStep {
   uid: string;
   opId: string;
-  args: OperationArg[];
+  args: (OperationArg & { removedFromShare?: boolean })[];
   disabled: boolean;
 }
 

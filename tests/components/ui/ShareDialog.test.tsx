@@ -64,6 +64,36 @@ afterEach(() => {
 });
 
 describe('ShareDialog', () => {
+  it('keeps the removal hint across forwards until the recipient edits the key', async () => {
+    const op = OPERATIONS.find((o) => o.id === 'fernet-encrypt')!;
+    const key = op.args[0]!;
+    const args = [{ ...key, value: 'synthetic' }, { ...op.args[1]!, value: 12345 }];
+    let steps: share.DecodedShare['steps'] = [{ uid: 'step', opId: op.id, args, disabled: true }];
+    const remove = share.reviewShare(steps, OPERATIONS);
+    for (let i = 0; i < 3; i++) {
+      const link = await share.encodeShare(steps, OPERATIONS, undefined, i === 0 ? remove : undefined);
+      steps = (await share.decodeShare(link, OPERATIONS))!.steps;
+      expect(steps).toMatchObject([{
+        disabled: true,
+        args: [{ value: '', hint: t.share.removed }, { value: 12345 }],
+      }]);
+    }
+
+    const initial = useStore.getState();
+    useStore.setState({ steps, autoBake: false });
+    try {
+      initial.updateArg(steps[0]!.uid, 'Key', { value: 'replacement' });
+      expect(share.reviewShare(useStore.getState().steps, OPERATIONS).size).toBe(1);
+      initial.updateArg(steps[0]!.uid, 'Key', { value: '' });
+      expect(useStore.getState().steps[0]!.args[0]!.hint).toBe(key.hint);
+      act(() => root.render(<ShareDialog />));
+      const link = await waitForUrl();
+      expect((await share.decodeShare(new URL(link).hash, OPERATIONS))!.steps[0]!.args[0]).toEqual(key);
+    } finally {
+      act(() => useStore.setState(initial));
+    }
+  });
+
   it('waits for review before encoding and lets the user cancel without copying', () => {
     const encode = vi.spyOn(share, 'encodeShare');
     const writeText = vi.fn();

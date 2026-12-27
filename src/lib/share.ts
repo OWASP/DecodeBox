@@ -127,8 +127,8 @@ export async function encodeShare(
 
     for (const arg of step.args) {
       const original = definition?.args.find((a) => a.name === arg.name);
-      const removed = remove?.get(step.uid)?.has(arg.name);
-      if (original && original.value !== arg.value) {
+      const removed = remove?.get(step.uid)?.has(arg.name) || (arg.removedFromShare && arg.value === '');
+      if (original && (removed || original.value !== arg.value)) {
         entry.args ??= {};
         entry.args[arg.name] = removed ? null : arg.value;
       }
@@ -204,7 +204,7 @@ export async function decodeShare(
         return {
           ...arg,
           ...(value === null && typeof arg.value === 'string' && arg.type !== 'option'
-            ? { value: '', hint: t.share.removed }
+            ? { value: '', hint: t.share.removed, removedFromShare: true }
             : { value: normalizeArgValue(arg, value) }),
           toggleValue: typeof toggle === 'string' ? toggle : arg.toggleValue,
         };
