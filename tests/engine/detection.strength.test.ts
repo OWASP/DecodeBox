@@ -498,7 +498,9 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
     expect(b64?.preview).toBe(expected);
     expect(await run(input, b64!.steps)).toBe(expected);
 
-    const chain = toChain(await autoDecode(input));
+    const root = await autoDecode(input);
+    expect(root.embedded).toBeUndefined();
+    const chain = toChain(root);
     expect(chain).toHaveLength(2);
     expect(chain[1]?.output).toBe(expected);
     expect(await run(input, chain[1]!.steps)).toBe(expected);
@@ -515,7 +517,9 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
     expect(b64?.preview).toBe(expected);
     expect(await run(input, b64!.steps)).toBe(expected);
 
-    const chain = toChain(await autoDecode(input));
+    const root = await autoDecode(input);
+    expect(root.embedded).toBeUndefined();
+    const chain = toChain(root);
     expect(chain).toHaveLength(2);
     expect(chain[1]?.output).toBe(expected);
     expect(await run(input, chain[1]!.steps)).toBe(expected);
@@ -534,6 +538,25 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
     expect(await run(input, found[0]!.steps)).toBe(expected);
   });
 
+  it('preserves standard Base64 extraction when preceded by a hyphenated prefix', async () => {
+    const input = 'label-SGVsbG8gV29ybGQ=';
+    const expected = 'Hello World';
+
+    const found = findEmbedded(input);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.format).toBe('Base64');
+    expect(found[0]?.offset).toBe(6);
+    expect(found[0]?.length).toBe(16);
+    expect(found[0]?.decoded).toBe(expected);
+    expect(await run(input, found[0]!.steps)).toBe(expected);
+
+    const root = await autoDecode(input);
+    expect(root.embedded).toHaveLength(1);
+    expect(root.embedded?.[0]?.format).toBe('Base64');
+    expect(root.embedded?.[0]?.decoded).toBe(expected);
+    expect(await run(input, root.embedded![0]!.steps)).toBe(expected);
+  });
+
   it('preserves standard Base64 detection and embedded scanning as a control', async () => {
     const input = 'SGVsbG8gd29ybGQhIFdoYXQ/';
     const expected = 'Hello world! What?';
@@ -544,7 +567,9 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
     expect(b64?.format).toBe('Base64');
     expect(await run(input, b64!.steps)).toBe(expected);
 
-    const chain = toChain(await autoDecode(input));
+    const root = await autoDecode(input);
+    expect(root.embedded).toBeUndefined();
+    const chain = toChain(root);
     expect(chain).toHaveLength(2);
     expect(chain[1]?.output).toBe(expected);
 
@@ -558,14 +583,19 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
     expect(await run(embeddedInput, found[0]!.steps)).toBe(expected);
   });
 
-  it('rejects mixed Standard and URL-safe Base64 alphabets without a misleading partial decode', async () => {
+  it('rejects mixed Standard and URL-safe Base64 alphabets across detect, autoDecode, and findEmbedded', async () => {
     for (const input of ['SGVsbG8gd29ybGQ+IFdoYXQ_', 'SGVsbG8/IFdvcmxk-Q==']) {
       const candidates = await detect(input);
       expect(candidates.find((c) => c.id === 'from-base64'), input).toBeUndefined();
+      expect(findEmbedded(input), input).toEqual([]);
 
-      const chain = toChain(await autoDecode(input));
+      const root = await autoDecode(input);
+      expect(root.embedded, input).toBeUndefined();
+      const chain = toChain(root);
       expect(chain, input).toHaveLength(1);
       expect(chain[0]?.output, input).toBe(input);
     }
+
+    expect(findEmbedded('token=SGVsbG8gd29ybGQ+IFdoYXQ_')).toEqual([]);
   });
 });

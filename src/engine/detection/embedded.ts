@@ -216,6 +216,7 @@ function* shiftedWindows(
 
       const candidate = run.slice(start, end);
       if (candidate === whole) continue;
+      if (kind.requires && !kind.requires.test(candidate)) continue;
 
       yield { start, text: candidate };
     }
@@ -230,11 +231,41 @@ function collectedCandidates(candidates: CandidateState[]) {
   );
 }
 
+function isBase64TokenChar(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) ||
+    (code >= 0x41 && code <= 0x5a) ||
+    (code >= 0x61 && code <= 0x7a) ||
+    code === 0x2b ||
+    code === 0x2f ||
+    code === 0x2d ||
+    code === 0x5f
+  );
+}
+
+function isMixedBase64Run(text: string, start: number, end: number): boolean {
+  let left = start;
+  while (left > 0 && isBase64TokenChar(text.charCodeAt(left - 1))) left--;
+  let right = end;
+  while (right < text.length && isBase64TokenChar(text.charCodeAt(right))) right++;
+
+  let hasStd = false;
+  let hasUrl = false;
+  for (let i = left; i < right; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x2b || code === 0x2f) hasStd = true;
+    else if (code === 0x2d || code === 0x5f) hasUrl = true;
+    if (hasStd && hasUrl) return true;
+  }
+  return false;
+}
+
 export function findBestCandidates(
   kind: Kind,
   text: string,
   whole: string,
   shouldStop?: () => boolean,
+  onWholeMatch?: () => void,
 ): Array<{
   runOffset: number;
   best: NonNullable<CandidateState['best']>;
@@ -261,13 +292,19 @@ export function findBestCandidates(
 
     if (run.length < MIN_WINDOW) continue;
     if (kind.requires && !kind.requires.test(run)) continue;
+    if (kind.opId === 'from-base64' && isMixedBase64Run(text, runOffset, runOffset + run.length)) {
+      continue;
+    }
 
     const full = decodeCandidate(kind, run);
     const fullAccepted = full !== null && acceptable(full.decoded);
     let best: CandidateState['best'] = null;
 
     if (fullAccepted) {
-      if (run === whole) continue;
+      if (run === whole) {
+        onWholeMatch?.();
+        return [];
+      }
 
       const step = stepById(kind.opId, kind.args ?? {});
       if (step) {
@@ -379,11 +416,15 @@ export function findEmbedded(
 
   // A stop request ends the entire scan, even if the callback only signals once.
   let stopped = false;
+  let wholeMatched = false;
   const stopRequested = shouldStop ? () => (stopped ||= shouldStop()) : undefined;
 
   for (const kind of KINDS) {
     if (stopRequested?.()) break;
-    const candidates = findBestCandidates(kind, text, whole, stopRequested);
+    const candidates = findBestCandidates(kind, text, whole, stopRequested, () => {
+      wholeMatched = true;
+    });
+    if (wholeMatched) return [];
 
     for (const candidate of candidates) {
       if (stopRequested?.()) break;
