@@ -45,18 +45,18 @@ export const KINDS: Kind[] = [
     unit: 1,
   },
   {
-    format: 'Base64',
-    opId: 'from-base64',
-    pattern: /[A-Za-z0-9+/]{8,}={0,2}/g,
-    unit: 4,
-  },
-  {
     format: 'Base64url',
     opId: 'from-base64',
     args: { Alphabet: 'A-Za-z0-9-_' },
     pattern: /[A-Za-z0-9_-]{8,}/g,
     unit: 4,
     requires: /[-_]/,
+  },
+  {
+    format: 'Base64',
+    opId: 'from-base64',
+    pattern: /[A-Za-z0-9+/]{8,}={0,2}/g,
+    unit: 4,
   },
   {
     format: 'Hex',

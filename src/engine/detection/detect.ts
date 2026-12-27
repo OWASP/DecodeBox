@@ -20,6 +20,7 @@ import { printableTextRatio } from './readability';
 
 
 const MAX_DETECT_BYTES = 512 * 1024;
+const B64_URL_ALPHABET = 'A-Za-z0-9-_';
 
 interface Measurements {
   text: string;
@@ -295,9 +296,22 @@ export async function detect(input: string): Promise<Candidate[]> {
     const criteriaEvidence = passesCriteria(op, m);
     if (!criteriaEvidence) continue;
 
+    let step = stepFor(op);
+    let format = op.detection?.formatName ?? op.name.replace(/^From /, '');
+
+    if (op.id === 'from-base64') {
+      const hasStd = /[+/]/.test(m.text);
+      const hasUrl = /[-_]/.test(m.text);
+      if (hasStd && hasUrl) continue;
+      if (hasUrl) {
+        step = stepFor(op, { Alphabet: B64_URL_ALPHABET });
+        format = 'Base64url';
+      }
+    }
+
     let output: string;
     try {
-      output = await Promise.resolve(op.run(m.text, op.args));
+      output = await Promise.resolve(op.run(m.text, step.args));
     } catch {
       continue;
     }
@@ -312,11 +326,11 @@ export async function detect(input: string): Promise<Candidate[]> {
 
     candidates.push({
       id: op.id,
-      format: op.detection?.formatName ?? op.name.replace(/^From /, ''),
+      format,
       confidence,
       evidence: [...criteriaEvidence, ...outputEvidence],
       preview: previewText(output),
-      steps: [stepFor(op)],
+      steps: [step],
     });
   }
 
