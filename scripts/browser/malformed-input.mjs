@@ -58,18 +58,22 @@ const cases = [
   },
 ];
 
+async function openRecipe(t, steps) {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(server.resolvedUrls.local[0]);
+
+  const operations = page.getByRole('region', { name: 'Operations' });
+  for (const name of steps) {
+    await operations.getByRole('searchbox').fill(name);
+    await operations.getByRole('button', { name, exact: true }).click();
+  }
+  return page;
+}
+
 for (const { name: caseName, steps, failingStep, valid, malformed, corrected, reason } of cases) {
   test(`${caseName} reports malformed input and recovers after editing`, async t => {
-    const page = await browser.newPage();
-    t.after(() => page.close());
-    await page.goto(server.resolvedUrls.local[0]);
-
-    const operations = page.getByRole('region', { name: 'Operations' });
-    for (const name of steps) {
-      await operations.getByRole('searchbox').fill(name);
-      await operations.getByRole('button', { name, exact: true }).click();
-    }
-
+    const page = await openRecipe(t, steps);
     const input = page.getByRole('textbox', { name: 'Input', exact: true });
     const output = page.getByRole('region', { name: 'Output content' });
     const result = output.locator('pre');
@@ -94,3 +98,47 @@ for (const { name: caseName, steps, failingStep, valid, malformed, corrected, re
     assert.deepEqual(await page.pageErrors(), []);
   });
 }
+
+test('manual runs clear obsolete failures after editing input or reordering steps', async t => {
+  const page = await openRecipe(t, ['From Base64', 'Gunzip']);
+  await page.getByRole('checkbox', { name: 'Runs automatically' }).uncheck();
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  const input = page.getByRole('textbox', { name: 'Input', exact: true });
+  const output = page.getByRole('region', { name: 'Output content' });
+  const alert = output.getByRole('alert');
+  const status = page.getByRole('contentinfo', { name: 'Status' });
+  const failedSteps = page.locator('section.border-danger');
+
+  async function failFirstStep() {
+    await input.fill('V29yb');
+    await run.click();
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /Step 1 \(From Base64\) failed/);
+    assert.match(await status.innerText(), /1 error/);
+    assert.equal(await failedSteps.getAttribute('aria-label'), 'From Base64');
+  }
+
+  async function expectNoFailure() {
+    await alert.waitFor({ state: 'detached' });
+    assert.match(await status.innerText(), /0 errors/);
+    assert.doesNotMatch(await status.innerText(), /Failed/);
+    assert.equal(await failedSteps.count(), 0);
+  }
+
+  await failFirstStep();
+  await input.fill(gzip.toString('base64'));
+  await expectNoFailure();
+  await run.click();
+  await output.getByText('World', { exact: true }).waitFor();
+
+  await failFirstStep();
+  const grip = page.getByRole('button', { name: /^From Base64, step 1 of 2/ });
+  await grip.press('ArrowDown');
+  await page.getByRole('button', { name: /^Gunzip, step 1 of 2/ }).waitFor();
+  await expectNoFailure();
+  await run.click();
+  await alert.waitFor();
+  assert.match(await alert.innerText(), /Step 1 \(Gunzip\) failed/);
+  assert.equal(await failedSteps.getAttribute('aria-label'), 'Gunzip');
+  assert.deepEqual(await page.pageErrors(), []);
+});
