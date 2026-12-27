@@ -4,7 +4,8 @@ import pin from './sdk.json' with { type: 'json' };
 
 export const sdkFile = new URL('./dist/decodebox.mjs', import.meta.url);
 export const sdkByteLimit = 8 * 1024 * 1024;
-export const officialSdkUrl = 'https://decodebox.owasp.org/sdk/decodebox.mjs';
+export const officialSdkUrl =
+  `https://decodebox.owasp.org/sdk/v1/${pin.engineVersion}/decodebox.mjs`;
 
 export function checkSize(size) {
   if (size > sdkByteLimit) throw new Error('SDK exceeds 8 MiB');
