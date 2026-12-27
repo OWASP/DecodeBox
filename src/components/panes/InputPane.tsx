@@ -10,6 +10,7 @@ import { Pane } from './Pane';
 
 export function InputPane() {
   const input = useStore((s) => s.input);
+  const fileName = useStore((s) => s.inputFileName);
   const inputEncoding = useStore((s) => s.inputEncoding);
   const setInput = useStore((s) => s.setInput);
   const setInputEncoding = useStore((s) => s.setInputEncoding);
@@ -19,13 +20,17 @@ export function InputPane() {
 
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let text = '';
-    const chunk = 8192;
-    for (let i = 0; i < bytes.length; i += chunk) {
-      text += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let text = '';
+      const chunk = 8192;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        text += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      setInput(text, 'Raw bytes', file.name);
+    } finally {
+      if (fileInput.current) fileInput.current.value = '';
     }
-    setInput(text, 'Raw bytes');
   };
 
   return (
@@ -43,7 +48,11 @@ export function InputPane() {
           <IconButton label={t.input.loadFile} onClick={() => fileInput.current?.click()}>
             <FileUp size={13} aria-hidden="true" />
           </IconButton>
-          <IconButton label={t.input.clear} onClick={clearInput} disabled={input.length === 0}>
+          <IconButton
+            label={t.input.clear}
+            onClick={clearInput}
+            disabled={input.length === 0 && !fileName}
+          >
             <X size={13} aria-hidden="true" />
           </IconButton>
         </>
@@ -69,6 +78,12 @@ export function InputPane() {
         }}
         className="relative flex min-h-0 flex-1 flex-col"
       >
+        {fileName && (
+          <span className="shrink-0 truncate px-3 font-mono text-micro text-muted" title={fileName}>
+            <span className="sr-only">{t.input.loadedFile} </span>
+            <bdi>{fileName}</bdi>
+          </span>
+        )}
         <textarea
           id="decodebox-input"
           value={input}
@@ -79,7 +94,10 @@ export function InputPane() {
           autoCapitalize="off"
           aria-label={t.input.title}
           placeholder={t.input.placeholder}
-          className="min-h-0 w-full flex-1 resize-none bg-transparent p-3 font-mono text-[0.875rem] leading-[1.75] outline-hidden placeholder:text-faint"
+          className={cx(
+            'min-h-0 w-full flex-1 resize-none bg-transparent px-3 pb-3 font-mono text-[0.875rem] leading-[1.75] outline-hidden placeholder:text-faint',
+            fileName ? 'pt-1' : 'pt-3',
+          )}
         />
 
         {dragging && (

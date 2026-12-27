@@ -180,6 +180,7 @@ export const t = {
     placeholder: 'Paste anything — Base64, hex, a JWT, a URL-encoded payload, a hexdump…',
     clear: 'Clear the input',
     loadFile: 'Load a file',
+    loadedFile: 'Loaded file:',
     drop: 'Drop to load',
     encoding: 'Read typed input as',
     encodingHint:
