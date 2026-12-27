@@ -1,4 +1,4 @@
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bake, listOperations, type OperationDef, type RecipeStep } from '../../src/engine';
 import { decodeShare, encodeShare, reviewShare, MAX_SHARE_BYTES, ShareTooLargeError } from '../../src/lib/share';
@@ -46,6 +46,37 @@ describe('share links', () => {
       ['s1', new Set(['Key'])],
       ['s2', new Set(['Passphrase'])],
     ]));
+  });
+
+  it('clears every shared copy of a key across AES and arithmetic steps', async () => {
+    const all = await ops();
+    const recipe = await steps('aes-decrypt', 'add', 'and', 'or', 'sub');
+    expect(reviewShare(recipe, all).size).toBe(0);
+
+    const key = '0123456789abcdef'.repeat(2);
+    for (const step of recipe) step.args[0]!.value = key;
+    recipe[0]!.args[1]!.value = 'abcd';
+    recipe[2]!.disabled = true;
+    recipe[2]!.args[0]!.toggleValue = 'UTF-8';
+    const original = structuredClone(recipe);
+
+    const review = reviewShare(recipe, all);
+    const link = await encodeShare(recipe, all, undefined, review);
+    const payload = inflateRawSync(Buffer.from(link.slice('#s='.length), 'base64url'));
+    expect(payload.includes(key)).toBe(false);
+    expect(review).toEqual(new Map(recipe.map(({ uid }) => [uid, new Set(['Key'])])));
+
+    const restored = await decodeShare(link, all);
+    expect(restored?.steps).toMatchObject(recipe.map(({ opId, disabled, args }) => ({
+      opId,
+      disabled,
+      args: args.map(({ name, value, toggleValue }) => ({
+        name,
+        value: name === 'Key' ? '' : value,
+        toggleValue,
+      })),
+    })));
+    expect(recipe).toEqual(original);
   });
 
   it('combines identifier-only findings and restores only the other settings', async () => {
