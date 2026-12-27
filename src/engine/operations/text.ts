@@ -201,6 +201,7 @@ export const textOperations: Operation[] = [
     args: [
       { name: 'Search', type: 'string', value: '' },
       { name: 'Type', type: 'option', value: 'Simple string', options: ['Simple string', 'Regex'] },
+      { name: 'Case insensitive', type: 'boolean', value: false },
     ],
     run: (input, args) => {
       const search = String(arg(args, 'Search', ''));
@@ -209,7 +210,8 @@ export const textOperations: Operation[] = [
         arg(args, 'Type', 'Simple string') === 'Regex'
           ? search
           : search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return String((input.match(buildRegex(pattern, 'g')) ?? []).length);
+      const flags = arg(args, 'Case insensitive', false) ? 'gi' : 'g';
+      return String((input.match(buildRegex(pattern, flags)) ?? []).length);
     },
   },
   {

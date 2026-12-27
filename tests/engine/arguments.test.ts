@@ -153,6 +153,19 @@ describe('Sort', () => {
     const rest = '12px\n\ntext\n \t';
     expect(run('sort', input, { Order: 'Numeric' })).toBe('-1\n0\n 2.5 \n' + rest);
     expect(run('sort', input, { Order: 'Numeric', Reverse: true })).toBe(' 2.5 \n0\n-1\n' + rest);
+describe('Count occurrences', () => {
+  it.each(['Simple string', 'Regex'])('ignores case only when enabled in %s mode', (type) => {
+    const input = 'Error error ERROR';
+    const args = { Search: 'error', Type: type };
+    expect(run('count-occurrences', input, args)).toBe('1');
+    expect(run('count-occurrences', input, { ...args, 'Case insensitive': true })).toBe('3');
+  });
+
+  it('keeps dots literal in case-insensitive Simple string searches', () => {
+    const input = 'A.B a.b axb';
+    const args = { Search: 'a.b', 'Case insensitive': true };
+    expect(run('count-occurrences', input, { ...args, Type: 'Simple string' })).toBe('2');
+    expect(run('count-occurrences', input, { ...args, Type: 'Regex' })).toBe('3');
   });
 });
 
@@ -874,6 +887,22 @@ describe('the remaining settings', () => {
 
   it('can escape everything above ASCII', () => {
     expect(run('json-escape', 'café', { 'Escape non-ASCII': true })).toBe('"caf\\u00e9"');
+  });
+
+  it('round-trips surrogate pairs in ASCII-only JSON strings', () => {
+    const input = 'Aé😀';
+    const escaped = run('json-escape', input, { 'Escape non-ASCII': true });
+    expect(escaped).toBe('"A\\u00e9\\ud83d\\ude00"');
+    expect(JSON.parse(escaped)).toBe(input);
+  });
+
+  it('escapes both halves of a surrogate pair without surrounding quotes', () => {
+    expect(run('json-escape', '😀', { 'Escape non-ASCII': true, 'Include the quotes': false }))
+      .toBe('\\ud83d\\ude00');
+  });
+
+  it('leaves non-ASCII characters intact by default', () => {
+    expect(renderText(run('json-escape', 'Aé😀'))).toBe('"Aé😀"');
   });
 
   it('reads UTF-16 in either byte order', () => {

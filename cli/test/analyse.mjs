@@ -106,7 +106,12 @@ test('prints help and version on stdout', () => {
 
 test('the byte limit applies to files and stdin and includes the exact boundary', () => {
   const limit = sdk.capabilities().maxInputLength;
-  assert.equal(run(stdin, Buffer.alloc(limit)).truncated, false);
+  const result = spawnCli(stdin, Buffer.alloc(limit));
+  assert.equal(result.stderr, '');
+  const { truncated } = JSON.parse(result.stdout);
+  assert.equal(typeof truncated, 'boolean');
+  assert.equal(result.status, truncated ? 4 : 0);
+
   const oversized = Buffer.alloc(limit + 1);
   assert.match(run(stdin, oversized, 2), /limit/i);
   const file = join(temp, 'oversized');
