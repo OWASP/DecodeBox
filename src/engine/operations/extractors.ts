@@ -23,6 +23,7 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
   let pairs = 0;
   let repeatedHigh = 0;
   let latinTail = 0;
+  let latinCount = 0;
   for (let i = offset; i <= limit; i += 2) {
     const code = i + 1 < limit ? utf16Unit(input, i) : -1;
     const high = code >= 0xd800 && code <= 0xdbff;
@@ -33,6 +34,7 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
       length++;
       if (length > 1 && !pair && input[i + 1] === input[i - 1]) repeatedHigh++;
       latinTail = code <= 0xff ? latinTail + 1 : 0;
+      if (code <= 0xff) latinCount++;
       if (pair) pairs++;
     } else {
       if (length) {
@@ -44,11 +46,14 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
         }
         const delimiters = stop - i;
         if (code >= 0xd800 && code <= 0xdfff) stop += pair ? 4 : 2;
-        yield { start, end: i, length, pairs, repeatedHigh, latinTail, stop, delimiters };
+        // Two Latin-1 units alone can be formed by a shifted U+xx00
+        // followed by a NUL. Require support elsewhere in a mixed run.
+        const tail = latinCount === length || latinCount >= 3 ? latinTail : 0;
+        yield { start, end: i, length, pairs, repeatedHigh, latinTail: tail, stop, delimiters };
       }
       start = i + (pair ? 4 : 2);
       length = pairs = 0;
-      repeatedHigh = latinTail = 0;
+      repeatedHigh = latinTail = latinCount = 0;
     }
     if (pair) i += 2;
   }
@@ -78,7 +83,8 @@ function* selectedRuns(input: string) {
       const run = side.next;
       if (!run) break;
       const stats = side === even ? a : b;
-      if (stats.stop && run.start > stats.stop) stats.gaps++;
+      // A late first run can also hide a broken unit at the leading edge.
+      if (run.start > (stats.stop || start + 1)) stats.gaps++;
       stats.end = run.end;
       stats.stop = run.stop;
       stats.pairs += run.pairs;
