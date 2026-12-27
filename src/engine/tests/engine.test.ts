@@ -271,10 +271,47 @@ describe('automatic detection regression cases', () => {
     const candidates = await detect('%20%zz');
     expect(candidates.find((c) => c.id === 'url-decode')).toBeUndefined();
   });
+  it('does not detect URL encoding with incomplete percent escapes', async () => {
+    for (const input of ['%20%', '%20%2']) {
+      const candidates = await detect(input);
+      expect(candidates.find((c) => c.id === 'url-decode')).toBeUndefined();
+    }
+  });
 
   it('detects valid URL-encoded input', async () => {
     const candidates = await detect('token=%74%68%65%20%73%65%63%72%65%74');
     expect(candidates.find((c) => c.id === 'url-decode')).toBeDefined();
+  });
+  it('prioritizes Base32 over Base64 for ambiguous input', async () => {
+    const candidates = await detect('JBSWY3DP');
+
+    const base32 = candidates.find((c) => c.id === 'from-base32');
+    const base64 = candidates.find((c) => c.id === 'from-base64');
+
+    expect(base32).toBeDefined();
+    expect(base64).toBeDefined();
+
+    expect(candidates.indexOf(base32!)).toBeLessThan(
+      candidates.indexOf(base64!),
+    );
+
+    expect(base32!.confidence).toBeGreaterThan(base64!.confidence);
+  });
+  it('detects Base64 input with leading, trailing, and embedded whitespace', async () => {
+    const inputs = [
+      'VGhlIHF1aWNrIGJyb3duIGZveA==',
+      ' VGhlIHF1aWNrIGJyb3duIGZveA==',
+      'VGhlIHF1aWNrIGJyb3duIGZveA== ',
+      'VGhl IHF1aWNrIGJyb3duIGZveA==',
+    ];
+
+    for (const input of inputs) {
+      const candidates = await detect(input);
+
+      expect(
+        candidates.some((candidate) => candidate.id === 'from-base64'),
+      ).toBe(true);
+    }
   });
 });
 describe('brute force', () => {
