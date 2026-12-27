@@ -328,7 +328,7 @@ export const passwordHashOperations: Operation[] = [
     category: 'Hashing',
     description: 'Says whether a password matches a bcrypt hash.',
     aliases: ['check password', 'verify bcrypt'],
-    args: [{ name: 'Hash', type: 'string', value: '' }],
+    args: [{ name: 'Hash', sensitive: true, type: 'string', value: '' }],
     run: (input, args) => {
       const parts = parseBcrypt(String(arg(args, 'Hash', '')));
       if (parts.hash === '') throw new OperationError('That hash has no digest to compare against.');

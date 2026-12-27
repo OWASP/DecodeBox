@@ -79,6 +79,7 @@ function keyArgs() {
   return [
     {
       name: 'Key',
+      sensitive: true,
       type: 'toggleString' as const,
       value: '',
       toggleValues: ['Hex', 'UTF-8', 'Base64'],

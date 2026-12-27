@@ -10,6 +10,7 @@ export interface OperationArg {
   toggleValues?: string[];
   toggleValue?: string;
   visibleWhen?: { name: string; value: string };
+  sensitive?: boolean;
   hint?: string;
   min?: number;
   max?: number;

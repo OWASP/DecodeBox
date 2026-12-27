@@ -1,7 +1,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bake, listOperations, type OperationDef, type RecipeStep } from '../../src/engine';
-import { decodeShare, encodeShare, MAX_SHARE_BYTES, ShareTooLargeError } from '../../src/lib/share';
+import { decodeShare, encodeShare, reviewShare, MAX_SHARE_BYTES, ShareTooLargeError } from '../../src/lib/share';
 import { checkText, fromText, toText } from '../../src/lib/recipeText';
 import { loadRecipes } from '../../src/lib/recipes';
 
@@ -30,6 +30,77 @@ function toFragment(bytes: Buffer): string {
 }
 
 describe('share links', () => {
+  it('only flags populated confidential arguments that would be shared', async () => {
+    const all = await ops();
+    const recipe = await steps('rsa-encrypt', 'rsa-decrypt', 'derive-evp-key', 'aes-decrypt');
+    const verifiers = await steps('argon2-compare', 'bcrypt-compare');
+    for (const step of verifiers) step.args[0]!.value = 'fixture';
+    expect(reviewShare(verifiers, all).size).toBe(2);
+    expect(reviewShare([], all).size).toBe(0);
+    expect(reviewShare(recipe, all).size).toBe(0);
+    recipe[0]!.args[0]!.value = 'public';
+    recipe[1]!.args[0]!.value = 'private';
+    recipe[2]!.args[0]!.value = '  ';
+    recipe[3]!.args = [];
+    expect(reviewShare(recipe, all)).toEqual(new Map([
+      ['s1', new Set(['Key'])],
+      ['s2', new Set(['Passphrase'])],
+    ]));
+  });
+
+  it('combines identifier-only findings and restores only the other settings', async () => {
+    const all = await ops();
+    const recipe = await steps('aes-decrypt', 'aes-decrypt', 'find-replace', 'rot13');
+    const first = recipe[0]!;
+    first.disabled = true;
+    first.args[0]!.value = 'demo-λ<&';
+    first.args[0]!.toggleValue = 'UTF-8';
+    first.args[1]!.value = 'abcd';
+    first.args[3]!.value = false;
+    recipe[2]!.args.find((arg) => arg.name === 'Replace')!.value = 'fixture';
+    recipe[3]!.args[3]!.value = 0;
+    const original = structuredClone(recipe);
+    const pattern = { stepId: 's2', argumentId: 'Replace' };
+    const findings = reviewShare(recipe, all, [
+      pattern, pattern, { stepId: 's0', argumentId: 'Key' },
+    ]);
+    expect(findings).toEqual(new Map([
+      ['s0', new Set(['Key'])],
+      ['s2', new Set(['Replace'])],
+    ]));
+    const link = await encodeShare(recipe, all, 'input', findings);
+    const restored = await decodeShare(link, all);
+    expect(restored?.input).toBe('input');
+    expect(restored?.steps.map((step) => step.opId)).toEqual(recipe.map((step) => step.opId));
+    expect(restored?.steps[0]?.disabled).toBe(true);
+    expect(restored?.steps[0]?.args.map((arg) => arg.value)).toEqual(['', 'abcd', 'AES-GCM', false]);
+    expect(restored?.steps[0]?.args[0]?.toggleValue).toBe('UTF-8');
+    expect(restored?.steps[2]?.args.find((arg) => arg.name === 'Replace')?.value).toBe('');
+    expect(restored?.steps[3]?.args[3]?.value).toBe(0);
+    expect(recipe).toEqual(original);
+  });
+
+  it('clears pattern matches even with a nonempty default and drops invalid formats', async () => {
+    const all = await ops();
+    const recipe = await steps('find-replace', 'aes-decrypt', 'jwt-sign');
+    const find = recipe[0]!;
+    find.args[0]!.value = 'fixture';
+    find.args[1]!.value = 'fixture';
+    const patterns = ['Find', 'Replace'].map((argumentId) => ({ stepId: find.uid, argumentId }));
+    expect(reviewShare([find], all, patterns).get(find.uid)).toEqual(new Set(['Find', 'Replace']));
+    const jwt = recipe[2]!;
+    jwt.args.find((arg) => arg.name === 'Header')!.value = 'fixture';
+    patterns.push({ stepId: jwt.uid, argumentId: 'Header' });
+    const key = recipe[1]!.args[0]!;
+    key.value = key.toggleValue = 'fixture';
+    const link = await encodeShare(recipe, all, undefined, reviewShare(recipe, all, patterns));
+    const restored = await decodeShare(link, all);
+    expect(restored?.steps[1]?.args[0]?.toggleValue).toBe('Hex');
+    expect(restored?.steps[2]?.args.find((arg) => arg.name === 'Header')).toMatchObject({
+      value: '', hint: 'Removed from shared copy',
+    });
+  });
+
   it('round-trips a recipe', async () => {
     const all = await ops();
     const original = await steps('from-base64', 'gunzip', 'json-beautify');

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
-import { encodeShare, ShareTooLargeError, shareUrl } from '../../lib/share';
+import { encodeShare, reviewShare, ShareTooLargeError, shareUrl } from '../../lib/share';
 import { Button } from './primitives';
 import { Dialog } from './Dialog';
 
@@ -31,6 +31,9 @@ export function ShareDialog() {
     };
   }, []);
 
+  const review = useMemo(() => reviewShare(steps, operations), [steps, operations]);
+  const [approved, setApproved] = useState<typeof review>();
+  const needsReview = review.size > 0 && approved !== review;
   const request = useMemo(
     () => ({ steps, operations, input: includeInput ? input : undefined }),
     [steps, operations, input, includeInput],
@@ -43,8 +46,9 @@ export function ShareDialog() {
   const copied = url !== '' && copiedUrl === url;
 
   useEffect(() => {
+    if (needsReview) return;
     let cancelled = false;
-    encodeShare(request.steps, request.operations, request.input).then(
+    encodeShare(request.steps, request.operations, request.input, review).then(
       (fragment) => {
         if (!cancelled) setResult({ request, url: shareUrl(fragment), error: '' });
       },
@@ -61,7 +65,7 @@ export function ShareDialog() {
     return () => {
       cancelled = true;
     };
-  }, [request]);
+  }, [request, review, needsReview]);
 
   const copy = async () => {
     const requestId = ++copyRequestId.current;
@@ -80,13 +84,49 @@ export function ShareDialog() {
     }
   };
 
+  const dialog = {
+    title: t.share.title,
+    subtitle: t.share.subtitle,
+    closeLabel: t.common.close,
+    onClose: () => setDialog(null),
+  };
+
+  if (needsReview) {
+    return (
+      <Dialog key="review" {...dialog}>
+        <p
+          role="alert"
+          className="flex items-center gap-2 text-xs2"
+          style={{ color: 'var(--amber)' }}
+        >
+          <TriangleAlert size={14} aria-hidden="true" className="shrink-0" />
+          <span dir="auto">{t.share.sensitive}</span>
+        </p>
+        <p dir="auto" className="mt-2 text-micro text-muted">{t.share.review}</p>
+        <ul className="mt-3 space-y-1 text-xs2 wrap-anywhere">
+          {steps.map((step, index) => {
+            const names = review.get(step.uid);
+            if (!names) return null;
+            const op = operations.find((o) => o.id === step.opId);
+            return (
+              <li key={step.uid} dir="auto">
+                {index + 1}. {op?.name} — {[...names].join(', ')}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button onClick={dialog.onClose}>{t.share.cancel}</Button>
+          <Button variant="primary" onClick={() => setApproved(review)}>
+            {t.share.sanitize}
+          </Button>
+        </div>
+      </Dialog>
+    );
+  }
+
   return (
-    <Dialog
-      title={t.share.title}
-      subtitle={t.share.subtitle}
-      closeLabel={t.common.close}
-      onClose={() => setDialog(null)}
-    >
+    <Dialog {...dialog}>
       <label className="flex cursor-pointer items-start gap-2.5">
         <input
           type="checkbox"

@@ -180,7 +180,7 @@ export const classicalOperations: Operation[] = [
     category: 'Encryption / Encoding',
     description: 'Enciphers with the Bifid square, which spreads each letter over two.',
     aliases: ['bifid', 'polybius'],
-    args: [{ name: 'Keyword', type: 'string', value: '' }],
+    args: [{ name: 'Keyword', sensitive: true, type: 'string', value: '' }],
     run: (input, args) => {
       const square = polybiusSquare(checkKeyword(String(arg(args, 'Keyword', ''))));
       const rows: number[] = [];
@@ -222,7 +222,7 @@ export const classicalOperations: Operation[] = [
     category: 'Encryption / Encoding',
     description: 'Deciphers Bifid text with the same keyword.',
     aliases: ['bifid decode'],
-    args: [{ name: 'Keyword', type: 'string', value: '' }],
+    args: [{ name: 'Keyword', sensitive: true, type: 'string', value: '' }],
     run: (input, args) => {
       const square = polybiusSquare(checkKeyword(String(arg(args, 'Keyword', ''))));
       const coordinates: number[] = [];
