@@ -569,6 +569,7 @@ export const tlsOperations: Operation[] = [
     name: 'Protobuf Decode',
     category: 'Networking',
     description: 'Decodes a Protobuf message into its field numbers, wire types and values.',
+    codec: { directions: ['decode'] },
     aliases: ['protocol buffers', 'protobuf', 'grpc'],
     args: [
       {
@@ -592,6 +593,7 @@ export const tlsOperations: Operation[] = [
     name: 'Protobuf Encode',
     category: 'Networking',
     description: 'Encodes a list of field numbers, wire types and values as Protobuf.',
+    codec: { directions: ['encode'] },
     aliases: ['protobuf encode', 'protocol buffers encode'],
     args: [],
     run: (input) => {

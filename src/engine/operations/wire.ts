@@ -77,6 +77,7 @@ export const wireOperations: Operation[] = [
     name: 'To Hex Content',
     category: 'Data format',
     description: 'Writes non-alphanumeric bytes as pipe-delimited hex, the notation Snort uses.',
+    codec: { directions: ['encode'] },
     aliases: ['snort', 'hex content encode', 'pipe hex'],
     args: [
       {
@@ -125,6 +126,7 @@ export const wireOperations: Operation[] = [
     name: 'From Hex Content',
     category: 'Data format',
     description: 'Expands pipe-delimited hex back into raw bytes.',
+    codec: { directions: ['decode'] },
     aliases: ['snort decode', 'hex content decode'],
     args: [],
     run: (input) => {
@@ -157,6 +159,7 @@ export const wireOperations: Operation[] = [
     name: 'PEM to Hex',
     category: 'Data format',
     description: 'Extracts the DER bytes from every PEM block and prints them as hex.',
+    codec: { directions: ['decode'] },
     aliases: ['pem decode', 'certificate to hex', 'der'],
     args: [],
     run: (input) => {
@@ -193,6 +196,7 @@ export const wireOperations: Operation[] = [
     name: 'Hex to PEM',
     category: 'Data format',
     description: 'Wraps hex-encoded DER bytes in a PEM header and footer.',
+    codec: { directions: ['encode'] },
     aliases: ['pem encode', 'der to pem'],
     args: [{ name: 'Header string', type: 'string', value: 'CERTIFICATE' }],
     run: (input, args) => {
@@ -265,6 +269,7 @@ export const wireOperations: Operation[] = [
     name: 'MIME Decoding',
     category: 'Data format',
     description: 'Decodes RFC 2047 encoded words in mail headers back into text.',
+    codec: { directions: ['decode'] },
     aliases: ['encoded word', 'rfc2047', 'email header'],
     args: [],
     run: (input) => {
@@ -308,6 +313,7 @@ export const wireOperations: Operation[] = [
     name: 'Caret/M-decode',
     category: 'Data format',
     description: 'Decodes the caret and M- notation cat -v and sendmail use for control bytes.',
+    codec: { directions: ['decode'] },
     aliases: ['cat -v', 'm-notation', 'control characters'],
     args: [],
     run: (input) => {

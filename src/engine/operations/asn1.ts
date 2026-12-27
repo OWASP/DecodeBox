@@ -565,6 +565,7 @@ export const asn1Operations: Operation[] = [
     name: 'Hex to Object Identifier',
     category: 'Public Key',
     description: 'Decodes the DER encoding of an object identifier into dotted form.',
+    codec: { directions: ['decode'] },
     aliases: ['oid decode', 'object id'],
     args: [ASN1_FORMAT_ARG],
     run: (input, args) => {
@@ -580,6 +581,7 @@ export const asn1Operations: Operation[] = [
     name: 'Object Identifier to Hex',
     category: 'Public Key',
     description: 'Encodes a dotted object identifier as its DER bytes.',
+    codec: { directions: ['encode'] },
     aliases: ['oid encode'],
     args: [],
     run: (input) => hex(encodeOid(input)),
