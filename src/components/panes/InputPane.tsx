@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { FileUp, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { encodeInput, formatBytes, INPUT_ENCODINGS } from '../../engine';
@@ -10,25 +10,13 @@ import { Pane } from './Pane';
 
 export function InputPane() {
   const input = useStore((s) => s.input);
+  const fileName = useStore((s) => s.inputFileName);
   const inputEncoding = useStore((s) => s.inputEncoding);
   const setInput = useStore((s) => s.setInput);
   const setInputEncoding = useStore((s) => s.setInputEncoding);
   const clearInput = useStore((s) => s.clearInput);
   const [dragging, setDragging] = useState(false);
-  const [fileName, setFileName] = useState<string | null>(null);
-  const loadedInput = useRef<string | null>(null);
-  const previousInput = useRef(input);
   const fileInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (input !== previousInput.current) {
-      if (input !== loadedInput.current) {
-        loadedInput.current = null;
-        setFileName(null);
-      }
-      previousInput.current = input;
-    }
-  }, [input]);
 
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
@@ -39,9 +27,7 @@ export function InputPane() {
       for (let i = 0; i < bytes.length; i += chunk) {
         text += String.fromCharCode(...bytes.subarray(i, i + chunk));
       }
-      loadedInput.current = text;
-      setFileName(file.name);
-      setInput(text, 'Raw bytes');
+      setInput(text, 'Raw bytes', file.name);
     } finally {
       if (fileInput.current) fileInput.current.value = '';
     }
@@ -55,12 +41,6 @@ export function InputPane() {
         <span className="flex items-center gap-2 font-mono text-micro text-faint">
           <span>{formatBytes(encodeInput(input, inputEncoding).length)}</span>
           {input.length > 0 && <span>{t.status.lines(input.split('\n').length)}</span>}
-          {fileName && (
-            <span className="max-w-[12rem] truncate" title={fileName}>
-              <span className="sr-only">{t.input.loadedFile} </span>
-              {fileName}
-            </span>
-          )}
         </span>
       }
       actions={
@@ -70,12 +50,8 @@ export function InputPane() {
           </IconButton>
           <IconButton
             label={t.input.clear}
-            onClick={() => {
-              loadedInput.current = null;
-              setFileName(null);
-              clearInput();
-            }}
-            disabled={input.length === 0}
+            onClick={clearInput}
+            disabled={input.length === 0 && !fileName}
           >
             <X size={13} aria-hidden="true" />
           </IconButton>
@@ -102,21 +78,26 @@ export function InputPane() {
         }}
         className="relative flex min-h-0 flex-1 flex-col"
       >
+        {fileName && (
+          <span className="shrink-0 truncate px-3 font-mono text-micro text-muted" title={fileName}>
+            <span className="sr-only">{t.input.loadedFile} </span>
+            <bdi>{fileName}</bdi>
+          </span>
+        )}
         <textarea
           id="decodebox-input"
           value={input}
-          onChange={(e) => {
-            loadedInput.current = null;
-            setFileName(null);
-            setInput(e.target.value);
-          }}
+          onChange={(e) => setInput(e.target.value)}
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
           aria-label={t.input.title}
           placeholder={t.input.placeholder}
-          className="min-h-0 w-full flex-1 resize-none bg-transparent p-3 font-mono text-[0.875rem] leading-[1.75] outline-hidden placeholder:text-faint"
+          className={cx(
+            'min-h-0 w-full flex-1 resize-none bg-transparent px-3 pb-3 font-mono text-[0.875rem] leading-[1.75] outline-hidden placeholder:text-faint',
+            fileName ? 'pt-1' : 'pt-3',
+          )}
         />
 
         {dragging && (
