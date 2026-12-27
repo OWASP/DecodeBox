@@ -21,7 +21,8 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
   let start = offset;
   let length = 0;
   let pairs = 0;
-  let uniform = true;
+  let repeatedHigh = 0;
+  let latinTail = 0;
   for (let i = offset; i <= limit; i += 2) {
     const code = i + 1 < limit ? utf16Unit(input, i) : -1;
     const high = code >= 0xd800 && code <= 0xdbff;
@@ -30,7 +31,8 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
     const char = pair ? String.fromCharCode(code, next) : String.fromCharCode(code);
     if (code >= 32 && !/[\p{C}\p{Zl}\p{Zp}]/u.test(char)) {
       length++;
-      if (input[i + 1] !== input[start + 1]) uniform = false;
+      if (length > 1 && !pair && input[i + 1] === input[i - 1]) repeatedHigh++;
+      latinTail = code <= 0xff ? latinTail + 1 : 0;
       if (pair) pairs++;
     } else {
       if (length) {
@@ -42,24 +44,24 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
         }
         const delimiters = stop - i;
         if (code >= 0xd800 && code <= 0xdfff) stop += pair ? 4 : 2;
-        yield { start, end: i, length, pairs, uniform, stop, delimiters };
+        yield { start, end: i, length, pairs, repeatedHigh, latinTail, stop, delimiters };
       }
       start = i + (pair ? 4 : 2);
       length = pairs = 0;
-      uniform = true;
+      repeatedHigh = latinTail = 0;
     }
     if (pair) i += 2;
   }
 }
 
-function* selectedRuns(input: string, min: number) {
+function* selectedRuns(input: string) {
   const cursor = (offset: number) => {
     const runs = utf16Runs(input, offset);
     return { runs, next: runs.next().value };
   };
   const summary = () => ({
-    end: 0, stop: 0, pairs: 0, gaps: 0, uniform: 0, breaks: 0,
-    delimiters: 0, zeroHigh: 0, length: 0, matches: 0,
+    end: 0, stop: 0, pairs: 0, gaps: 0, repeatedHigh: 0, breaks: 0,
+    delimiters: 0, latinTail: 0, length: 0,
   });
   let even = cursor(0);
   let odd = cursor(1);
@@ -81,28 +83,42 @@ function* selectedRuns(input: string, min: number) {
       stats.stop = run.stop;
       stats.pairs += run.pairs;
       stats.length += run.length;
-      if (run.length >= min) stats.matches++;
       if (run.length > 1) {
         if (run.delimiters) stats.delimiters += run.delimiters;
         else if (run.stop > run.end) stats.breaks++;
-        if (run.uniform) {
-          stats.uniform += run.length;
-          if (input.charCodeAt(run.start + 1) === 0) stats.zeroHigh += run.length;
+        // Mixed scripts can change the high byte mid-run. Require more
+        // than one coincidence, and give fully uniform runs a tie-break.
+        if (run.repeatedHigh >= 2) {
+          stats.repeatedHigh += run.repeatedHigh === run.length - 1 ? run.length : run.repeatedHigh;
         }
+        if (run.latinTail >= 2) stats.latinTail += run.latinTail;
       }
       end = Math.max(end, run.end);
       side.next = side.runs.next().value;
     } while ((even.next && even.next.start < end) || (odd.next && odd.next.start < end));
 
-    // A one-byte edge difference can be a truncated unit. Prefer structural
-    // evidence and keep the earliest offset when both readings are plausible.
+    // A shifted delimiter can borrow the last high byte of the string.
+    // Prefer the later boundary unless it clips the next printable run.
+    let boundary = 0;
+    if (a.stop > a.end && b.stop > b.end) {
+      boundary = a.stop - b.stop;
+      if (even.next?.start === a.stop && odd.next?.start === b.stop) {
+        const continuation = even.next.end - odd.next.end;
+        if (continuation > 1 && !odd.next.delimiters) boundary = continuation;
+        if (continuation < -1 && !even.next.delimiters) boundary = continuation;
+      }
+    }
+
+    // Resolve alignment independently of the minimum length. Raising the
+    // threshold must only filter results, never switch to a shifted reading.
     const rank =
       a.pairs - b.pairs || b.gaps - a.gaps ||
       (Math.abs(a.end - b.end) > 1 ? a.end - b.end : 0) ||
-      a.uniform - b.uniform || a.zeroHigh - b.zeroHigh ||
+      a.latinTail - b.latinTail ||
+      boundary ||
+      a.repeatedHigh - b.repeatedHigh ||
       a.delimiters - b.delimiters || a.breaks - b.breaks ||
-      (a.stop > a.end && b.stop > b.end ? b.stop - a.stop : a.length - b.length) ||
-      a.matches - b.matches;
+      a.length - b.length;
     const winner = rank === 0 ? start % 2 : rank > 0 ? 0 : 1;
     yield* utf16Runs(input, start % 2 === winner ? start : start + 1, end);
 
@@ -115,7 +131,7 @@ function* selectedRuns(input: string, min: number) {
 
 function extractUtf16(input: string, min: number): string {
   const output: string[] = [];
-  for (const run of selectedRuns(input, min)) {
+  for (const run of selectedRuns(input)) {
     if (run.length < min) continue;
     if (output.length) output.push('\n');
     let chunk = '';
