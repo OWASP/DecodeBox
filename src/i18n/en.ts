@@ -365,6 +365,11 @@ export const t = {
     includeInputHint: 'Off by default, so the link carries only the recipe.',
     inputWarning:
       'The input becomes part of the URL. Links get logged by proxies, chat clients and browser history — do not do this with credentials or live samples.',
+    sensitive: 'This recipe may contain sensitive data.',
+    review: 'A sanitized copy clears the fields below. Review the rest of the recipe before sharing.',
+    sanitize: 'Share sanitized copy',
+    cancel: 'Cancel',
+    removed: 'Removed from shared copy',
     link: 'Link',
     copy: 'Copy',
     copied: 'Copied',

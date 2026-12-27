@@ -16,7 +16,7 @@ const IO_FORMATS = ['Raw', 'Hex'];
 
 export function cipherArgs(ivName = 'IV'): OperationArg[] {
   return [
-    { name: 'Key', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+    { name: 'Key', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
     { name: ivName, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
     { name: 'Mode', type: 'option', value: 'CBC', options: BLOCK_MODES },
     { name: 'Input', type: 'option', value: 'Raw', options: IO_FORMATS },
@@ -530,7 +530,7 @@ export const blockCipherOperations: Operation[] = [
     description: 'Encrypts the whole message at once with XXTEA.',
     aliases: ['xxtea', 'corrected block tea'],
     args: [
-      { name: 'Key', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+      { name: 'Key', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
     ],
     run: (input, args) => {
       const key = readWords(keyFrom(args), 4, 'XXTEA');
@@ -545,7 +545,7 @@ export const blockCipherOperations: Operation[] = [
     description: 'Decrypts an XXTEA message.',
     aliases: ['xxtea decrypt'],
     args: [
-      { name: 'Key', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+      { name: 'Key', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
     ],
     run: (input, args) => {
       const key = readWords(keyFrom(args), 4, 'XXTEA');

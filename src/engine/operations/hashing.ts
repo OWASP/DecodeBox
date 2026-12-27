@@ -158,6 +158,7 @@ export const hashingOperations: Operation[] = [
     args: [
       {
         name: 'Key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: ['UTF-8', 'Hex'],

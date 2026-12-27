@@ -267,6 +267,7 @@ export const blake3Operations: Operation[] = [
       },
       {
         name: 'Key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: ['Hex', 'UTF-8'],

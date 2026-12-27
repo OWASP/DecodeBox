@@ -16,7 +16,7 @@ const IO_FORMATS = ['Raw', 'Hex'];
 
 function cipherArgs(extra: OperationArg[] = []): OperationArg[] {
   return [
-    { name: 'Key', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+    { name: 'Key', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
     { name: 'IV', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
     ...extra,
     { name: 'Mode', type: 'option', value: 'CBC', options: BLOCK_MODES },

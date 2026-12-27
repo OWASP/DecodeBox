@@ -208,6 +208,7 @@ function keyArgument(args: OperationArg[]): Uint8Array {
 
 const KEY_ARG: OperationArg = {
   name: 'Key',
+  sensitive: true,
   type: 'toggleString',
   value: '',
   toggleValues: KEY_FORMATS,
