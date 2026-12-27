@@ -340,7 +340,6 @@ export const numberOperations: Operation[] = [
     name: 'Text-Integer Conversion',
     category: 'Data format',
     description: 'Converts between text and the big integer formed by its bytes.',
-    codec: { directions: ['encode', 'decode'] },
     aliases: ['text to integer', 'integer to text', 'bigint'],
     args: [
       {
