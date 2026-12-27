@@ -115,7 +115,7 @@ export function OutputPane() {
   };
 
   const download = () => {
-    const signature = matchSignature(bytes);
+    const signature = bytes.length < 4 ? null : matchSignature(bytes);
     const extension = signature ? signature.extension : json ? 'json' : 'txt';
 
     const blob = new Blob([new Uint8Array(bytes)], {

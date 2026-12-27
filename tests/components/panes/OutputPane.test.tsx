@@ -338,3 +338,52 @@ it('preserves raw binary bytes (0xe9) in header count and download', async () =>
     vi.unstubAllGlobals();
   }
 });
+
+it('keeps .txt extension when downloading short text matching 2- or 3-byte signatures', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let downloadName = '';
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-short');
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const clickSpy = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      downloadName = this.download;
+    });
+
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const initial = useStore.getState();
+
+  try {
+    for (const sample of ['MZ', 'BM', 'BZh']) {
+      downloadName = '';
+      await act(() => {
+        useStore.setState({
+          steps: [{ uid: 'step-1', opId: 'from-hex', args: [], disabled: false }],
+          bakeResult: {
+            output: sample,
+            outputType: 'text',
+            byteLength: sample.length,
+            durationMs: 1,
+            completedOperations: [],
+          },
+        });
+        root.render(<OutputPane />);
+      });
+
+      const downloadBtn = container.querySelector<HTMLButtonElement>(
+        `[aria-label="${t.output.download}"]`,
+      )!;
+      act(() => downloadBtn.click());
+
+      expect(downloadName, sample).toBe('decodebox-output.txt');
+    }
+  } finally {
+    act(() => root.unmount());
+    useStore.setState(initial, true);
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
