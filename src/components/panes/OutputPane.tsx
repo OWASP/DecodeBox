@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { fileSignatureOf, formatBytes, imageMimeOf, renderText } from '../../engine';
@@ -12,14 +12,15 @@ import { DetectionStrip } from './DetectionStrip';
 import { HashBand } from './HashBand';
 import { Pane } from './Pane';
 
-function isJson(text: string): boolean {
+function formatJson(text: string): { json: boolean; pretty: string } {
   const trimmed = text.trim();
-  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return false;
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+    return { json: false, pretty: text };
+  }
   try {
-    JSON.parse(trimmed);
-    return true;
+    return { json: true, pretty: JSON.stringify(JSON.parse(trimmed), null, 2) };
   } catch {
-    return false;
+    return { json: false, pretty: text };
   }
 }
 
@@ -40,23 +41,49 @@ export function OutputPane() {
 
   const [wrap, setWrap] = useState(true);
   const [copied, setCopied] = useState(false);
+  const mounted = useRef(true);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyRequestId = useRef(0);
+  const activeCopyId = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (copyTimer.current !== undefined) {
+        clearTimeout(copyTimer.current);
+        copyTimer.current = undefined;
+      }
+    };
+  }, []);
 
   const activeLayer = chain.find((l) => l.id === activeLayerId) ?? chain[chain.length - 1];
   const output = steps.length > 0 ? (result?.output ?? '') : (activeLayer?.output ?? '');
   const source = steps.length > 0 ? 'recipe' : 'detection';
 
-  const shown = renderText(output);
+  const shown = useMemo(() => renderText(output), [output]);
 
-  const dataUri = /^data:image\/[a-z0-9.+-]+;base64,/i.test(shown.trim());
-  const rawImage = dataUri ? null : imageMimeOf(output);
-  const isImage = dataUri || rawImage !== null;
-  const imageSource = dataUri
-    ? shown.trim()
-    : rawImage
-      ? `data:${rawImage};base64,${btoa(output)}`
-      : '';
-  const json = !isImage && isJson(shown);
-  const pretty = json ? JSON.stringify(JSON.parse(shown.trim()), null, 2) : shown;
+  const { isImage, imageSource } = useMemo(() => {
+    const dataUri = /^data:image\/[a-z0-9.+-]+;base64,/i.test(shown.trim());
+    const rawImage = dataUri ? null : imageMimeOf(output);
+    const detected = dataUri || rawImage !== null;
+    const src = dataUri
+      ? shown.trim()
+      : rawImage
+        ? `data:${rawImage};base64,${btoa(output)}`
+        : '';
+    return { isImage: detected, imageSource: src };
+  }, [output, shown]);
+
+  const { json, pretty } = useMemo(
+    () => (isImage ? { json: false, pretty: shown } : formatJson(shown)),
+    [isImage, shown],
+  );
+
+  const lineCount = useMemo(
+    () => (output.length > 0 && !isImage ? shown.split('\n').length : 0),
+    [output.length, isImage, shown],
+  );
 
   type View = 'raw' | 'hexdump';
   const [view, setView] = useState<View>('raw');
@@ -64,11 +91,26 @@ export function OutputPane() {
   const hexdump = useMemo(() => (view === 'hexdump' ? hexdumpOf(output) : ''), [view, output]);
 
   const copy = async () => {
+    const requestId = ++copyRequestId.current;
+    const text = shown;
     try {
-      await navigator.clipboard.writeText(shown);
+      await navigator.clipboard.writeText(text);
+      if (!mounted.current || copyRequestId.current !== requestId) return;
+      activeCopyId.current = requestId;
       setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      if (copyTimer.current !== undefined) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => {
+        copyTimer.current = undefined;
+        if (mounted.current && activeCopyId.current === requestId) setCopied(false);
+      }, 1600);
     } catch {
+      if (mounted.current && copyRequestId.current === requestId) {
+        if (copyTimer.current !== undefined) {
+          clearTimeout(copyTimer.current);
+          copyTimer.current = undefined;
+        }
+        setCopied(false);
+      }
     }
   };
 
@@ -100,7 +142,7 @@ export function OutputPane() {
             </span>
             <span className="font-mono text-micro tabular-nums text-faint max-sm:hidden">
               {formatBytes(output.length)}
-              {!isImage && ` · ${t.status.lines(shown.split('\n').length)}`}
+              {!isImage && ` · ${t.status.lines(lineCount)}`}
             </span>
             {pausedAt !== null && (
               <span
