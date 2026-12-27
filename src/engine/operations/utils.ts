@@ -27,6 +27,22 @@ function applyCase(input: string, scope: string, upper: boolean): string {
   return flat.replace(boundary, (_m, lead: string, letter: string) => lead + cased(letter));
 }
 
+function sortNumeric(input: string, reverse: boolean): string {
+  const separator = input.match(/\r?\n/)?.[0] ?? '\n';
+  const numbers: { line: string; value: number }[] = [];
+  const others: string[] = [];
+  for (const line of input.split(/\r?\n/)) {
+    const text = line.trim();
+    const value = text === '' ? NaN : Number(text);
+    if (Number.isFinite(value)) numbers.push({ line, value });
+    else others.push(line);
+  }
+
+  // Reverse the comparison, not the result, so equal values keep their input order.
+  numbers.sort((a, b) => (reverse ? b.value - a.value : a.value - b.value));
+  return numbers.map(({ line }) => line).concat(others).join(separator);
+}
+
 export const utilOperations: Operation[] = [
   {
     id: 'jwt-decode',
@@ -217,19 +233,28 @@ export const utilOperations: Operation[] = [
     id: 'sort',
     name: 'Sort',
     category: 'Utils',
-    description: 'Sorts the lines of the input.',
+    description: 'Sorts lines. Numeric order keeps blank and non-numeric lines at the end.',
     aliases: ['order lines'],
     args: [
-      { name: 'Order', type: 'option', value: 'Alphabetical', options: ['Alphabetical', 'Length'] },
+      {
+        name: 'Order',
+        type: 'option',
+        value: 'Alphabetical',
+        options: ['Alphabetical', 'Length', 'Numeric'],
+      },
       { name: 'Reverse', type: 'boolean', value: false },
     ],
     run: (input, args) => {
+      const order = arg(args, 'Order', 'Alphabetical');
+      const reverse = arg(args, 'Reverse', false);
+      if (order === 'Numeric') return sortNumeric(input, reverse);
+
       const lines = input.split('\n');
       const sorted =
-        arg(args, 'Order', 'Alphabetical') === 'Length'
+        order === 'Length'
           ? lines.sort((a, b) => a.length - b.length)
           : lines.sort((a, b) => a.localeCompare(b));
-      return (arg(args, 'Reverse', false) ? sorted.reverse() : sorted).join('\n');
+      return (reverse ? sorted.reverse() : sorted).join('\n');
     },
   },
   {
