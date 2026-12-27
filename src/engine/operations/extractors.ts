@@ -59,7 +59,22 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
   }
 }
 
-function* selectedRuns(input: string) {
+// Only rescan structurally tied regions. A shifted reading of text
+// can introduce symbols in place of letters even with no terminator.
+function isLetterRun(input: string, start: number, end: number): boolean {
+  const offset = start % 2 === end % 2 ? start : start + 1;
+  for (let i = offset; i < end; i += 2) {
+    if (!/[\p{L}\p{Zs}]/u.test(String.fromCharCode(utf16Unit(input, i)))) return false;
+  }
+  return true;
+}
+
+function* selectedRuns(input: string, alignment: string) {
+  if (alignment === 'Even' || alignment === 'Odd') {
+    yield* utf16Runs(input, alignment === 'Even' ? 0 : 1);
+    return;
+  }
+
   const cursor = (offset: number) => {
     const runs = utf16Runs(input, offset);
     return { runs, next: runs.next().value };
@@ -71,7 +86,19 @@ function* selectedRuns(input: string) {
   let even = cursor(0);
   let odd = cursor(1);
 
+  const earlier = () => (even.next?.start ?? Infinity) < (odd.next?.start ?? Infinity) ? even : odd;
+
   while (even.next || odd.next) {
+    // Merge the two streams by byte offset without suppressing overlaps.
+    if (alignment === 'Both') {
+      const side = earlier();
+      const run = side.next;
+      if (!run) break;
+      yield run;
+      side.next = side.runs.next().value;
+      continue;
+    }
+
     // A shifted run can span multiple strings. Compare complete overlapping
     // regions, keeping only a summary and one pending run per alignment.
     const a = summary();
@@ -79,7 +106,7 @@ function* selectedRuns(input: string) {
     const start = Math.min(even.next?.start ?? Infinity, odd.next?.start ?? Infinity);
     let end = start;
     do {
-      const side = (even.next?.start ?? Infinity) < (odd.next?.start ?? Infinity) ? even : odd;
+      const side = earlier();
       const run = side.next;
       if (!run) break;
       const stats = side === even ? a : b;
@@ -117,14 +144,22 @@ function* selectedRuns(input: string) {
 
     // Resolve alignment independently of the minimum length. Raising the
     // threshold must only filter results, never switch to a shifted reading.
-    const rank =
+    let rank =
       a.pairs - b.pairs || b.gaps - a.gaps ||
       (Math.abs(a.end - b.end) > 1 ? a.end - b.end : 0) ||
+      // A uniform script is stronger evidence than two apparent Latin
+      // units at the end of a mixed run shifted into its terminator.
+      (a.latinTail === 2 && b.repeatedHigh === b.length && b.length >= 4 ? -1 : 0) ||
+      (b.latinTail === 2 && a.repeatedHigh === a.length && a.length >= 4 ? 1 : 0) ||
       a.latinTail - b.latinTail ||
       boundary ||
       a.repeatedHigh - b.repeatedHigh ||
       a.delimiters - b.delimiters || a.breaks - b.breaks ||
       a.length - b.length;
+    if (!rank && !a.pairs && (a.delimiters || input[end - 1] !== '\0')) {
+      rank = Number(isLetterRun(input, start, a.end)) -
+        Number(isLetterRun(input, start, b.end));
+    }
     const winner = rank === 0 ? start % 2 : rank > 0 ? 0 : 1;
     yield* utf16Runs(input, start % 2 === winner ? start : start + 1, end);
 
@@ -135,11 +170,12 @@ function* selectedRuns(input: string) {
   }
 }
 
-function extractUtf16(input: string, min: number): string {
+function extractUtf16(input: string, min: number, alignment: string): string {
   const output: string[] = [];
-  for (const run of selectedRuns(input)) {
+  for (const run of selectedRuns(input, alignment)) {
     if (run.length < min) continue;
     if (output.length) output.push('\n');
+    if (alignment === 'Both') output.push(`[${run.start % 2 ? 'Odd' : 'Even'} @ ${run.start}] `);
     let chunk = '';
     for (let i = run.start; i < run.end; i += 2) {
       const code = utf16Unit(input, i);
@@ -257,15 +293,24 @@ export const extractorOperations: Operation[] = [
     id: 'strings',
     name: 'Extract strings',
     category: 'Forensics',
-    description: 'Pulls readable text out of binary data, like the strings utility.',
+    description: 'Pulls readable text out of binary data, like the strings utility. ' +
+      'UTF-16LE estimates alignment by default. Choose Even or Odd to fix the starting byte parity, ' +
+      'or Both to show overlapping runs with zero-based byte offsets.',
     aliases: ['strings', 'printable'],
     args: [
       { name: 'Minimum length', type: 'number', value: 4 },
       { name: 'Encoding', type: 'option', value: 'ASCII', options: ['ASCII', 'UTF-16LE'] },
+      {
+        name: 'Byte Alignment', type: 'option', value: 'Auto',
+        options: ['Auto', 'Even', 'Odd', 'Both'],
+        visibleWhen: { name: 'Encoding', value: 'UTF-16LE' },
+      },
     ],
     run: (input, args) => {
       const min = Math.max(1, Number(arg(args, 'Minimum length', 4)));
-      if (arg(args, 'Encoding', 'ASCII') === 'UTF-16LE') return extractUtf16(input, min);
+      if (arg(args, 'Encoding', 'ASCII') === 'UTF-16LE') {
+        return extractUtf16(input, min, arg(args, 'Byte Alignment', 'Auto'));
+      }
       const found = input.match(new RegExp(`[\\x20-\\x7e]{${min},}`, 'g')) ?? [];
       return found.length ? found.join('\n') : '(no printable runs found)';
     },
