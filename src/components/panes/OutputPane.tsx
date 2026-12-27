@@ -115,7 +115,8 @@ export function OutputPane() {
   };
 
   const download = () => {
-    const signature = bytes.length < 4 ? null : matchSignature(bytes);
+    // Preserve fileSignatureOf's short-text guard even when UTF-8 expands the output.
+    const signature = output.length < 4 ? null : matchSignature(bytes);
     const extension = signature ? signature.extension : json ? 'json' : 'txt';
 
     const blob = new Blob([new Uint8Array(bytes)], {
