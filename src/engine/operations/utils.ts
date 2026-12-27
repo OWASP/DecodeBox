@@ -27,6 +27,55 @@ function applyCase(input: string, scope: string, upper: boolean): string {
   return flat.replace(boundary, (_m, lead: string, letter: string) => lead + cased(letter));
 }
 
+interface NumericLine {
+  line: string;
+  sign: number;
+  magnitude: bigint;
+  digits: string;
+}
+
+function numericLine(line: string): NumericLine | null {
+  let text = line.trim();
+  // Keep the prefixed integer forms accepted by Number, including hex offsets.
+  if (/^0(?:x[\da-f]+|b[01]+|o[0-7]+)$/i.test(text)) text = BigInt(text).toString();
+
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
+  if (!match || (!match[2] && !match[3])) return null;
+
+  const [, sign, whole = '', fraction = '', exponent = '0'] = match;
+  const digits = (whole + fraction).replace(/^0+/, '');
+  if (!digits) return { line, sign: 0, magnitude: 0n, digits: '' };
+
+  // Compare decimal point positions first, then significant digits. For example,
+  // 12.30 and 123e-1 both have magnitude 2 and digits "123". Never expand exponents.
+  const magnitude = BigInt(digits.length - fraction.length) + BigInt(exponent);
+  let end = digits.length;
+  while (digits[end - 1] === '0') end--;
+  return { line, sign: sign === '-' ? -1 : 1, magnitude, digits: digits.slice(0, end) };
+}
+
+function compareNumeric(a: NumericLine, b: NumericLine): number {
+  if (a.sign !== b.sign) return a.sign - b.sign;
+  if (a.magnitude !== b.magnitude) return a.magnitude < b.magnitude ? -a.sign : a.sign;
+  if (a.digits === b.digits) return 0;
+  return a.digits < b.digits ? -a.sign : a.sign;
+}
+
+function sortNumeric(input: string, reverse: boolean): string {
+  const separator = input.match(/\r?\n/)?.[0] ?? '\n';
+  const numbers: NumericLine[] = [];
+  const others: string[] = [];
+  for (const line of input.split(/\r?\n/)) {
+    const number = numericLine(line);
+    if (number) numbers.push(number);
+    else others.push(line);
+  }
+
+  // Reverse the comparison, not the result, so equal values keep their input order.
+  numbers.sort(reverse ? (a, b) => compareNumeric(b, a) : compareNumeric);
+  return numbers.map(({ line }) => line).concat(others).join(separator);
+}
+
 export const utilOperations: Operation[] = [
   {
     id: 'jwt-decode',
@@ -217,19 +266,28 @@ export const utilOperations: Operation[] = [
     id: 'sort',
     name: 'Sort',
     category: 'Utils',
-    description: 'Sorts the lines of the input.',
+    description: 'Sorts lines. Numeric order keeps blank and non-numeric lines at the end.',
     aliases: ['order lines'],
     args: [
-      { name: 'Order', type: 'option', value: 'Alphabetical', options: ['Alphabetical', 'Length'] },
+      {
+        name: 'Order',
+        type: 'option',
+        value: 'Alphabetical',
+        options: ['Alphabetical', 'Length', 'Numeric'],
+      },
       { name: 'Reverse', type: 'boolean', value: false },
     ],
     run: (input, args) => {
+      const order = arg(args, 'Order', 'Alphabetical');
+      const reverse = arg(args, 'Reverse', false);
+      if (order === 'Numeric') return sortNumeric(input, reverse);
+
       const lines = input.split('\n');
       const sorted =
-        arg(args, 'Order', 'Alphabetical') === 'Length'
+        order === 'Length'
           ? lines.sort((a, b) => a.length - b.length)
           : lines.sort((a, b) => a.localeCompare(b));
-      return (arg(args, 'Reverse', false) ? sorted.reverse() : sorted).join('\n');
+      return (reverse ? sorted.reverse() : sorted).join('\n');
     },
   },
   {

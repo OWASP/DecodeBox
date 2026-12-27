@@ -371,7 +371,7 @@ export const argon2Operations: Operation[] = [
     description: 'Checks a password against an encoded Argon2 hash, reading its parameters from it.',
     aliases: ['verify argon2', 'check argon2 password'],
     budgetMs: 60000,
-    args: [{ name: 'Hash', type: 'string', value: '', hint: '$argon2id$v=19$m=...' }],
+    args: [{ name: 'Hash', sensitive: true, type: 'string', value: '', hint: '$argon2id$v=19$m=...' }],
     run: (input, args) => {
       const encoded = String(arg(args, 'Hash', '')).trim();
       const parts = encoded.split('$');

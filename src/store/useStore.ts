@@ -484,11 +484,19 @@ export const useStore = create<State>((set, get) => ({
 
   updateArg: (uid, argName, patch) => {
     set((s) => ({
-      steps: s.steps.map((step) =>
-        step.uid === uid
-          ? { ...step, args: step.args.map((a) => (a.name === argName ? { ...a, ...patch } : a)) }
-          : step,
-      ),
+      steps: s.steps.map((step) => {
+        if (step.uid !== uid) return step;
+        const args = step.args.map((a) => {
+          if (a.name !== argName) return a;
+          if (a.removedFromShare && patch.value !== undefined && patch.value !== a.value) {
+            const op = s.operations.find((o) => o.id === step.opId);
+            const hint = op?.args.find((arg) => arg.name === argName)?.hint;
+            return { ...a, ...patch, removedFromShare: false, hint };
+          }
+          return { ...a, ...patch };
+        });
+        return { ...step, args };
+      }),
     }));
     if (get().autoBake) void get().runRecipe();
     else set({ stale: true });

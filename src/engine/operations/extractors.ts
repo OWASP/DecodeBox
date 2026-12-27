@@ -3,7 +3,8 @@ import { arg, type Operation } from './types';
 
 const URL_RE = /\b(?:https?|ftp):\/\/[^\s<>"'`]+/gi;
 const IPV4_RE = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+// Treat "+" as a word character at the start so the boundary doesn't skip it.
+const EMAIL_RE = /(?<![\w+])[\w+][\w.%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const DOMAIN_RE = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\b/gi;
 const HASH_RE = /\b[0-9a-f]{32}\b|\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b/gi;
 

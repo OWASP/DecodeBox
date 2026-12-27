@@ -127,6 +127,7 @@ export const cryptoOperations: Operation[] = [
     args: [
       {
         name: 'Key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: ['UTF-8', 'Hex', 'Base64'],

@@ -138,7 +138,7 @@ export const tokenOperations: Operation[] = [
     aliases: ['fernet', 'symmetric token', 'encrypt token'],
     budgetMs: 20000,
     args: [
-      { name: 'Key', type: 'string', value: '', hint: '32 bytes of URL-safe Base64' },
+      { name: 'Key', sensitive: true, type: 'string', value: '', hint: '32 bytes of URL-safe Base64' },
       {
         name: 'Timestamp',
         type: 'number',
@@ -173,7 +173,7 @@ export const tokenOperations: Operation[] = [
     aliases: ['fernet decode', 'decrypt token'],
     budgetMs: 20000,
     args: [
-      { name: 'Key', type: 'string', value: '', hint: '32 bytes of URL-safe Base64' },
+      { name: 'Key', sensitive: true, type: 'string', value: '', hint: '32 bytes of URL-safe Base64' },
       { name: 'Show the header', type: 'boolean', value: false },
     ],
     run: async (input, args) => {
@@ -265,7 +265,7 @@ export const tokenOperations: Operation[] = [
     aliases: ['flask cookie sign', 'itsdangerous sign', 'forge session'],
     budgetMs: 20000,
     args: [
-      { name: 'Secret key', type: 'string', value: '' },
+      { name: 'Secret key', sensitive: true, type: 'string', value: '' },
       SALT_ARG,
       { name: 'Timestamp', type: 'number', value: 0, min: 0, hint: 'Unix seconds; 0 means now' },
       { name: 'Compress', type: 'boolean', value: false },
@@ -297,7 +297,7 @@ export const tokenOperations: Operation[] = [
     description: 'Checks a Flask session cookie against a secret key, which is how a key guess is confirmed.',
     aliases: ['flask cookie verify', 'itsdangerous verify', 'check secret key'],
     budgetMs: 20000,
-    args: [{ name: 'Secret key', type: 'string', value: '' }, SALT_ARG],
+    args: [{ name: 'Secret key', sensitive: true, type: 'string', value: '' }, SALT_ARG],
     run: async (input, args) => {
       const secret = String(arg(args, 'Secret key', ''));
       if (secret.length === 0) throw new OperationError('Verifying needs the secret key.');

@@ -201,6 +201,7 @@ function keyFrom(args: Parameters<Operation['run']>[1]): Uint8Array {
 
 const KEY_ARG = {
   name: 'Key',
+  sensitive: true,
   type: 'toggleString' as const,
   value: '',
   toggleValues: KEY_FORMATS,

@@ -130,6 +130,75 @@ describe('removing whitespace', () => {
   });
 });
 
+describe('Sort', () => {
+  it('keeps Alphabetical as the default and sorts by value only with Numeric selected', () => {
+    const input = '10\n2\n1';
+    expect(run('sort', input)).toBe('1\n10\n2');
+    expect(run('sort', input, { Order: 'Numeric' })).toBe('1\n2\n10');
+    expect(run('sort', input, { Order: 'Numeric', Reverse: true })).toBe('10\n2\n1');
+  });
+
+  it('preserves the spelling and input order of numeric ties in both directions', () => {
+    const input = '02\n10\n2\n1';
+    expect(run('sort', input, { Order: 'Numeric' })).toBe('1\n02\n2\n10');
+    expect(run('sort', input, { Order: 'Numeric', Reverse: true })).toBe('10\n02\n2\n1');
+  });
+
+  it('keeps CRLF separators when the last line moves', () => {
+    expect(run('sort', '10\r\n2\r\n1', { Order: 'Numeric' })).toBe('1\r\n2\r\n10');
+  });
+
+  it('keeps blank and non-numeric lines after the numbers in their original order', () => {
+    const input = '12px\n\n 2.5 \ntext\n0\n \t\n-1';
+    const rest = '12px\n\ntext\n \t';
+    expect(run('sort', input, { Order: 'Numeric' })).toBe('-1\n0\n 2.5 \n' + rest);
+    expect(run('sort', input, { Order: 'Numeric', Reverse: true })).toBe(' 2.5 \n0\n-1\n' + rest);
+  });
+
+  it('orders adjacent large offsets exactly in both directions', () => {
+    const lo = '9007199254740992';
+    const hi = '9007199254740993';
+    const args = { Order: 'Numeric' };
+    const asc = ['-' + hi, '-' + lo, lo, hi].join('\n');
+    const desc = [hi, lo, '-' + lo, '-' + hi].join('\n');
+    expect(run('sort', desc, args)).toBe(asc);
+    expect(run('sort', asc, { ...args, Reverse: true })).toBe(desc);
+  });
+
+  it('compares integers, decimals and exponents exactly while keeping true ties stable', () => {
+    const ties = '9.007199254740992e15\n0x20000000000000';
+    const middle = '9007199254740992.5';
+    const high = '9007199254740993';
+    const asc = [ties, middle, high].join('\n');
+    const desc = [high, middle, ties].join('\n');
+    expect(run('sort', desc, { Order: 'Numeric' })).toBe(asc);
+    expect(run('sort', asc, { Order: 'Numeric', Reverse: true })).toBe(desc);
+  });
+
+  it('handles signed zero, very small and large values, and incomplete numbers', () => {
+    const input = '1e500\n.\n-0\n1e-500\n+0.0\n-2e500\n-.5\n1e\n0e9\n+';
+    expect(run('sort', input, { Order: 'Numeric' })).toBe(
+      '-2e500\n-.5\n-0\n+0.0\n0e9\n1e-500\n1e500\n.\n1e\n+',
+    );
+  });
+});
+
+describe('Count occurrences', () => {
+  it.each(['Simple string', 'Regex'])('ignores case only when enabled in %s mode', (type) => {
+    const input = 'Error error ERROR';
+    const args = { Search: 'error', Type: type };
+    expect(run('count-occurrences', input, args)).toBe('1');
+    expect(run('count-occurrences', input, { ...args, 'Case insensitive': true })).toBe('3');
+  });
+
+  it('keeps dots literal in case-insensitive Simple string searches', () => {
+    const input = 'A.B a.b axb';
+    const args = { Search: 'a.b', 'Case insensitive': true };
+    expect(run('count-occurrences', input, { ...args, Type: 'Simple string' })).toBe('2');
+    expect(run('count-occurrences', input, { ...args, Type: 'Regex' })).toBe('3');
+  });
+});
+
 describe('unique', () => {
   it('splits on the delimiter it is given', () => {
     expect(run('unique', `a${LF}b${LF}a`)).toBe(`a${LF}b`);
@@ -191,6 +260,24 @@ describe('line numbers', () => {
     expect(run('add-line-numbers', `a${LF}b`, { 'Pad with zeros': true, 'Start at': 9 })).toBe(
       `09 a${LF}10 b`,
     );
+  });
+});
+
+describe('Extract email addresses', () => {
+  it('keeps a leading plus on a standalone address', () => {
+    expect(run('extract-emails', '+tag@example.org')).toBe('+tag@example.org');
+  });
+
+  it('keeps leading and internal plus signs in prose without trailing punctuation', () => {
+    const input = 'Contact +tag@example.org, or try user+tag@example.org.';
+    expect(run('extract-emails', input)).toBe('+tag@example.org\nuser+tag@example.org');
+  });
+
+  it('removes only exact duplicates when Unique is enabled', () => {
+    const distinct = '+tag@example.org\ntag@example.org';
+    const input = distinct + '\n+tag@example.org';
+    expect(run('extract-emails', input, { Unique: true })).toBe(distinct);
+    expect(run('extract-emails', input, { Unique: false })).toBe(input);
   });
 });
 
@@ -848,6 +935,22 @@ describe('the remaining settings', () => {
 
   it('can escape everything above ASCII', () => {
     expect(run('json-escape', 'café', { 'Escape non-ASCII': true })).toBe('"caf\\u00e9"');
+  });
+
+  it('round-trips surrogate pairs in ASCII-only JSON strings', () => {
+    const input = 'Aé😀';
+    const escaped = run('json-escape', input, { 'Escape non-ASCII': true });
+    expect(escaped).toBe('"A\\u00e9\\ud83d\\ude00"');
+    expect(JSON.parse(escaped)).toBe(input);
+  });
+
+  it('escapes both halves of a surrogate pair without surrounding quotes', () => {
+    expect(run('json-escape', '😀', { 'Escape non-ASCII': true, 'Include the quotes': false }))
+      .toBe('\\ud83d\\ude00');
+  });
+
+  it('leaves non-ASCII characters intact by default', () => {
+    expect(renderText(run('json-escape', 'Aé😀'))).toBe('"Aé😀"');
   });
 
   it('reads UTF-16 in either byte order', () => {

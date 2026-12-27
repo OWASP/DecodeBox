@@ -320,7 +320,7 @@ export const kdfOperations: Operation[] = [
     description: "Derives a key and IV from a password the way OpenSSL's EVP_BytesToKey does.",
     aliases: ['evp', 'openssl key', 'bytestokey'],
     args: [
-      { name: 'Passphrase', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'UTF-8' },
+      { name: 'Passphrase', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'UTF-8' },
       { name: 'Key size (bits)', type: 'number', value: 128, min: 8, max: 512 },
       { name: 'IV size (bits)', type: 'number', value: 128, min: 0, max: 512 },
       { name: 'Iterations', type: 'number', value: 1, min: 1, max: 100000 },
@@ -346,7 +346,7 @@ export const kdfOperations: Operation[] = [
     description: 'Wraps a key with another key, as RFC 3394 specifies.',
     aliases: ['key wrap', 'rfc3394', 'kek'],
     args: [
-      { name: 'Key (KEK)', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+      { name: 'Key (KEK)', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
       { name: 'IV', type: 'toggleString', value: 'a6a6a6a6a6a6a6a6', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
       { name: 'Input', type: 'option', value: 'Hex', options: ['Hex', 'Raw'] },
       { name: 'Output', type: 'option', value: 'Hex', options: ['Hex', 'Raw'] },
@@ -370,7 +370,7 @@ export const kdfOperations: Operation[] = [
     description: 'Unwraps a key wrapped with RFC 3394, checking the integrity value.',
     aliases: ['key unwrap', 'rfc3394 unwrap'],
     args: [
-      { name: 'Key (KEK)', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+      { name: 'Key (KEK)', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
       { name: 'IV', type: 'toggleString', value: 'a6a6a6a6a6a6a6a6', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
       { name: 'Input', type: 'option', value: 'Hex', options: ['Hex', 'Raw'] },
       { name: 'Output', type: 'option', value: 'Hex', options: ['Hex', 'Raw'] },
@@ -394,7 +394,7 @@ export const kdfOperations: Operation[] = [
     description: 'The cipher-based message authentication code of RFC 4493.',
     aliases: ['aes-cmac', 'omac1'],
     args: [
-      { name: 'Key', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+      { name: 'Key', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
       { name: 'Encryption algorithm', type: 'option', value: 'AES', options: ['AES', 'Triple DES'] },
     ],
     run: (input, args) => {
@@ -446,7 +446,7 @@ export const kdfOperations: Operation[] = [
     description: 'Signs a JSON payload as a JSON Web Token.',
     aliases: ['jwt', 'json web token', 'sign token'],
     args: [
-      { name: 'Private/Secret key', type: 'textarea', value: '' },
+      { name: 'Private/Secret key', sensitive: true, type: 'textarea', value: '' },
       { name: 'Signing algorithm', type: 'option', value: 'HS256', options: JWT_ALGORITHMS },
       { name: 'Header', type: 'textarea', value: '{}' },
     ],
@@ -486,7 +486,7 @@ export const kdfOperations: Operation[] = [
     category: 'Encryption / Encoding',
     description: 'Checks a JSON Web Token signature and returns the payload if it holds.',
     aliases: ['jwt verify', 'validate token'],
-    args: [{ name: 'Public/Secret key', type: 'textarea', value: '' }],
+    args: [{ name: 'Public/Secret key', sensitive: true, type: 'textarea', value: '' }],
     run: async (input, args) => {
       const parts = input.trim().split('.');
       if (parts.length !== 3) throw new OperationError('A JWT has three dot-separated parts.');

@@ -119,8 +119,6 @@ const CSV_DELIMITERS: Record<string, string> = {
   Pipe: '|',
 };
 
-const BACKSLASH = String.fromCharCode(92);
-
 export const structuredOperations: Operation[] = [
   {
     id: 'csv-to-json',
@@ -248,13 +246,10 @@ export const structuredOperations: Operation[] = [
     run: (input, args) => {
       let out = JSON.stringify(input);
       if (arg(args, 'Escape non-ASCII', false)) {
-        out = Array.from(out)
-          .map((c) => {
-            const code = c.charCodeAt(0);
-            if (code < 0x80) return c;
-            return BACKSLASH + 'u' + code.toString(16).padStart(4, '0');
-          })
-          .join('');
+        // Match UTF-16 code units so each half of a surrogate pair gets its own escape.
+        out = out.replace(/[\u0080-\uffff]/g, (unit) =>
+          '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0'),
+        );
       }
       return arg(args, 'Include the quotes', true) ? out : out.slice(1, -1);
     },

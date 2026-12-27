@@ -1,5 +1,6 @@
 import type { OperationDef, RecipeStep } from '../engine';
 import { INPUT_ENCODINGS, randomId } from '../engine';
+import { t } from '../i18n/en';
 import { normalizeArgValue } from './recipes';
 
 
@@ -8,7 +9,7 @@ const PREFIX = '#s=';
 
 interface SharedStep {
   op: string;
-  args?: Record<string, string | number | boolean>;
+  args?: Record<string, string | number | boolean | null>;
   toggles?: Record<string, string>;
   off?: true;
 }
@@ -83,10 +84,43 @@ async function inflateBounded(bytes: Uint8Array): Promise<Uint8Array | null> {
   return out;
 }
 
+interface ShareFinding {
+  stepId: RecipeStep['uid'];
+  argumentId: RecipeStep['args'][number]['name'];
+}
+
+export function reviewShare(
+  steps: RecipeStep[],
+  operations: OperationDef[],
+  findings: ShareFinding[] = [],
+) {
+  const flagged = new Map<string, Set<string>>();
+  for (const { stepId, argumentId } of findings) {
+    if (!flagged.has(stepId)) flagged.set(stepId, new Set());
+    flagged.get(stepId)!.add(argumentId);
+  }
+
+  const definitions = new Map(operations.map((op) => [op.id, op]));
+  const review = new Map<string, Set<string>>();
+  for (const step of steps) {
+    const definition = definitions.get(step.opId);
+    const names = new Set<string>();
+    for (const arg of step.args) {
+      if (typeof arg.value !== 'string' || arg.value === '') continue;
+      const original = definition?.args.find((a) => a.name === arg.name);
+      if (!original || original.value === arg.value) continue;
+      if (original.sensitive || flagged.get(step.uid)?.has(arg.name)) names.add(arg.name);
+    }
+    if (names.size) review.set(step.uid, names);
+  }
+  return review;
+}
+
 export async function encodeShare(
   steps: RecipeStep[],
   operations: OperationDef[],
   input?: string | { value: string; encoding: string },
+  remove?: Map<string, Set<string>>,
 ): Promise<string> {
   const shared: SharedStep[] = steps.map((step) => {
     const definition = operations.find((op) => op.id === step.opId);
@@ -94,11 +128,13 @@ export async function encodeShare(
 
     for (const arg of step.args) {
       const original = definition?.args.find((a) => a.name === arg.name);
-      if (original && original.value !== arg.value) {
+      const removed = remove?.get(step.uid)?.has(arg.name) || (arg.removedFromShare && arg.value === '');
+      if (original && (removed || original.value !== arg.value)) {
         entry.args ??= {};
-        entry.args[arg.name] = arg.value;
+        entry.args[arg.name] = removed ? null : arg.value;
       }
       if (arg.toggleValue && original?.toggleValue !== arg.toggleValue) {
+        if (removed && !original?.toggleValues?.includes(arg.toggleValue)) continue;
         entry.toggles ??= {};
         entry.toggles[arg.name] = arg.toggleValue;
       }
@@ -110,8 +146,8 @@ export async function encodeShare(
 
   const payload: SharePayload = { v: VERSION, s: shared };
   if (typeof input === 'string') {
-    if (input) payload.i = input;
-  } else if (input?.value) {
+    payload.i = input;
+  } else if (input) {
     payload.i = input.value;
     payload.e = input.encoding;
   }
@@ -171,9 +207,12 @@ export async function decodeShare(
       opId: entry.op,
       args: definition.args.map((arg) => {
         const toggle = entry.toggles?.[arg.name];
+        const value = entry.args?.[arg.name];
         return {
           ...arg,
-          value: normalizeArgValue(arg, entry.args?.[arg.name]),
+          ...(value === null && typeof arg.value === 'string' && arg.type !== 'option'
+            ? { value: '', hint: t.share.removed, removedFromShare: true }
+            : { value: normalizeArgValue(arg, value) }),
           toggleValue: typeof toggle === 'string' ? toggle : arg.toggleValue,
         };
       }),

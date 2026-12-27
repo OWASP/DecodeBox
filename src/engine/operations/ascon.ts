@@ -213,6 +213,7 @@ function hex(bytes: Uint8Array): string {
 const KEY_ARGS = [
   {
     name: 'Key',
+    sensitive: true,
     type: 'toggleString' as const,
     value: '',
     toggleValues: ['Hex', 'UTF-8'],
@@ -264,6 +265,7 @@ export const asconOperations: Operation[] = [
     args: [
       {
         name: 'Key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: ['Hex', 'UTF-8'],

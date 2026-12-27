@@ -71,6 +71,7 @@ export function ArgControl({ stepUid, arg, onChange }: Props) {
           id={id}
           value={String(arg.value)}
           onChange={(e) => onChange({ value: e.target.value })}
+          placeholder={arg.hint}
           rows={3}
           className={`${fieldClass} resize-y`}
         />
