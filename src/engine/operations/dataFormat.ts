@@ -752,26 +752,40 @@ export const dataFormatOperations: Operation[] = [
     aliases: ['parse hexdump', 'undump'],
     args: [],
     run: (input) => {
-      const lines = input.split(/\r?\n/);
-      let lastNonEmpty = lines.length - 1;
-      while (lastNonEmpty >= 0 && lines[lastNonEmpty]!.trim().length === 0) lastNonEmpty -= 1;
-      const lastLine = lastNonEmpty >= 0 ? lines[lastNonEmpty]! : '';
-      const hasFormattedLine =
-        lastNonEmpty > 0 &&
-        lines
-          .slice(0, lastNonEmpty)
-          .some((line) => /^\s*[0-9a-fA-F]{4,}:?\s+[0-9a-fA-F]{2}/.test(line));
-      if (hasFormattedLine && /^\s*[0-9a-fA-F]{4,}:?\s*$/.test(lastLine)) {
-        lines.splice(lastNonEmpty, 1);
+      const lines = input.trim().split('\n');
+      const parts: string[] = [];
+      let expectedOffset: string | undefined;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]!.trim();
+        if (!line) continue;
+
+        // Only a contiguous dump can end with a length marker. A bare
+        // hex line with any other value or width is still payload.
+        if (i === lines.length - 1 && expectedOffset) {
+          if (line.replace(/:$/, '').toLowerCase() === expectedOffset) break;
+        }
+
+        const body = line.split('|', 1)[0]!;
+        const prefix = /^([0-9a-f]{4,}):?\s+/i.exec(body);
+        const offset = prefix?.[1]?.toLowerCase();
+        const data = prefix ? body.slice(prefix[0].length) : body;
+        const digits = data.replace(/[^0-9a-f]/gi, '');
+
+        if (
+          offset && (parts.length === 0 || offset === expectedOffset) &&
+          /^(?:[0-9a-f]{2}\s*)+$/i.test(data)
+        ) {
+          const end = parseInt(offset, 16) + digits.length / 2;
+          expectedOffset = Number.isSafeInteger(end)
+            ? end.toString(16).padStart(offset.length, '0')
+            : undefined;
+        } else {
+          expectedOffset = undefined;
+        }
+        parts.push(digits);
       }
 
-      const hex = lines
-        .map((line) => {
-          const withoutAscii = line.replace(/\|.*\|?\s*$/, '');
-          return withoutAscii.replace(/^\s*[0-9a-fA-F]{4,}:?\s/, '');
-        })
-        .join(' ')
-        .replace(/[^0-9a-fA-F]/g, '');
+      const hex = parts.join('');
       if (hex.length % 2 !== 0) throw new OperationError('Hexdump body has an odd digit count.');
       const bytes = new Uint8Array(hex.length / 2);
       for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
