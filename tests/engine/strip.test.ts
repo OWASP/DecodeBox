@@ -11,6 +11,34 @@ async function runOp(id: string, input: string, overrides: Record<string, unknow
 
 describe('Strip comments (C / JavaScript)', () => {
   it.each([
+    "const quote = /[']/;",
+    'const quote = /"/;',
+    String.raw`const path = /[/'"]a\\b\//g;`,
+    'const half = total / 2;',
+    'const half = total / 2 / 3;',
+    'const value = x++ / 2;',
+    "const s = 'abc' / 3;",
+    "return /[']/g;",
+    "const s = /[']/; const t = 'a//b';",
+  ])('removes real comments after %s and on the next line', async (code) => {
+    expect(await runOp('strip-comments', `${code} // note\nnext(); // note`)).toBe(`${code} \nnext();`);
+  });
+
+  it('distinguishes division from a regex across real block comments', async () => {
+    const input = "const ratio = a /* x */ / b; const re = /* y */ /[']/; // note";
+    expect(await runOp('strip-comments', input)).toBe("const ratio = a  / b; const re =  /[']/;");
+  });
+
+  it('resumes scanning after an unescaped line break in a malformed string', async () => {
+    expect(await runOp('strip-comments', 'const s = "broken\r\nnext(); // note')).toBe('const s = "broken\r\nnext();');
+  });
+
+  it('preserves escaped CRLF continuations inside strings', async () => {
+    const code = 'const s = "abc\\\r\n// still text";';
+    expect(await runOp('strip-comments', code + ' // note')).toBe(code);
+  });
+
+  it.each([
     '"a//b"',
     "'a//b'",
     '"a/*b*/c"',
