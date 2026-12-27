@@ -9,6 +9,7 @@ export interface OperationArg {
   optionLabels?: Record<string, string>;
   toggleValues?: string[];
   toggleValue?: string;
+  visibleWhen?: { name: string; value: string };
   hint?: string;
   min?: number;
   max?: number;

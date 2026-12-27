@@ -282,6 +282,7 @@ export function publicDefinition({ id, name, category, description, aliases, arg
       ...(a.options && { options: [...a.options] }),
       ...(a.optionLabels && { optionLabels: { ...a.optionLabels } }),
       ...(a.toggleValues && { toggleValues: [...a.toggleValues] }),
+      ...(a.visibleWhen && { visibleWhen: { ...a.visibleWhen } }),
     })),
   };
 }

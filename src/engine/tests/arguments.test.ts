@@ -585,6 +585,205 @@ describe('file signatures', () => {
   });
 });
 
+describe('Extract strings', () => {
+  const le = (text: string) => Buffer.from(text, 'utf16le').toString('latin1');
+  const extract = (input: string, min = 4, alignment = 'Auto') =>
+    renderText(run('strings', input, {
+      Encoding: 'UTF-16LE', 'Minimum length': min, 'Byte Alignment': alignment,
+    }));
+  const none = '(no printable runs found)';
+
+  it('keeps ASCII defaults, formatting and recipes without Encoding', () => {
+    const input = 'abc\0ABCD\x7e\x7fABCD\0' + le('Hello');
+    expect(run('strings', input)).toBe('ABCD~\nABCD');
+    expect(byId.get('strings')!.run(input, [{ name: 'Minimum length', type: 'number', value: 5 }]))
+      .toBe('ABCD~');
+  });
+
+  it('defaults older UTF-16LE recipes to Auto and ignores alignment for ASCII', () => {
+    const input = '\xff' + le('Hello\0');
+    expect(byId.get('strings')!.run(input, [{ name: 'Encoding', type: 'option', value: 'UTF-16LE' }]))
+      .toBe('Hello');
+    expect(run('strings', 'text\0text', { 'Byte Alignment': 'Both' })).toBe('text\ntext');
+  });
+
+  it('lets the caller choose either reading of ambiguous bytes', () => {
+    const input = '\xff' + le('안녕하세요');
+    const even = Buffer.from(input, 'latin1').toString('utf16le');
+    expect(extract(input, 4, 'Even')).toBe(even);
+    expect(extract(input, 4, 'Odd')).toBe('안녕하세요');
+    expect(extract(input, 4, 'Both')).toBe('[Even @ 0] ' + even + '\n[Odd @ 1] 안녕하세요');
+  });
+
+  it('merges both streams in byte order, retaining duplicates and filtering each run', () => {
+    const input = le('ABCD\0ABCD\0');
+    const odd = Buffer.from(input, 'latin1').toString('utf16le', 9, 17);
+    expect(extract(input, 4, 'Both')).toBe('[Even @ 0] ABCD\n[Odd @ 9] ' + odd + '\n[Even @ 10] ABCD');
+    expect(extract(input, 5, 'Both')).toBe(none);
+    expect(extract(le('Hello\0'), 5, 'Both')).toBe('[Even @ 0] Hello');
+  });
+
+  it.each(['Even', 'Odd'])('honors code points, invalid units and truncation in %s', (mode) => {
+    const input = (mode === 'Odd' ? '\xff' : '') + le('a😀bc\ud800next\udc00last') + '\xff';
+    expect(extract(input, 4, mode)).toBe('a😀bc\nnext\nlast');
+    expect(extract(input, 5, mode)).toBe(none);
+  });
+
+  it.each(['中文字符', '東京大学', 'ن  一\0', '一二三一\0'])('improves Auto for %s at an odd offset', (text) => {
+    expect(extract('\xff' + le(text))).toBe(text.replace('\0', ''));
+  });
+
+  it('retains the first string before a short fragment and a partial byte', () => {
+    expect(extract(le('中文字符\0A') + '\0')).toBe('中文字符');
+  });
+
+  it('reads the issue example at either alignment without shifted matches', () => {
+    const hello = 'H\0e\0l\0l\0o\0\0\0';
+    expect(extract(hello)).toBe('Hello');
+    expect(extract('\xff' + hello)).toBe('Hello');
+  });
+
+  it('preserves separate copies in byte order across alignment changes', () => {
+    const mixed = 'ASCII\0\0\0' + le('Hello\0\0') + '\xff' + le('café\0Hello\0');
+    expect(extract(mixed)).toBe('Hello\ncafé\nHello');
+  });
+
+  it.each(['café', '中文字符', 'नमस्ते', 'a😀bc', '😀😁😂😃'])('counts code points in %s', (text) => {
+    const size = [...text].length;
+    expect(extract(le(text), size)).toBe(text);
+    expect(extract(le(text), size + 1)).toBe(none);
+  });
+
+  it.each(['€100', 'a€bc', 'سلام دنیا', 'C:\\用户\\test.exe'])(
+    'keeps mixed-script text at both alignments: %s',
+    (text) => {
+      const size = [...text].length;
+      for (const prefix of ['', '\xff']) {
+        for (const tail of ['\0\0', le('\ud800'), le('\udc00'), le('\ud800') + '\xff', '\0', '\xff']) {
+          const input = prefix + le(text) + tail;
+          expect(extract(input, size)).toBe(text);
+          expect(extract(input, size + 1)).toBe(none);
+        }
+      }
+    },
+  );
+
+  it('does not read a trailing U+4E00 and the terminator as Latin-1 text', () => {
+    for (const prefix of ['', '\xff']) {
+      expect(extract(prefix + le('中文第一\0'))).toBe('中文第一');
+      expect(extract(prefix + le('文件夹一\ud800'))).toBe('文件夹一');
+    }
+  });
+
+  it.each(['', '\xff'])('keeps a mixed run before a dangling NUL byte %#', (prefix) => {
+    const input = prefix + le('中文Hi') + '\0';
+    expect(extract(input)).toBe('中文Hi');
+    expect(extract(input, 5)).toBe(none);
+  });
+
+  it.each(['', '\xff'])('keeps a zero low byte after a padded separator %#', (prefix) => {
+    const input = prefix + le('Hello\0') + '\0' + le('一二三四\0');
+    expect(extract(input)).toBe('Hello\n一二三四');
+    expect(extract(input, 5)).toBe('Hello');
+    expect(extract(prefix + le('Hello\0\0一二三四\0'))).toBe('Hello\n一二三四');
+  });
+
+  it('retains the first code unit when a partial byte forms a shifted control', () => {
+    expect(extract(le('Łódź') + '\0')).toBe('Łódź');
+  });
+
+  it('preserves adjacent strings across mixed scripts and short fragments', () => {
+    const input = le('€100\0سلام دنیا\0中文字符\0A\0');
+    expect(extract(input)).toBe('€100\nسلام دنیا\n中文字符');
+    expect(extract('\xff' + input)).toBe('€100\nسلام دنیا\n中文字符');
+  });
+
+  it('keeps a surrogate pair intact across the output chunk boundary', () => {
+    const text = 'a'.repeat(4095) + '😀b';
+    expect(extract(le(text + '\0'), 4097)).toBe(text);
+    expect(extract(le(text + '\0'), 4098)).toBe(none);
+  });
+
+  it('prefers a valid pair or a terminator over shifted printable units', () => {
+    expect(extract('\xff' + le('हिन्दी😀'))).toBe('हिन्दी😀');
+    expect(extract('\xff' + le('中文字符\0'))).toBe('中文字符');
+  });
+
+  it('keeps adjacent scripts on either side of a separator', () => {
+    expect(extract(le('中文字符\0Hello\0中文字符'))).toBe('中文字符\nHello\n中文字符');
+    expect(extract(le('中文字符\ud800Hello'))).toBe('中文字符\nHello');
+    expect(extract('\xff' + le('AAAA\0'))).toBe('AAAA');
+    expect(extract(le('快刀一把'))).toBe('快刀一把');
+  });
+
+  it.each([
+    ['中文字符', '\xff'],
+    ['తెలుగు', '\xff'],
+    ['中文字符', '\x00'],
+  ])('keeps %s before a trailing byte %#', (text, tail) => {
+    expect(extract(le(text) + tail)).toBe(text);
+  });
+
+  it.each([
+    ['你好世界', '\n', 'Hello'],
+    ['日本語文字', '\t', 'Привет'],
+    ['Ελλάδα', '\u001f', 'తెలుగు'],
+  ])('keeps runs separated by controls at both offsets %#', (left, gap, right) => {
+    const input = le(left + gap + right);
+    const expected = left + '\n' + right;
+    expect(extract(input)).toBe(expected);
+    expect(extract('\xff' + input)).toBe(expected);
+  });
+
+  it('does not treat the last high byte and a partial unit as a stronger delimiter', () => {
+    expect(extract(le('తెలుగు') + '\0')).toBe('తెలుగు');
+    expect(extract('\xff' + le('Привет\0'))).toBe('Привет');
+    expect(extract(le('中文字符\0\0中文字符'))).toBe('中文字符\n中文字符');
+  });
+
+  it.each(['一二三四', 'Hello一二三四', '一二三四\0一二三四', 'Hello\r\n中文字符'])(
+    'keeps intact runs despite shifted fragments %#',
+    (text) => {
+      expect(extract(le(text))).toBe(text.replace(/\0|\r\n/, '\n'));
+    },
+  );
+
+  it.each(['\0', '\x01'])('can switch alignment after padding %#', (pad) => {
+    expect(extract(le('abcd\0') + pad + le('test\0'))).toBe('abcd\ntest');
+  });
+
+  it('does not extend a separator into the next string or a dangling byte', () => {
+    expect(extract('\xff' + le('AAAA') + '\0')).toBe('AAAA');
+    expect(extract('\xff' + le('中文字符\0一二三四'))).toBe('中文字符\n一二三四');
+    expect(extract('\xff' + le('一二三四\0一二三四'))).toBe('一二三四\n一二三四');
+  });
+
+  it.each(['', '\xff'])('prefers a real delimiter over a shifted surrogate %#', (prefix) => {
+    expect(extract(prefix + le('一二三四\0中文字符'))).toBe('一二三四\n中文字符');
+    expect(extract(prefix + le('一二三四\0'))).toBe('一二三四');
+  });
+
+  it('keeps both qualifying runs when a shifted surrogate splits them unevenly', () => {
+    expect(extract('\xff' + le('一二三四\ud800中文字符'))).toBe('一二三四\n中文字符');
+  });
+
+  it('breaks on non-printable supplementary code points', () => {
+    expect(extract(le('left\u{f0000}right'))).toBe('left\nright');
+  });
+
+  it.each(['', '\xff', le('abc'), le('a😀b') + '\xff'])('rejects short input %#', (input) => {
+    expect(extract(input)).toBe(none);
+  });
+
+  it.each(['\0\0', '\n', '\u007f', '\ud800', '\udc00'])('resumes after a break %#', (gap) => {
+    expect(extract(le('left' + gap + 'right'))).toBe('left\nright');
+  });
+
+  it.each(['\xff', le('\ud800'), le('\ud800') + '\x00'])('keeps a run before truncation %#', (tail) => {
+    expect(extract(le('last') + tail)).toBe('last');
+  });
+});
+
 describe('the remaining settings', () => {
   it('writes NATO with the delimiter and case it is given', () => {
     expect(run('to-nato', 'ab')).toBe('Alfa Bravo');
