@@ -9,6 +9,7 @@ const YAML = require('yaml'); // From the pinned Release Please toolchain.
 
 const workflow = YAML.parse(fs.readFileSync('.github/workflows/release-please.yml', 'utf8')).jobs;
 const archiveJob = YAML.parse(fs.readFileSync('.github/workflows/sdk-archive.yml', 'utf8')).jobs.archive;
+const cliUpdate = YAML.parse(fs.readFileSync('.github/workflows/cli-sdk-update.yml', 'utf8'));
 const { verifyArchiveRelease } = require('./verify-archive-release.cjs');
 const action = YAML.parse(fs.readFileSync('.github/actions/standalone-release/action.yml', 'utf8')).runs.steps;
 const upload = action.find(step => step.id === 'standalone');
@@ -446,7 +447,21 @@ test('manual recovery only invokes the shared archive workflow for one input on 
   assert.equal(archiveJob.steps.find(s => s.with?.path === 'tagged').with.ref, 'refs/tags/$' + '{{ inputs.tag }}');
 });
 
-test('only an exact tag on main can supply the archive build SHA', t => {
+test('CLI updates require archive success and isolate write permissions', () => {
+  const caller = workflow['cli-sdk-update'];
+  assert.deepEqual(caller.needs, ['release-please', 'sdk-archive']);
+  assert.deepEqual(caller.with, workflow['sdk-archive'].with);
+  const { verify, propose } = cliUpdate.jobs;
+  assert.equal(verify.if, "github.ref == 'refs/heads/main'");
+  assert.deepEqual(verify.permissions ?? cliUpdate.permissions, { contents: 'read' });
+  assert.equal(propose.needs, 'verify');
+  assert.deepEqual(propose.permissions, { contents: 'write', 'pull-requests': 'write' });
+  assert.deepEqual(caller.permissions, propose.permissions);
+  assert.equal(verify.steps.find(s => s.id === 'upload').with.path.trim(),
+    'cli/sdk.json\ncli/vendor/decodebox.mjs.gz');
+});
+
+function milestoneRepo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-tag-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
@@ -456,6 +471,83 @@ test('only an exact tag on main can supply the archive build SHA', t => {
   git('commit', '-q', '--allow-empty', '-m', 'main release');
   const sha = git('rev-parse', 'HEAD');
   git('tag', '-a', 'v0.4.0', '-m', 'milestone');
+  return { dir, git, sha };
+}
+
+test('a CLI retry permits unrelated CLI changes on main but rejects unverified PR changes', t => {
+  const { dir, git, sha } = milestoneRepo(t);
+  const branch = 'refs/remotes/origin/cli-sdk/v0.4.0';
+  const manifest = 'cli/sdk.json';
+  const snapshot = 'cli/vendor/decodebox.mjs.gz';
+  const files = [manifest, snapshot];
+  fs.mkdirSync(path.join(dir, 'cli/vendor'), { recursive: true });
+  fs.writeFileSync(path.join(dir, manifest), JSON.stringify({ engineVersion: '0.3.0' }));
+  fs.writeFileSync(path.join(dir, snapshot), 'previous snapshot');
+  fs.writeFileSync(path.join(dir, 'cli/README.md'), 'original CLI documentation');
+  git('add', 'cli');
+  git('commit', '-qm', 'existing CLI pin');
+  const base = git('rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(dir, manifest), JSON.stringify({ sourceCommit: sha }));
+  fs.writeFileSync(path.join(dir, snapshot), 'snapshot');
+  fs.cpSync(path.join(dir, 'cli'), path.join(dir, 'verified'), { recursive: true });
+  git('add', 'cli');
+  git('commit', '-qm', 'verified update');
+  const update = git('rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(dir, 'extra'), 'unrelated');
+  git('add', 'extra');
+  git('commit', '-qm', 'unexpected change');
+  const extra = git('rev-parse', 'HEAD');
+  git('switch', '-q', '--detach', update);
+  fs.writeFileSync(path.join(dir, snapshot), 'unverified snapshot');
+  git('add', '--', snapshot);
+  git('commit', '-qm', 'different snapshot');
+  const altered = git('rev-parse', 'HEAD');
+
+  git('switch', '-q', '--detach', base);
+  fs.writeFileSync(path.join(dir, 'cli/README.md'), 'new CLI documentation on main');
+  git('add', 'cli/README.md');
+  git('commit', '-qm', 'CLI documentation changed before the retry');
+
+  const verification = () => {
+    git('restore', '--source', update, '--', ...files);
+    git('add', '--', ...files);
+    const tree = git('write-tree', '--prefix=cli/');
+    git('restore', '--staged', '--worktree', '--', ...files);
+    return { VERIFIED_BASE: git('rev-parse', 'HEAD'), VERIFIED_TREE: tree };
+  };
+
+  const propose = cliUpdate.jobs.propose.steps.at(-1).run;
+  const retry = (commit, verified) => {
+    git('update-ref', branch, commit);
+    const result = spawnSync('/bin/bash', ['-eo', 'pipefail', '-s'], { cwd: dir, encoding: 'utf8',
+      input: 'gh() { if [[ $1 == api ]]; then echo 0; else echo "$1 $2"; fi; }\n' + propose,
+      env: { PATH: process.env.PATH, RUNNER_TEMP: dir, RELEASE_TAG: 'v0.4.0', ...verified } });
+    assert.ifError(result.error);
+    return result;
+  };
+  const verified = verification();
+  const clean = retry(update, verified);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /pr create/);
+  for (const commit of [extra, altered]) {
+    const dirty = retry(commit, verified);
+    assert.notEqual(dirty.status, 0);
+    assert.doesNotMatch(dirty.stdout, /pr create/);
+  }
+
+  git('restore', '--staged', '--worktree', '--', ...files);
+  git('switch', '-q', '--detach', base);
+  fs.writeFileSync(path.join(dir, snapshot), 'different snapshot on main');
+  git('add', '--', snapshot);
+  git('commit', '-qm', 'SDK pin changed on main before the retry');
+  const conflict = retry(update, verification());
+  assert.notEqual(conflict.status, 0);
+  assert.match(conflict.stdout, /cannot be merged into main/);
+  assert.doesNotMatch(conflict.stdout, /pr create/);
+});
+
+test('only an exact tag on main can supply the archive build SHA', t => {
+  const { dir, git, sha } = milestoneRepo(t);
   git('switch', '-qc', 'next');
   git('commit', '-q', '--allow-empty', '-m', 'outside main');
   git('tag', 'v0.5.0');
@@ -465,13 +557,13 @@ test('only an exact tag on main can supply the archive build SHA', t => {
   fs.mkdirSync(path.join(dir, '.github/scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.github/scripts/verify-archive-release.cjs'),
     'if (process.env.TAG_SHA !== process.env.GITHUB_SHA) process.exitCode = 1;');
-  const check = (tag, recovery, releaseSha, event) => {
+  const check = (tag, recovery, releaseSha, event, { input = script, skip = false } = {}) => {
     fs.writeFileSync(output, '');
-    const r = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], { cwd: dir, input: script,
+    const r = spawnSync('/bin/bash', ['-eu', '-o', 'pipefail', '-s'], { cwd: dir, input,
       env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: event, RECOVERY: recovery, RELEASE_TAG: tag,
         RELEASE_SHA: releaseSha, GITHUB_SHA: sha, GITHUB_OUTPUT: output }, encoding: 'utf8' });
     assert.ifError(r.error);
-    assert.equal(fs.readFileSync(output, 'utf8'), r.status === 0 ? 'sha=' + sha + '\n' : '');
+    assert.equal(fs.readFileSync(output, 'utf8'), r.status === 0 && !skip ? 'sha=' + sha + '\n' : '');
     return r.status;
   };
   assert.equal(check('v0.4.0', 'true', '', 'workflow_dispatch'), 0);
@@ -481,6 +573,22 @@ test('only an exact tag on main can supply the archive build SHA', t => {
     ['v0.5.0', 'true', '', 'workflow_dispatch'], ['main', 'true', '', 'workflow_dispatch']]) {
     assert.notEqual(check(tag, recovery, expected, event), 0);
   }
+
+  const verify = cliUpdate.jobs.verify.steps.find(s => s.id === 'release').run;
+  git('switch', '-q', 'main');
+  git('tag', 'v0.4.1');
+  fs.mkdirSync(path.join(dir, 'cli'));
+  const retry = (tag, current) => {
+    fs.writeFileSync(path.join(dir, 'cli/sdk.json'), JSON.stringify({ engineVersion: current }));
+    return check(tag, 'false', '', 'workflow_dispatch', { input: verify, skip: tag === 'v' + current });
+  };
+  assert.equal(retry('v0.4.0', '0.3.0'), 0);
+  assert.equal(check('v0.4.0', 'false', sha, 'push', { input: verify }), 0);
+  assert.notEqual(check('v0.4.0', 'false', 'b'.repeat(40), 'push', { input: verify }), 0);
+  assert.equal(retry('v0.4.0', '0.4.0'), 0);
+  assert.notEqual(retry('v0.4.0', '0.10.0'), 0);
+  assert.notEqual(retry('v0.5.0', '0.3.0'), 0);
+  assert.notEqual(retry('v0.4.1', '0.3.0'), 0);
 });
 
 test('archive recovery verifies release provenance and hashes the actual standalone download', async () => {

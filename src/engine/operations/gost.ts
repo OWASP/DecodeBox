@@ -186,6 +186,7 @@ export const gostOperations: Operation[] = [
       SBOX_ARG,
       {
         name: 'Key encryption key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: ['Hex', 'UTF-8'],
@@ -240,6 +241,7 @@ export const gostOperations: Operation[] = [
       SBOX_ARG,
       {
         name: 'Key encryption key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: ['Hex', 'UTF-8'],

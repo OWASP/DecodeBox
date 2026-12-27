@@ -96,7 +96,7 @@ export const cipherOperations: Operation[] = [
     category: 'Encryption / Encoding',
     description: 'Applies a Vigenère cipher using a repeating alphabetic key.',
     aliases: ['vigenere', 'polyalphabetic'],
-    args: [{ name: 'Key', type: 'string', value: '', hint: 'Letters only' }],
+    args: [{ name: 'Key', sensitive: true, type: 'string', value: '', hint: 'Letters only' }],
     run: (input, args) => vigenere(input, String(arg(args, 'Key', '')), false),
   },
   {
@@ -105,7 +105,7 @@ export const cipherOperations: Operation[] = [
     category: 'Encryption / Encoding',
     description: 'Reverses a Vigenère cipher.',
     aliases: ['vigenere decode'],
-    args: [{ name: 'Key', type: 'string', value: '', hint: 'Letters only' }],
+    args: [{ name: 'Key', sensitive: true, type: 'string', value: '', hint: 'Letters only' }],
     run: (input, args) => vigenere(input, String(arg(args, 'Key', '')), true),
   },
   {
@@ -245,6 +245,7 @@ export const cipherOperations: Operation[] = [
     args: [
       {
         name: 'Key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: ['UTF-8', 'Hex', 'Base64'],

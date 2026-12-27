@@ -9,7 +9,7 @@ const IO_FORMATS = ['Raw', 'Hex'];
 
 function streamArgs(nonceName: string, extra: OperationArg[] = []): OperationArg[] {
   return [
-    { name: 'Key', type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
+    { name: 'Key', sensitive: true, type: 'toggleString', value: '', toggleValues: KEY_FORMATS, toggleValue: 'Hex' },
     {
       name: nonceName,
       type: 'toggleString',
@@ -450,6 +450,7 @@ export const streamCipherOperations: Operation[] = [
     args: [
       {
         name: 'Passphrase',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: KEY_FORMATS,
@@ -479,6 +480,7 @@ export const streamCipherOperations: Operation[] = [
     args: [
       {
         name: 'Key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: KEY_FORMATS,
@@ -515,6 +517,7 @@ export const streamCipherOperations: Operation[] = [
     args: [
       {
         name: 'Key',
+        sensitive: true,
         type: 'toggleString',
         value: '',
         toggleValues: KEY_FORMATS,

@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPERATIONS } from '../../../src/engine/operations';
+import * as share from '../../../src/lib/share';
 import { t } from '../../../src/i18n/en';
 import { useStore } from '../../../src/store/useStore';
 import { ShareDialog } from '../../../src/components/ui/ShareDialog';
@@ -57,11 +58,111 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe('ShareDialog', () => {
+  it('keeps the removal hint across forwards until the recipient edits the key', async () => {
+    const op = OPERATIONS.find((o) => o.id === 'fernet-encrypt')!;
+    const key = op.args[0]!;
+    const args = [{ ...key, value: 'synthetic' }, { ...op.args[1]!, value: 12345 }];
+    let steps: share.DecodedShare['steps'] = [{ uid: 'step', opId: op.id, args, disabled: true }];
+    const remove = share.reviewShare(steps, OPERATIONS);
+    for (let i = 0; i < 3; i++) {
+      const link = await share.encodeShare(steps, OPERATIONS, undefined, i === 0 ? remove : undefined);
+      steps = (await share.decodeShare(link, OPERATIONS))!.steps;
+      expect(steps).toMatchObject([{
+        disabled: true,
+        args: [{ value: '', hint: t.share.removed }, { value: 12345 }],
+      }]);
+    }
+
+    const initial = useStore.getState();
+    useStore.setState({ steps, autoBake: false });
+    try {
+      initial.updateArg(steps[0]!.uid, 'Key', { value: 'replacement' });
+      expect(share.reviewShare(useStore.getState().steps, OPERATIONS).size).toBe(1);
+      initial.updateArg(steps[0]!.uid, 'Key', { value: '' });
+      expect(useStore.getState().steps[0]!.args[0]!.hint).toBe(key.hint);
+      act(() => root.render(<ShareDialog />));
+      const link = await waitForUrl();
+      expect((await share.decodeShare(new URL(link).hash, OPERATIONS))!.steps[0]!.args[0]).toEqual(key);
+    } finally {
+      act(() => useStore.setState(initial));
+    }
+  });
+
+  it('waits for review before encoding and lets the user cancel without copying', () => {
+    const encode = vi.spyOn(share, 'encodeShare');
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const steps = ['a', 'b'].map((uid) => ({
+      uid, opId: 'aes-decrypt', disabled: uid === 'b',
+      args: [{ name: 'Key', type: 'string' as const, value: 'synthetic-λ' }],
+    }));
+    useStore.setState({ steps });
+    act(() => root.render(<ShareDialog />));
+
+    expect(encode).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain('synthetic-λ');
+    expect(Array.from(container.querySelectorAll('li'), (li) => li.textContent)).toEqual([
+      '1. AES Decrypt — Key',
+      '2. AES Decrypt — Key',
+    ]);
+    act(() => container.querySelectorAll('button').forEach((button) => {
+      if (button.textContent === t.share.cancel) button.click();
+    }));
+    expect(useStore.getState().dialog).toBeNull();
+    expect(useStore.getState().steps).toBe(steps);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(encode).not.toHaveBeenCalled();
+  });
+
+  it('requires review for a pattern finding alone', () => {
+    const review = share.reviewShare;
+    vi.spyOn(share, 'reviewShare').mockImplementation((steps, operations) =>
+      review(steps, operations, [{ stepId: 'a', argumentId: 'Replace' }]),
+    );
+    const encode = vi.spyOn(share, 'encodeShare');
+    useStore.setState({
+      steps: [{
+        uid: 'a', opId: 'find-replace', disabled: true,
+        args: [{ name: 'Replace', type: 'string', value: 'fixture' }],
+      }],
+    });
+    act(() => root.render(<ShareDialog />));
+    expect(container.querySelector('li')?.textContent).toBe('1. Find / Replace — Replace');
+    expect(container.textContent).not.toContain('fixture');
+    expect(encode).not.toHaveBeenCalled();
+  });
+
+  it('shares only the reviewed copy and requires new approval after an edit', async () => {
+    const step = {
+      uid: 'a', opId: 'aes-decrypt', disabled: true,
+      args: [{ name: 'Key', type: 'string' as const, value: 'synthetic' }],
+    };
+    useStore.setState({ steps: [step] });
+    act(() => root.render(<ShareDialog />));
+    const approve = () => Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === t.share.sanitize,
+    );
+    expect(approve()).toBeDefined();
+    approve()!.focus();
+    act(() => approve()!.click());
+    expect(container.contains(document.activeElement)).toBe(true);
+    const link = await waitForUrl();
+    const restored = await share.decodeShare(new URL(link).hash, OPERATIONS);
+    expect(restored?.steps[0]?.args[0]?.value).toBe('');
+    expect(restored?.input).toBeUndefined();
+    expect(step.args[0]?.value).toBe('synthetic');
+
+    act(() => useStore.setState({ steps: [{ ...step, disabled: false }] }));
+    expect(approve()).toBeDefined();
+    expect(container.querySelector('textarea')).toBeNull();
+  });
+
   it('shows copied feedback for 1600ms after writing the share URL to the clipboard', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });

@@ -1,0 +1,168 @@
+name: Propose a CLI SDK update
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      release_sha:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Retry a published milestone (vX.Y.0) from main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-sdk-update-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      base: ${{ steps.checkout.outputs.commit }}
+      tree: ${{ steps.snapshot.outputs.tree }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Verify the published milestone on main
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.0$ ]]
+          sha=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          [[ "$sha" == "$RELEASE_SHA" || ( -z "$RELEASE_SHA" && "$GITHUB_EVENT_NAME" == workflow_dispatch ) ]]
+          git merge-base --is-ancestor "$sha" HEAD
+          TAG_SHA="$sha" node .github/scripts/verify-archive-release.cjs
+          current=$(jq -er .engineVersion cli/sdk.json)
+          if [[ "$RELEASE_TAG" == "v$current" ]]; then
+            echo "Already pinned to $RELEASE_TAG"
+            exit 0
+          fi
+          # Refuse a manual retry that would roll back an existing pin.
+          printf '%s\n' "$current" "${RELEASE_TAG#v}" | sort -V -c
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild, verify the downloaded archive and test the CLI
+        id: snapshot
+        if: steps.release.outputs.sha != ''
+        shell: bash
+        env:
+          TAG_SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/source" "$TAG_SHA"
+          cd "$RUNNER_TEMP/source"
+          test "v$(node -p "require('./package.json').version")" = "$RELEASE_TAG"
+          npm ci --ignore-scripts --no-audit
+          npm run build:sdk
+          digest=$(sha256sum dist/sdk/decodebox.mjs | cut -d' ' -f1)
+
+          cd "$GITHUB_WORKSPACE/cli"
+          jq -n --arg sourceCommit "$TAG_SHA" --arg engineVersion "${RELEASE_TAG#v}" --arg sha256 "$digest" \
+            '{$sourceCommit, $engineVersion, $sha256, url: "https://decodebox.owasp.org/sdk/v1/\($engineVersion)/decodebox.mjs"}' > sdk.json
+          npm run snapshot
+          npm test
+          cmp dist/decodebox.mjs "$RUNNER_TEMP/source/dist/sdk/decodebox.mjs"
+          git add -- sdk.json vendor/decodebox.mjs.gz
+          tree=$(git write-tree --prefix=cli/)
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.snapshot.outcome == 'success'
+        with:
+          name: cli-sdk-${{ github.run_attempt }}
+          path: |
+            cli/sdk.json
+            cli/vendor/decodebox.mjs.gz
+          if-no-files-found: error
+
+  propose:
+    needs: verify
+    if: needs.verify.outputs.artifact != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/verified
+
+      - name: Propose only the tested pin and snapshot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_BASE: ${{ needs.verify.outputs.base }}
+          VERIFIED_TREE: ${{ needs.verify.outputs.tree }}
+        run: |
+          # Reject a stale proposal if the CLI or its pin changed during verification.
+          git diff --quiet "$VERIFIED_BASE" HEAD -- cli
+          cp "$RUNNER_TEMP/verified/sdk.json" cli/sdk.json
+          cp "$RUNNER_TEMP/verified/vendor/decodebox.mjs.gz" cli/vendor/decodebox.mjs.gz
+          git add -- cli/sdk.json cli/vendor/decodebox.mjs.gz
+          test "$(git write-tree --prefix=cli/)" = "$VERIFIED_TREE"
+          test "$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")" = "$(jq -er .sourceCommit cli/sdk.json)"
+          branch="cli-sdk/$RELEASE_TAG"
+          existing=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f base=main -f state=open \
+            -f "head=$GITHUB_REPOSITORY_OWNER:$branch" --jq length)
+          if [[ "$existing" != 0 ]]; then
+            echo "A PR for $branch is already open"
+            exit 0
+          fi
+
+          title="chore(cli): update bundled SDK to $RELEASE_TAG"
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            git diff --exit-code "HEAD...origin/$branch" -- ':!cli/sdk.json' ':!cli/vendor/decodebox.mjs.gz'
+            # Compare the tested CLI with what merging this branch into main would produce.
+            if ! merged_tree=$(git merge-tree --write-tree --no-messages HEAD "origin/$branch"); then
+              echo "::error::Existing SDK proposal branch $branch cannot be merged into main"
+              exit 1
+            fi
+            test "$(git rev-parse "$merged_tree:cli")" = "$VERIFIED_TREE"
+          else
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "$title"
+            gh auth setup-git
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --base main --head "$branch" --title "$title" --body-file - <<EOF
+          Verified the $RELEASE_TAG archive against the tagged build and ran the CLI tests.
+          Please review the manifest and snapshot. Select **Approve workflows to run** if prompted.
+          If required checks are missing, close and reopen this PR.
+          EOF

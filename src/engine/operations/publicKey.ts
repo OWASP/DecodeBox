@@ -306,7 +306,7 @@ export const publicKeyOperations: Operation[] = [
     aliases: ['rsa oaep decrypt', 'decrypt with private key'],
     budgetMs: 30000,
     args: [
-      KEY_ARG,
+      { ...KEY_ARG, sensitive: true },
       { name: 'Hash', type: 'option', value: 'SHA-256', options: HASHES },
       { name: 'Input', type: 'option', value: 'Base64', options: FORMATS },
     ],
@@ -337,7 +337,7 @@ export const publicKeyOperations: Operation[] = [
     aliases: ['sign with rsa', 'rsassa', 'rsa pss'],
     budgetMs: 30000,
     args: [
-      KEY_ARG,
+      { ...KEY_ARG, sensitive: true },
       { name: 'Scheme', type: 'option', value: 'PKCS#1 v1.5', options: ['PKCS#1 v1.5', 'PSS'] },
       { name: 'Hash', type: 'option', value: 'SHA-256', options: HASHES },
       { name: 'Output', type: 'option', value: 'Base64', options: FORMATS },
@@ -401,7 +401,7 @@ export const publicKeyOperations: Operation[] = [
     aliases: ['sign with ec', 'elliptic curve signature'],
     budgetMs: 30000,
     args: [
-      KEY_ARG,
+      { ...KEY_ARG, sensitive: true },
       { name: 'Curve', type: 'option', value: 'P-256', options: CURVES },
       { name: 'Hash', type: 'option', value: 'SHA-256', options: HASHES },
       { name: 'Signature form', type: 'option', value: 'Raw (r||s)', options: ['Raw (r||s)', 'DER'] },

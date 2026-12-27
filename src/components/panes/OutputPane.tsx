@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { fileSignatureOf, formatBytes, imageMimeOf, renderText } from '../../engine';
-import { formatJson, hexdumpOf } from '../../engine';
+import { asBytes, bytesToLatin1, bytesToText, formatBytes, formatJson, hexdumpOf, imageMime, matchSignature } from '../../engine';
 import { Watermark } from '../layout/Watermark';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
 import { IconButton } from '../ui/primitives';
-import { JsonView } from '../result/JsonView';
+import { JsonView, MAX_HIGHLIGHT_CHARS } from '../result/JsonView';
 import { DetectionStrip } from './DetectionStrip';
 import { HashBand } from './HashBand';
 import { Pane } from './Pane';
@@ -18,6 +17,11 @@ function jsonPreview(text: string): { json: boolean; pretty: string } {
     return { json: false, pretty: text };
   }
   try {
+    // Large previews already skip highlighting. Keep their original layout too.
+    if (text.length > MAX_HIGHLIGHT_CHARS) {
+      JSON.parse(trimmed);
+      return { json: true, pretty: text };
+    }
     return { json: true, pretty: formatJson(trimmed, 2) };
   } catch {
     return { json: false, pretty: text };
@@ -61,19 +65,20 @@ export function OutputPane() {
   const output = steps.length > 0 ? (result?.output ?? '') : (activeLayer?.output ?? '');
   const source = steps.length > 0 ? 'recipe' : 'detection';
 
-  const shown = useMemo(() => renderText(output), [output]);
+  const bytes = useMemo(() => asBytes(output), [output]);
+  const shown = useMemo(() => bytesToText(bytes), [bytes]);
 
   const { isImage, imageSource } = useMemo(() => {
     const dataUri = /^data:image\/[a-z0-9.+-]+;base64,/i.test(shown.trim());
-    const rawImage = dataUri ? null : imageMimeOf(output);
+    const rawImage = dataUri || bytes.length === 0 ? null : imageMime(bytes);
     const detected = dataUri || rawImage !== null;
     const src = dataUri
       ? shown.trim()
       : rawImage
-        ? `data:${rawImage};base64,${btoa(output)}`
+        ? `data:${rawImage};base64,${btoa(bytesToLatin1(bytes))}`
         : '';
     return { isImage: detected, imageSource: src };
-  }, [output, shown]);
+  }, [bytes, shown]);
 
   const { json, pretty } = useMemo(
     () => (isImage ? { json: false, pretty: shown } : jsonPreview(shown)),
@@ -115,13 +120,13 @@ export function OutputPane() {
   };
 
   const download = () => {
-    const bytes = new Uint8Array(output.length);
-    for (let i = 0; i < output.length; i++) bytes[i] = output.charCodeAt(i) & 0xff;
-
-    const signature = fileSignatureOf(output);
+    // Preserve fileSignatureOf's short-text guard even when UTF-8 expands the output.
+    const signature = output.length < 4 ? null : matchSignature(bytes);
     const extension = signature ? signature.extension : json ? 'json' : 'txt';
 
-    const blob = new Blob([bytes], { type: signature?.mime ?? 'application/octet-stream' });
+    const blob = new Blob([new Uint8Array(bytes)], {
+      type: signature?.mime ?? 'application/octet-stream',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -141,7 +146,7 @@ export function OutputPane() {
               {isImage ? 'image' : json ? 'json' : 'text'}
             </span>
             <span className="font-mono text-micro tabular-nums text-faint max-sm:hidden">
-              {formatBytes(output.length)}
+              {formatBytes(bytes.length)}
               {!isImage && ` · ${t.status.lines(lineCount)}`}
             </span>
             {pausedAt !== null && (
