@@ -8,6 +8,18 @@ function parseCsv(text: string, delimiter: string): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let hadQuotes = false;
+
+  function finishRow() {
+    // A delimiter or a quoted field makes even an all-empty row explicit.
+    if (row.length > 0 || field.length > 0 || hadQuotes) {
+      row.push(field);
+      rows.push(row);
+      row = [];
+    }
+    field = '';
+    hadQuotes = false;
+  }
 
   for (let i = 0; i < text.length; i++) {
     const char = text[i]!;
@@ -26,26 +38,26 @@ function parseCsv(text: string, delimiter: string): string[][] {
       continue;
     }
 
-    if (char === '"' && field.length === 0) quoted = true;
-    else if (char === delimiter) {
+    if (char === '"' && field.length === 0) {
+      quoted = true;
+      hadQuotes = true;
+    } else if (char === delimiter) {
       row.push(field);
       field = '';
+      hadQuotes = false;
     } else if (char === '\n') {
-      row.push(field.replace(/\r$/, ''));
-      rows.push(row);
-      row = [];
-      field = '';
+      finishRow();
+    } else if (char === '\r' && (text[i + 1] === '\n' || i + 1 === text.length)) {
+      // Ignore a line-ending CR only outside quotes.
+      continue;
     } else {
       field += char;
     }
   }
 
-  if (field.length > 0 || row.length > 0) {
-    row.push(field.replace(/\r$/, ''));
-    rows.push(row);
-  }
-
-  return rows.filter((r) => r.some((cell) => cell.length > 0));
+  if (quoted) throw new OperationError('Unterminated quoted CSV field.');
+  finishRow();
+  return rows;
 }
 
 function escapeCsv(value: string, delimiter: string): string {
