@@ -675,6 +675,19 @@ describe('Extract strings', () => {
     }
   });
 
+  it.each(['', '\xff'])('keeps a mixed run before a dangling NUL byte %#', (prefix) => {
+    const input = prefix + le('中文Hi') + '\0';
+    expect(extract(input)).toBe('中文Hi');
+    expect(extract(input, 5)).toBe(none);
+  });
+
+  it.each(['', '\xff'])('keeps a zero low byte after a padded separator %#', (prefix) => {
+    const input = prefix + le('Hello\0') + '\0' + le('一二三四\0');
+    expect(extract(input)).toBe('Hello\n一二三四');
+    expect(extract(input, 5)).toBe('Hello');
+    expect(extract(prefix + le('Hello\0\0一二三四\0'))).toBe('Hello\n一二三四');
+  });
+
   it('retains the first code unit when a partial byte forms a shifted control', () => {
     expect(extract(le('Łódź') + '\0')).toBe('Łódź');
   });
