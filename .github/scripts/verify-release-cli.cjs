@@ -461,7 +461,7 @@ test('CLI updates require archive success and isolate write permissions', () => 
     'cli/sdk.json\ncli/vendor/decodebox.mjs.gz');
 });
 
-test('only an exact tag on main can supply the archive build SHA', t => {
+function milestoneRepo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-tag-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
@@ -471,6 +471,49 @@ test('only an exact tag on main can supply the archive build SHA', t => {
   git('commit', '-q', '--allow-empty', '-m', 'main release');
   const sha = git('rev-parse', 'HEAD');
   git('tag', '-a', 'v0.4.0', '-m', 'milestone');
+  return { dir, git, sha };
+}
+
+test('a CLI retry permits unrelated changes on main but rejects extra files in the PR', t => {
+  const { dir, git, sha } = milestoneRepo(t);
+  const branch = 'refs/remotes/origin/cli-sdk/v0.4.0';
+  fs.mkdirSync(path.join(dir, 'cli/vendor'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'cli/sdk.json'), JSON.stringify({ sourceCommit: sha }));
+  fs.writeFileSync(path.join(dir, 'cli/vendor/decodebox.mjs.gz'), 'snapshot');
+  fs.cpSync(path.join(dir, 'cli'), path.join(dir, 'verified'), { recursive: true });
+  git('add', 'cli');
+  git('commit', '-qm', 'verified update');
+  const update = git('rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(dir, 'extra'), 'unrelated');
+  git('add', 'extra');
+  git('commit', '-qm', 'unexpected change');
+  const extra = git('rev-parse', 'HEAD');
+  git('switch', '-q', '--detach', sha);
+  fs.writeFileSync(path.join(dir, 'README.md'), 'new on main');
+  git('add', 'README.md');
+  git('commit', '-qm', 'main moved');
+  fs.mkdirSync(path.join(dir, 'cli/vendor'), { recursive: true });
+
+  const propose = cliUpdate.jobs.propose.steps.at(-1).run;
+  const retry = commit => {
+    git('update-ref', branch, commit);
+    const result = spawnSync('/bin/bash', ['-eo', 'pipefail', '-s'], { cwd: dir, encoding: 'utf8',
+      input: 'gh() { if [[ $1 == api ]]; then echo 0; else echo "$1 $2"; fi; }\n' + propose,
+      env: { PATH: process.env.PATH, RUNNER_TEMP: dir, RELEASE_TAG: 'v0.4.0',
+        VERIFIED_BASE: sha, VERIFIED_TREE: git('rev-parse', update + ':cli') } });
+    assert.ifError(result.error);
+    return result;
+  };
+  const clean = retry(update);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /pr create/);
+  const dirty = retry(extra);
+  assert.notEqual(dirty.status, 0);
+  assert.doesNotMatch(dirty.stdout, /pr create/);
+});
+
+test('only an exact tag on main can supply the archive build SHA', t => {
+  const { dir, git, sha } = milestoneRepo(t);
   git('switch', '-qc', 'next');
   git('commit', '-q', '--allow-empty', '-m', 'outside main');
   git('tag', 'v0.5.0');
