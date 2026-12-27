@@ -148,9 +148,13 @@ jobs:
 
           title="chore(cli): update bundled SDK to $RELEASE_TAG"
           if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-            # Check the tested CLI and the PR diff separately so main can advance.
-            test "$(git rev-parse "origin/$branch:cli")" = "$VERIFIED_TREE"
             git diff --exit-code "HEAD...origin/$branch" -- ':!cli/sdk.json' ':!cli/vendor/decodebox.mjs.gz'
+            # Compare the tested CLI with what merging this branch into main would produce.
+            if ! merged_tree=$(git merge-tree --write-tree --no-messages HEAD "origin/$branch"); then
+              echo "::error::Existing SDK proposal branch $branch cannot be merged into main"
+              exit 1
+            fi
+            test "$(git rev-parse "$merged_tree:cli")" = "$VERIFIED_TREE"
           else
             git -c user.name='github-actions[bot]' \
               -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "$title"
