@@ -1,0 +1,298 @@
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import sdk from '../../src/sdk/index';
+import { browserProvider } from '../../src/engine/runtime/browser';
+import { argon2 } from '../../src/engine/operations/argon2';
+
+describe('public SDK v1', () => {
+  it('exposes apiVersion, engineVersion, and buildId metadata', () => {
+    expect(sdk.apiVersion).toBe('1.0.0');
+    expect(sdk.engineVersion).toMatch(/^\d+\.\d+\.\d+/);
+    expect(typeof sdk.buildId).toBe('string');
+    expect(sdk.buildId.length).toBeGreaterThan(0);
+  });
+  it('accepts cross-realm Uint8Array inputs', async () => {
+    const foreignBytes = runInNewContext(
+      'new Uint8Array([65, 66, 67])',
+    );
+
+    await expect(sdk.detect(foreignBytes)).resolves.toBeDefined();
+  });
+
+  it('accepts cross-realm ArrayBuffer inputs', async () => {
+    const foreignBuffer = runInNewContext(
+      'new Uint8Array([65, 66, 67]).buffer',
+    );
+
+    await expect(sdk.detect(foreignBuffer)).resolves.toBeDefined();
+  });
+
+  it('rejects cross-realm Int16Array inputs', async () => {
+    const foreignBytes = runInNewContext(
+      'new Int16Array([65, 66, 67])',
+    );
+
+    await expect(sdk.detect(foreignBytes)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('rejects cross-realm DataView inputs', async () => {
+    const foreignView = runInNewContext(
+      'new DataView(new ArrayBuffer(3))',
+    );
+
+    await expect(sdk.detect(foreignView)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('preserves byte boundaries of cross-realm Uint8Array views', async () => {
+    const foreignBytes = runInNewContext(`
+      const buffer = new Uint8Array([10, 20, 65, 66, 67, 30, 40]);
+      buffer.subarray(2, 5);
+    `);
+
+    const result = await sdk.bake(foreignBytes, []);
+
+    expect(result.error).toBeUndefined();
+    expect(result.output).toBe('ABC');
+  });
+
+  it('rejects null and spoofed Uint8Array inputs', async () => {
+    await expect(sdk.detect(null as never)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+
+    const fakeBytes = {
+      [Symbol.toStringTag]: 'Uint8Array',
+      byteLength: 3,
+    };
+
+    await expect(sdk.detect(fakeBytes as never)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+  it('returns detached definitions and accepts engine recipes returned by detection', async () => {
+    const op = sdk.getOperation('to-base64')!;
+    op.aliases.length = 0;
+    expect(sdk.getOperation(op.id)!.aliases.length).toBeGreaterThan(0);
+    const input = 'SGVsbG8gRGVjb2RlQm94IQ==';
+    const candidates = await sdk.detect(input);
+    const steps = candidates.find((c) => c.steps.some((s) => s.opId === 'from-base64'))!.steps;
+    expect((await sdk.bake(input, { steps })).output).toBe('Hello DecodeBox!');
+  });
+  it('rejects invalid settings before executing a step', async () => {
+    await expect(sdk.executeOperation('gzip', 'x', { extra: true })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(sdk.autoDecode('x', { budgetMs: Infinity })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(sdk.inspect('x', { analyse: { maxNodes: -1 } })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(sdk.bake('x', new Array(129).fill({ opId: 'comment' }))).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect((await sdk.bake('x', [{ opId: 'reverse' }, { opId: 'gunzip' }])).error?.stepIndex).toBe(
+      1,
+    );
+  });
+  it('encodes literal Data URI text as UTF-8 independently of escaped bytes', async () => {
+    const steps = [{ opId: 'from-data-uri' }, { opId: 'to-hex' }];
+    expect((await sdk.bake('data:,é%E4%B8%AD', steps)).output).toBe('c3 a9 e4 b8 ad');
+    expect((await sdk.bake('data:,%FFÿ', steps)).output).toBe('ff c3 bf');
+    expect((await sdk.bake('data:,£%41', steps)).output).toBe('c2 a3 41');
+    expect((await sdk.bake('data:,é', steps)).output).toBe('c3 a9');
+  });
+
+  it('preserves binary Data URI input and bytes produced by earlier steps', async () => {
+    const steps = [{ opId: 'from-data-uri' }, { opId: 'to-hex' }];
+    const bytes = Uint8Array.from('data:,é%E4%B8%AD', (c) => c.charCodeAt(0));
+    expect((await sdk.bake(bytes, steps)).output).toBe('e9 e4 b8 ad');
+    expect((await sdk.bake('data:,data:,%E9%25FF', [{ opId: 'from-data-uri' }, ...steps])).output).toBe('e9 ff');
+    expect((await sdk.bake('data:,%41\u00a0', steps)).output).toBe('41 c2 a0');
+    expect((await sdk.bake(Uint8Array.from('data:,\u00a0', (c) => c.charCodeAt(0)), steps)).output).toBe('a0');
+  });
+
+  it('keeps SDK text through flow control until an operation produces bytes', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const hex = { opId: 'to-hex' };
+    const fork = { opId: 'fork' };
+    const merge = { opId: 'merge' };
+    const uri = 'data:,é%FF';
+    expect((await sdk.bake(uri, [fork, merge, decode, hex])).output).toBe('c3 a9 ff');
+    const skip = { opId: 'subsection', args: { Pattern: 'absent' } };
+    expect((await sdk.bake(uri, [skip, hex, merge, decode, hex])).output).toBe('c3 a9 ff');
+    const result = await sdk.bake(uri + '\n' + uri, [fork, decode, hex, merge]);
+    expect(result.output).toBe('c3 a9 ff\nc3 a9 ff');
+    const nested = await sdk.bake('data:,data:,%E9%25FF', [fork, decode, merge, decode, hex]);
+    expect(nested.output).toBe('e9 ff');
+  });
+
+  it('keeps literal URI text through edits without re-encoding binary inputs', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const hex = { opId: 'to-hex' };
+    const clean = { opId: 'remove-whitespace' };
+    const uri = 'data:,é%E4%B8%AD';
+    const steps = [clean, decode, hex];
+    const expected = 'c3 a9 e4 b8 ad';
+    expect((await sdk.bake(uri, steps)).output).toBe(expected);
+    expect((await sdk.bake('data:, é%E4%B8%AD', steps)).output).toBe(expected);
+    expect((await sdk.bake(uri, [{ opId: 'to-lower-case' }, decode, hex])).output).toBe(expected);
+    expect((await sdk.bake('data:,中%FF', [{ opId: 'to-lower-case' }, decode, hex])).output)
+      .toBe('e4 b8 ad ff');
+    const raw = Uint8Array.from(uri, (c) => c.charCodeAt(0));
+    expect((await sdk.bake(raw, steps)).output).toBe('e9 e4 b8 ad');
+    expect((await sdk.bake(raw.buffer, steps)).output).toBe('e9 e4 b8 ad');
+    expect((await sdk.bake('data:,data:,%E9%25FF', [decode, ...steps])).output).toBe('e9 ff');
+  });
+
+  it('preserves untouched URI text when merging sections and forgiving forks', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const hex = { opId: 'to-hex' };
+    const merge = { opId: 'merge' };
+    const header = { opId: 'subsection', args: { Pattern: 'data' } };
+    const lower = { opId: 'to-lower-case' };
+    const uri = 'data:,é%E4%B8%AD';
+    const edited = await sdk.bake(uri, [header, lower, merge, decode, hex]);
+    expect(edited.output).toBe('c3 a9 e4 b8 ad');
+
+    const section = { opId: 'subsection', args: { Pattern: 'data:,%FF' } };
+    const mixed = 'data:,édata:,%FF';
+    expect((await sdk.bake(mixed, [section, decode, merge, decode, hex])).output).toBe('c3 a9 ff');
+    const fork = { opId: 'fork', args: { 'Split on': '|', 'Join with': '' } };
+    const joined = await sdk.bake('data:,data:,%FF|é', [fork, decode, merge, decode, hex]);
+    expect(joined.output).toBe('ff c3 a9');
+    const nested = [fork, section, decode, merge, merge, decode, hex];
+    expect((await sdk.bake(mixed, nested)).output).toBe('c3 a9 ff');
+    const raw = Uint8Array.from(mixed, (c) => c.charCodeAt(0));
+    expect((await sdk.bake(raw, nested)).output).toBe('e9 ff');
+  });
+
+  it('leaves other SDK recipes and compressed code units alone', async () => {
+    const decode = { opId: 'from-data-uri' };
+    const lower = { opId: 'to-lower-case' };
+    const hex = { opId: 'to-hex' };
+    expect((await sdk.bake('É', [lower, hex])).output).toBe('e9');
+    expect((await sdk.bake('É', [lower, { ...decode, disabled: true }, hex])).output).toBe('e9');
+
+    const args = { 'Compression format': 'UTF-16' };
+    const packed = await sdk.executeOperation('lzstring-compress', 'data:,%C3%A9', args);
+    const unpack = { opId: 'lzstring-decompress', args };
+    expect((await sdk.bake(packed, [unpack, decode, hex])).output).toBe('c3 a9');
+  });
+
+  it('preserves a sliced binary input through compression', async () => {
+    const bytes = new Uint8Array(1024 * 1024 + 2).fill(0xff).subarray(1, -1);
+    const result = await sdk.bake(bytes, [{ opId: 'gzip' }, { opId: 'gunzip' }]);
+    expect(result.error).toBeUndefined();
+    expect(result.output).toBe('\xff'.repeat(bytes.length));
+  });
+  it('limits expanded bytes while reading even if the consumer declares a smaller limit', async () => {
+    const compressed = await browserProvider.transform(Uint8Array.of(1, 2, 3, 4), 'deflate', true);
+    await expect(browserProvider.transform(compressed, 'deflate', false, 3)).rejects.toThrow(
+      /limit/,
+    );
+    await expect(browserProvider.transform(compressed, 'deflate', false, 4)).resolves.toEqual(
+      Uint8Array.of(1, 2, 3, 4),
+    );
+  });
+  it('bounds memory parameters from encoded password hashes', () => {
+    expect(() =>
+      argon2({
+        password: new Uint8Array(),
+        salt: new Uint8Array(8),
+        type: 2,
+        passes: 1,
+        parallelism: 1,
+        tagLength: 32,
+        memoryKiB: 2 ** 31,
+      }),
+    ).toThrow(/limit/);
+  });
+
+  it('rejects detached ArrayBuffer and detached Uint8Array views with INVALID_INPUT', async () => {
+    const view = Uint8Array.of(65);
+    const buffer = view.buffer;
+    structuredClone(buffer, { transfer: [buffer] });
+
+    await expect(sdk.bake(buffer, [])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+    await expect(sdk.bake(view, [])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('ignores shadowed length on Uint8Array inputs', async () => {
+    const bytes = Uint8Array.of(65, 66, 67);
+    Object.defineProperty(bytes, 'length', { value: 0 });
+    expect((await sdk.bake(bytes, [])).output).toBe('ABC');
+
+    const sliced = Uint8Array.of(65, 66, 67, 68).subarray(1, 3);
+    Object.defineProperty(sliced, 'length', { value: 0 });
+    expect((await sdk.bake(sliced, [])).output).toBe('BC');
+  });
+
+  it('accepts cross-realm plain recipe steps, argument maps, and options while rejecting non-plain objects', async () => {
+    const steps = runInNewContext('[{ opId: "to-base64" }]');
+    expect((await sdk.bake('A', steps)).output).toBe('QQ==');
+
+    const args = runInNewContext('({ Radix: 16 })');
+    expect(await sdk.executeOperation('to-base', '255', args)).toBe('ff');
+
+    const decodeOpts = runInNewContext('({ maxDepth: 2 })');
+    const decoded = await sdk.autoDecode('SGVsbG8=', decodeOpts);
+    expect(decoded.children[0]?.output).toBe('Hello');
+
+    const foreignDate = runInNewContext('new Date()');
+    await expect(sdk.autoDecode('SGVsbG8=', foreignDate)).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+
+    const foreignInstance = runInNewContext('new (class Custom {})()');
+    await expect(sdk.bake('A', [{ opId: 'to-base64', args: foreignInstance }])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+
+    const customNullProto = Object.create(Object.create(null));
+    await expect(sdk.autoDecode('SGVsbG8=', customNullProto)).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+
+    const spoofedDisabled = Object.create({
+      __proto__: null,
+      hasOwnProperty: false,
+      disabled: true,
+    }) as { opId: string };
+    spoofedDisabled.opId = 'to-base64';
+    await expect(sdk.bake('A', [spoofedDisabled])).rejects.toMatchObject({
+      name: 'DecodeBoxError',
+      code: 'INVALID_INPUT',
+    });
+
+    const localTagged = { opId: 'to-base64', [Symbol.toStringTag]: 'Step' };
+    const foreignTagged = runInNewContext('({ opId: "to-base64", [Symbol.toStringTag]: "Step" })');
+    expect((await sdk.bake('A', [localTagged])).output).toBe('QQ==');
+    expect((await sdk.bake('A', [foreignTagged])).output).toBe('QQ==');
+
+    const localThrowingTag = {
+      opId: 'to-base64',
+      get [Symbol.toStringTag]() {
+        throw new TypeError('boom');
+      },
+    };
+    const foreignThrowingTag = runInNewContext(
+      '({ opId: "to-base64", get [Symbol.toStringTag]() { throw new TypeError("boom"); } })',
+    );
+    expect((await sdk.bake('A', [localThrowingTag])).output).toBe('QQ==');
+    expect((await sdk.bake('A', [foreignThrowingTag])).output).toBe('QQ==');
+  });
+});
