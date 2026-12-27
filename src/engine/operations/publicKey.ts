@@ -463,7 +463,6 @@ export const publicKeyOperations: Operation[] = [
     name: 'ECDSA Signature Conversion',
     category: 'Public Key',
     description: 'Converts an ECDSA signature between the DER, raw and JSON ways of writing it.',
-    codec: { directions: ['encode', 'decode'] },
     aliases: ['der to raw', 'raw to der', 'signature format'],
     args: [
       { name: 'Input format', type: 'option', value: 'Auto', options: ['Auto', 'DER', 'Raw (r||s)', 'JSON'] },
