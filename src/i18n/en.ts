@@ -172,7 +172,8 @@ export const t = {
       badFormat: (n: number, name: string, allowed: string) =>
         `Step ${n}: the format of "${name}" must be one of ${allowed}.`,
     },
-    stepFailed: (n: number) => `Step ${n} failed`,
+    stepFailed: (n: number, name?: string) =>
+      name ? `Step ${n} (${name}) failed` : `Step ${n} failed`,
   },
 
   input: {

@@ -165,6 +165,16 @@ describe('the base-N decoder on its fast path', () => {
     expect(new TextDecoder().decode(decodeBaseN('SGVsbG8gd29ybGQh', B64, 64))).toBe('Hello world!');
   });
 
+  it('rejects a lone Base64 digit after removing noise and padding', () => {
+    expect(() => decodeBaseN('V', B64)).toThrow(/incomplete Base64/i);
+    expect(() => decodeBaseN('V29y b===', B64)).toThrow(/incomplete Base64/i);
+  });
+
+  it('still decodes unpadded Base64 endings of two or three digits', () => {
+    expect(new TextDecoder().decode(decodeBaseN('Vw', B64))).toBe('W');
+    expect(new TextDecoder().decode(decodeBaseN('V28', B64))).toBe('Wo');
+  });
+
   it('names the stray character when it is told not to remove any', () => {
     expect(() => decodeBaseN('SGVsbG8*d29ybGQh', B64, 64, { removeNonAlphabet: false })).toThrow(
       OperationError,

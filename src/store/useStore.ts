@@ -846,9 +846,8 @@ export const useStore = create<State>((set, get) => ({
  * what they already were. A change is noticed here, not when the next run
  * starts, so a run cannot finish inside the auto-run delay and slip in.
  *
- * What a dropped run would have written is left as it was, so `bakeResult` and
- * `pausedAt` still describe each other. The setters that clear the output clear
- * `pausedAt` with it.
+ * Keep successful output available for the stale preview. A failure belongs
+ * to the old input and step order, so its index must not mark a different step.
  */
 function runsInvalidatedBy(state: State, previous: State): boolean {
   return (
@@ -863,12 +862,14 @@ useStore.subscribe((state, previous) => {
   bakeToken += 1;
 
   const empty = state.steps !== previous.steps && state.steps.length === 0;
+  const previousFailure = state.bakeResult === previous.bakeResult && state.bakeResult?.error;
   // A draft that now matches the recipe has nothing left to apply.
   const settled =
     state.recipeDraft !== null && state.recipeDraft.text === toText(state.steps, state.operations);
   useStore.setState({
     baking: false,
-    ...(empty ? { bakeResult: null, stale: false, pausedAt: null } : {}),
+    ...(empty || previousFailure ? { bakeResult: null, pausedAt: null } : {}),
+    ...(empty ? { stale: false } : {}),
     ...(settled ? { recipeDraft: null } : {}),
   });
 });

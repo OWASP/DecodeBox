@@ -48,6 +48,7 @@ test('opens a local file, displays its decoded result, and preserves input on pi
 
   for (const width of [900, 768, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    if (width === 390) await output.waitFor({ state: 'detached' });
     await loadedFile.waitFor();
     assert.ok(await loadedFile.evaluate(el => {
       const label = el.getBoundingClientRect();

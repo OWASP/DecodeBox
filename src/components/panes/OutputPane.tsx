@@ -30,6 +30,10 @@ export function OutputPane() {
   const activeLayerId = useStore((s) => s.activeLayerId);
   const moveOutputToInput = useStore((s) => s.moveOutputToInput);
   const stale = useStore((s) => s.stale);
+  const failedStep = result?.error && !stale ? steps[result.error.stepIndex] : undefined;
+  const failedOperation = useStore((s) =>
+    failedStep && s.operations.find((op) => op.id === failedStep.opId)?.name,
+  );
   const pausedAt = useStore((s) => s.pausedAt);
   const maximised = useStore((s) => s.outputMaximised);
   const setMaximised = useStore((s) => s.setOutputMaximised);
@@ -228,12 +232,13 @@ export function OutputPane() {
             </div>
           )}
 
-          {result?.error && (
+          {result?.error && !stale && (
             <div
+              role="alert"
               className="shrink-0 border-b border-line px-3 py-2 font-mono text-micro"
               style={{ color: 'var(--red)' }}
             >
-              {t.recipe.stepFailed(result.error.stepIndex + 1)}: {result.error.message}
+              {t.recipe.stepFailed(result.error.stepIndex + 1, failedOperation)}: {result.error.message}
             </div>
           )}
 
