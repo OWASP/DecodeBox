@@ -263,6 +263,24 @@ describe('line numbers', () => {
   });
 });
 
+describe('Extract email addresses', () => {
+  it('keeps a leading plus on a standalone address', () => {
+    expect(run('extract-emails', '+tag@example.org')).toBe('+tag@example.org');
+  });
+
+  it('keeps leading and internal plus signs in prose without trailing punctuation', () => {
+    const input = 'Contact +tag@example.org, or try user+tag@example.org.';
+    expect(run('extract-emails', input)).toBe('+tag@example.org\nuser+tag@example.org');
+  });
+
+  it('removes only exact duplicates when Unique is enabled', () => {
+    const distinct = '+tag@example.org\ntag@example.org';
+    const input = distinct + '\n+tag@example.org';
+    expect(run('extract-emails', input, { Unique: true })).toBe(distinct);
+    expect(run('extract-emails', input, { Unique: false })).toBe(input);
+  });
+});
+
 describe('defanging', () => {
   it('defangs everything by default', () => {
     expect(run('defang', 'http://bad.example.com/x')).toBe('hxxp[://]bad[.]example[.]com/x');
