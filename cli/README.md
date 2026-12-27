@@ -89,6 +89,17 @@ uncompressed SDK with its embedded notices, along with the CLI's LICENSE and NOT
 The loader verifies the bytes again before importing them. Builds, installation
 and both test commands (`npm test` and `node --test`) work offline.
 
+### Automated updates
+
+After Release Please publishes and verifies a milestone archive, **Propose a CLI SDK update**
+rebuilds the tagged commit, verifies the downloaded SDK against that build and runs the CLI
+tests. A separate job proposes only the manifest and snapshot for human review. For a retry,
+run that workflow from `main` with the published tag (`vX.Y.0`). Flag critical patch releases
+for maintainer review since patches have no archive.
+
+On the first generated PR, check that required CI starts. Select **Approve workflows to run**
+if prompted. If checks are still missing, close and reopen the PR.
+
 ### Reviewing a new snapshot
 
 1. In a separate checkout of the release tag, run `npm ci` and `npm run build:sdk`.
