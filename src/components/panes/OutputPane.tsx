@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { asBytes, bytesToLatin1, fileSignatureOf, formatBytes, hexdumpOf, imageMimeOf, renderText } from '../../engine';
+import { asBytes, bytesToLatin1, bytesToText, formatBytes, hexdumpOf, imageMime, matchSignature } from '../../engine';
 import { Watermark } from '../layout/Watermark';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
@@ -61,11 +61,11 @@ export function OutputPane() {
   const source = steps.length > 0 ? 'recipe' : 'detection';
 
   const bytes = useMemo(() => asBytes(output), [output]);
-  const shown = useMemo(() => renderText(output), [output]);
+  const shown = useMemo(() => bytesToText(bytes), [bytes]);
 
   const { isImage, imageSource } = useMemo(() => {
     const dataUri = /^data:image\/[a-z0-9.+-]+;base64,/i.test(shown.trim());
-    const rawImage = dataUri ? null : imageMimeOf(output);
+    const rawImage = dataUri || bytes.length === 0 ? null : imageMime(bytes);
     const detected = dataUri || rawImage !== null;
     const src = dataUri
       ? shown.trim()
@@ -73,7 +73,7 @@ export function OutputPane() {
         ? `data:${rawImage};base64,${btoa(bytesToLatin1(bytes))}`
         : '';
     return { isImage: detected, imageSource: src };
-  }, [bytes, output, shown]);
+  }, [bytes, shown]);
 
   const { json, pretty } = useMemo(
     () => (isImage ? { json: false, pretty: shown } : formatJson(shown)),
@@ -115,7 +115,7 @@ export function OutputPane() {
   };
 
   const download = () => {
-    const signature = fileSignatureOf(output);
+    const signature = matchSignature(bytes);
     const extension = signature ? signature.extension : json ? 'json' : 'txt';
 
     const blob = new Blob([new Uint8Array(bytes)], {

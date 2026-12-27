@@ -65,7 +65,7 @@ export async function hints(input: string, options?: Partial<CtfOptions>): Promi
 
 export const INPUT_ENCODINGS: string[] = ['Raw bytes', ...ENCODABLE_CHARSET_NAMES];
 
-export { asBytes, bytesToLatin1 } from './core/bytes';
+export { asBytes, bytesToLatin1, bytesToText } from './core/bytes';
 export { hexdumpOf } from './core/views';
 export { randomId } from './core/uid';
 export { rewrap, INVERSES, whyNotInvertible } from './core/rewrap';
@@ -106,7 +106,8 @@ export { RULE_COUNT } from './analysis/findings';
 export { KIND_ORDER } from './ctf/types';
 export { formatBytes, truncate, renderText } from './core/bytes';
 export { imageMimeOf } from './core/imageMime';
-export { fileSignatureOf } from './core/signatures';
+export { imageMime } from './core/imageSignature';
+export { fileSignatureOf, matchSignature } from './core/signatures';
 export type { Signature } from './core/signatures';
 export { CHARSET_NAMES, ENCODABLE_CHARSET_NAMES } from './core/charsets';
 
