@@ -15,6 +15,7 @@ on:
       - '.github/workflows/docs-quality.yml'
       - '.github/workflows/release-please.yml'
       - '.github/workflows/sdk-archive.yml'
+      - '.github/workflows/cli-sdk-update.yml'
       - '.github/workflows/deploy-pages.yml'
       - '.github/actions/ensure-pages-build/**'
       - '.github/actions/require-main-ci/**'

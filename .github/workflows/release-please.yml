@@ -157,6 +157,16 @@ jobs:
       tag: ${{ needs.release-please.outputs.milestone }}
       release_sha: ${{ needs.release-please.outputs.release_sha }}
 
+  cli-sdk-update:
+    needs: [release-please, sdk-archive]
+    uses: ./.github/workflows/cli-sdk-update.yml
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      tag: ${{ needs.release-please.outputs.milestone }}
+      release_sha: ${{ needs.release-please.outputs.release_sha }}
+
   recover-archive:
     name: Recover an existing milestone SDK archive
     if: >-
