@@ -256,6 +256,26 @@ describe('automatic detection regression cases', () => {
     const candidates = await detect('A');
     expect(candidates).toEqual([]);
   });
+
+  it('does not detect Base64 with misplaced padding', async () => {
+    const candidates = await detect('QU=JDREVGRw==');
+    expect(candidates.find((c) => c.id === 'from-base64')).toBeUndefined();
+  });
+
+  it('does not detect Base64 with excessive padding', async () => {
+    const candidates = await detect('QUJDREVGRw===');
+    expect(candidates.find((c) => c.id === 'from-base64')).toBeUndefined();
+  });
+
+  it('does not detect URL encoding with malformed percent escapes', async () => {
+    const candidates = await detect('%20%zz');
+    expect(candidates.find((c) => c.id === 'url-decode')).toBeUndefined();
+  });
+
+  it('detects valid URL-encoded input', async () => {
+    const candidates = await detect('token=%74%68%65%20%73%65%63%72%65%74');
+    expect(candidates.find((c) => c.id === 'url-decode')).toBeDefined();
+  });
 });
 describe('brute force', () => {
   it('finds a single-byte XOR that nothing else could detect', async () => {
