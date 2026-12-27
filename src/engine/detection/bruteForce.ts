@@ -21,6 +21,7 @@ const MIN_READABILITY = 0.62;
  * not agonise over it.
  */
 const MIN_ROT_MARGIN = 0.15;
+const MIN_XOR_MARGIN = 0.15;
 
 function xorAll(bytes: Uint8Array, key: number): string {
   const out = new Uint8Array(bytes.length);
@@ -105,6 +106,7 @@ export function bruteForce(input: string): Candidate[] {
   if (sample.length < 8) return [];
 
   const bytes = asBytes(sample);
+  const asRead = readability(sample);
   const found: Candidate[] = [];
 
   let bestKey = -1;
@@ -121,7 +123,7 @@ export function bruteForce(input: string): Candidate[] {
     }
   }
 
-  if (bestKey !== -1 && bestScore >= MIN_READABILITY) {
+  if (bestKey !== -1 && bestScore >= MIN_READABILITY && bestScore - asRead >= MIN_XOR_MARGIN) {
     const hex = bestKey.toString(16).padStart(2, '0');
     found.push({
       id: 'brute-xor',
@@ -134,8 +136,6 @@ export function bruteForce(input: string): Candidate[] {
   }
 
   if (/[a-zA-Z]{4}/.test(sample)) {
-    const asRead = readability(sample);
-
     let bestRot = 0;
     let bestRotScore = asRead;
     let bestRotOutput = '';
