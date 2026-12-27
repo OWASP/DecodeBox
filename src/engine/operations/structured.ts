@@ -66,30 +66,64 @@ function escapeCsv(value: string, delimiter: string): string {
     : value;
 }
 
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+const BEFORE_REGEX = /^(?:return|throw|case|yield|await|typeof|void|delete|in|instanceof|new|else|do)$/;
+
 function stripCStyleComments(input: string): string {
   let out = '';
   let start = 0;
-  let quote = '';
+  let delimiter = '';
+  let inClass = false;
+  let canStartRegex = true;
 
   for (let i = 0; i < input.length; i++) {
     const char = input[i]!;
-    if (quote) {
-      if (char === '\\') i++;
-      else if (char === quote) quote = '';
+    const next = input[i + 1];
+    if (delimiter) {
+      if (LINE_BREAK.test(char)) {
+        // A stray quote must not hide comments on subsequent lines.
+        delimiter = '';
+        inClass = false;
+        canStartRegex = true;
+      } else if (char === '\\') {
+        // Only strings allow a backslash to continue across a line break.
+        if (delimiter === '/' && next && LINE_BREAK.test(next)) continue;
+        i += next === '\r' && input[i + 2] === '\n' ? 2 : 1;
+      } else if (delimiter === '/' && char === '[') inClass = true;
+      else if (delimiter === '/' && char === ']') inClass = false;
+      else if (char === delimiter && !inClass) delimiter = '';
     } else if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === '/' && input[i + 1] === '*') {
+      delimiter = char;
+      canStartRegex = false;
+    } else if (char === '/' && next === '*') {
       const end = input.indexOf('*/', i + 2);
       if (end === -1) return (out + input.slice(start)).trimEnd();
       out += input.slice(start, i);
       i = end + 1;
       start = i + 1;
-    } else if (char === '/' && input[i + 1] === '/' && input[i - 1] !== ':') {
-      // Keep :// in unquoted URLs and leave the line ending in the output.
+    } else if (char === '/' && next === '/') {
+      if (input[i - 1] === ':') {
+        // Preserve both slashes in unquoted URL schemes.
+        i++;
+        canStartRegex = false;
+        continue;
+      }
       out += input.slice(start, i);
       i += 2;
-      while (i < input.length && !/[\r\n\u2028\u2029]/.test(input[i]!)) i++;
+      while (i < input.length && !LINE_BREAK.test(input[i]!)) i++;
       start = i;
+    } else if (char === '/' && canStartRegex) {
+      delimiter = '/';
+      canStartRegex = false;
+    } else if (/[\w$]/.test(char)) {
+      // Approximate JS expression boundaries so division isn't read as a regex.
+      const wordStart = i;
+      while (i + 1 < input.length && /[\w$]/.test(input[i + 1]!)) i++;
+      canStartRegex = BEFORE_REGEX.test(input.slice(wordStart, i + 1));
+    } else if ((char === '+' || char === '-') && next === char) {
+      i++; // Postfix ++ and -- leave a preceding value in place.
+    } else if (!/\s/.test(char)) {
+      canStartRegex = '([{=,:;!?&|+-*/%^~<>'.includes(char);
     }
   }
 
