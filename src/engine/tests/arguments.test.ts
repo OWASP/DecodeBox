@@ -337,6 +337,52 @@ describe('hexdump', () => {
       );
     }
   });
+
+  it('round-trips single and multi-line dumps with Include final length on and off', () => {
+    for (const includeLength of [false, true]) {
+      expect(
+        run('to-hex', run('from-hexdump', run('to-hexdump', 'A', { 'Include final length': includeLength }))),
+      ).toBe('41');
+
+      const multiLine = 'hello world, this spans multiple lines';
+      expect(
+        run(
+          'from-hexdump',
+          run('to-hexdump', multiLine, { 'Bytes per line': 16, 'Include final length': includeLength }),
+        ),
+      ).toBe(multiLine);
+    }
+  });
+
+  it('preserves standalone eight-digit hex values as data', () => {
+    expect(run('to-hex', run('from-hexdump', '00000001'))).toBe('00 00 00 01');
+    expect(run('to-hex', run('from-hexdump', 'deadbeef'))).toBe('de ad be ef');
+  });
+
+  it('only removes a final offset matching the end of the formatted data', () => {
+    const row = '00000000  41  |A|\n';
+    const hex = (tail: string) => run('to-hex', run('from-hexdump', row + tail));
+    expect(hex('00000001')).toBe('41');
+    expect(hex('deadbeef')).toBe('41 de ad be ef');
+    expect(hex('00000002')).toBe('41 00 00 00 02');
+    expect(hex('1234')).toBe('41 12 34');
+    expect(hex('0001')).toBe('41 00 01');
+    expect(() => hex('12345')).toThrow(/odd digit count/);
+  });
+
+  it('uses the starting offset and accepts CRLF, uppercase and trailing blank lines', () => {
+    const dump = '000000F8: 4142\r\n000000fa: 43\r\n  000000FB  \r\n\r\n';
+    expect(run('from-hexdump', dump)).toBe('ABC');
+    expect(run('to-hex', run('from-hexdump', '00000000'))).toBe('00 00 00 00');
+    expect(run('to-hex', run('from-hexdump', '  deadbeef  \r\n'))).toBe('de ad be ef');
+  });
+
+  it('preserves a bare hex line after mixed data or discontinuous offsets', () => {
+    const row = '00000000  41  |A|\n';
+    expect(run('to-hex', run('from-hexdump', row + '42 43\n00000003'))).toBe('41 42 43 00 00 00 03');
+    const gap = row + '00000004  42  |B|\n00000005';
+    expect(run('to-hex', run('from-hexdump', gap))).toBe('41 42 00 00 00 05');
+  });
 });
 
 describe('morse', () => {
