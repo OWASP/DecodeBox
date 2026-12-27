@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { fileSignatureOf, formatBytes, imageMimeOf, renderText } from '../../engine';
-import { hexdumpOf } from '../../engine';
+import { asBytes, bytesToLatin1, fileSignatureOf, formatBytes, hexdumpOf, imageMimeOf, renderText } from '../../engine';
 import { Watermark } from '../layout/Watermark';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
@@ -61,6 +60,7 @@ export function OutputPane() {
   const output = steps.length > 0 ? (result?.output ?? '') : (activeLayer?.output ?? '');
   const source = steps.length > 0 ? 'recipe' : 'detection';
 
+  const bytes = useMemo(() => asBytes(output), [output]);
   const shown = useMemo(() => renderText(output), [output]);
 
   const { isImage, imageSource } = useMemo(() => {
@@ -70,10 +70,10 @@ export function OutputPane() {
     const src = dataUri
       ? shown.trim()
       : rawImage
-        ? `data:${rawImage};base64,${btoa(output)}`
+        ? `data:${rawImage};base64,${btoa(bytesToLatin1(bytes))}`
         : '';
     return { isImage: detected, imageSource: src };
-  }, [output, shown]);
+  }, [bytes, output, shown]);
 
   const { json, pretty } = useMemo(
     () => (isImage ? { json: false, pretty: shown } : formatJson(shown)),
@@ -115,13 +115,12 @@ export function OutputPane() {
   };
 
   const download = () => {
-    const bytes = new Uint8Array(output.length);
-    for (let i = 0; i < output.length; i++) bytes[i] = output.charCodeAt(i) & 0xff;
-
     const signature = fileSignatureOf(output);
     const extension = signature ? signature.extension : json ? 'json' : 'txt';
 
-    const blob = new Blob([bytes], { type: signature?.mime ?? 'application/octet-stream' });
+    const blob = new Blob([new Uint8Array(bytes)], {
+      type: signature?.mime ?? 'application/octet-stream',
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -141,7 +140,7 @@ export function OutputPane() {
               {isImage ? 'image' : json ? 'json' : 'text'}
             </span>
             <span className="font-mono text-micro tabular-nums text-faint max-sm:hidden">
-              {formatBytes(output.length)}
+              {formatBytes(bytes.length)}
               {!isImage && ` · ${t.status.lines(lineCount)}`}
             </span>
             {pausedAt !== null && (

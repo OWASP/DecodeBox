@@ -212,3 +212,129 @@ it('expires previous copied feedback even when a subsequent copy remains pending
     vi.unstubAllGlobals();
   }
 });
+
+it('renders non-Latin1 image-prefix output without throwing in btoa', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const initial = useStore.getState();
+
+  try {
+    useStore.setState({
+      steps: [{ uid: 'step-1', opId: 'from-charcode', args: [], disabled: false }],
+      bakeResult: {
+        output: 'GIF8€',
+        outputType: 'image',
+        byteLength: 7,
+        durationMs: 1,
+        completedOperations: [],
+      },
+    });
+
+    await act(() => root.render(<OutputPane />));
+
+    const expectedBase64 = btoa(String.fromCharCode(...new TextEncoder().encode('GIF8€')));
+    const img = container.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toBe(`data:image/gif;base64,${expectedBase64}`);
+    expect(container.textContent).toContain('7 bytes');
+  } finally {
+    act(() => root.unmount());
+    useStore.setState(initial, true);
+    vi.unstubAllGlobals();
+  }
+});
+
+it('downloads UTF-8 bytes and displays UTF-8 byte count for multi-byte Unicode output', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let downloadedBlob: Blob | undefined;
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
+    downloadedBlob = obj as Blob;
+    return 'blob:test-utf8';
+  });
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const initial = useStore.getState();
+
+  try {
+    useStore.setState({
+      steps: [{ uid: 'step-1', opId: 'from-charcode', args: [], disabled: false }],
+      bakeResult: {
+        output: '你好',
+        outputType: 'text',
+        byteLength: 6,
+        durationMs: 1,
+        completedOperations: [],
+      },
+    });
+
+    await act(() => root.render(<OutputPane />));
+    expect(container.textContent).toContain('6 bytes');
+
+    const downloadBtn = container.querySelector<HTMLButtonElement>(
+      `[aria-label="${t.output.download}"]`,
+    )!;
+    act(() => downloadBtn.click());
+
+    expect(downloadedBlob).toBeInstanceOf(Blob);
+    const bytes = new Uint8Array(await downloadedBlob!.arrayBuffer());
+    expect(Array.from(bytes)).toEqual([0xe4, 0xbd, 0xa0, 0xe5, 0xa5, 0xbd]);
+  } finally {
+    act(() => root.unmount());
+    useStore.setState(initial, true);
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('preserves raw binary bytes (0xe9) in header count and download', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let downloadedBlob: Blob | undefined;
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
+    downloadedBlob = obj as Blob;
+    return 'blob:test-raw';
+  });
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const initial = useStore.getState();
+
+  try {
+    useStore.setState({
+      steps: [{ uid: 'step-1', opId: 'from-hex', args: [], disabled: false }],
+      bakeResult: {
+        output: '\xe9',
+        outputType: 'bytes',
+        byteLength: 1,
+        durationMs: 1,
+        completedOperations: [],
+      },
+    });
+
+    await act(() => root.render(<OutputPane />));
+    expect(container.textContent).toContain('1 byte');
+
+    const downloadBtn = container.querySelector<HTMLButtonElement>(
+      `[aria-label="${t.output.download}"]`,
+    )!;
+    act(() => downloadBtn.click());
+
+    expect(downloadedBlob).toBeInstanceOf(Blob);
+    const bytes = new Uint8Array(await downloadedBlob!.arrayBuffer());
+    expect(Array.from(bytes)).toEqual([0xe9]);
+  } finally {
+    act(() => root.unmount());
+    useStore.setState(initial, true);
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
