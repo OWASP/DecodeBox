@@ -44,6 +44,7 @@ export function OutputPane() {
   const mounted = useRef(true);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const copyRequestId = useRef(0);
+  const activeCopyId = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -95,11 +96,12 @@ export function OutputPane() {
     try {
       await navigator.clipboard.writeText(text);
       if (!mounted.current || copyRequestId.current !== requestId) return;
+      activeCopyId.current = requestId;
       setCopied(true);
       if (copyTimer.current !== undefined) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => {
         copyTimer.current = undefined;
-        if (mounted.current && copyRequestId.current === requestId) setCopied(false);
+        if (mounted.current && activeCopyId.current === requestId) setCopied(false);
       }, 1600);
     } catch {
       if (mounted.current && copyRequestId.current === requestId) {
