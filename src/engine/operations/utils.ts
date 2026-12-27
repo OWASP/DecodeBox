@@ -27,19 +27,52 @@ function applyCase(input: string, scope: string, upper: boolean): string {
   return flat.replace(boundary, (_m, lead: string, letter: string) => lead + cased(letter));
 }
 
+interface NumericLine {
+  line: string;
+  sign: number;
+  magnitude: bigint;
+  digits: string;
+}
+
+function numericLine(line: string): NumericLine | null {
+  let text = line.trim();
+  // Keep the prefixed integer forms accepted by Number, including hex offsets.
+  if (/^0(?:x[\da-f]+|b[01]+|o[0-7]+)$/i.test(text)) text = BigInt(text).toString();
+
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
+  if (!match || (!match[2] && !match[3])) return null;
+
+  const [, sign, whole = '', fraction = '', exponent = '0'] = match;
+  const digits = (whole + fraction).replace(/^0+/, '');
+  if (!digits) return { line, sign: 0, magnitude: 0n, digits: '' };
+
+  // Compare decimal point positions first, then significant digits. For example,
+  // 12.30 and 123e-1 both have magnitude 2 and digits "123". Never expand exponents.
+  const magnitude = BigInt(digits.length - fraction.length) + BigInt(exponent);
+  let end = digits.length;
+  while (digits[end - 1] === '0') end--;
+  return { line, sign: sign === '-' ? -1 : 1, magnitude, digits: digits.slice(0, end) };
+}
+
+function compareNumeric(a: NumericLine, b: NumericLine): number {
+  if (a.sign !== b.sign) return a.sign - b.sign;
+  if (a.magnitude !== b.magnitude) return a.magnitude < b.magnitude ? -a.sign : a.sign;
+  if (a.digits === b.digits) return 0;
+  return a.digits < b.digits ? -a.sign : a.sign;
+}
+
 function sortNumeric(input: string, reverse: boolean): string {
   const separator = input.match(/\r?\n/)?.[0] ?? '\n';
-  const numbers: { line: string; value: number }[] = [];
+  const numbers: NumericLine[] = [];
   const others: string[] = [];
   for (const line of input.split(/\r?\n/)) {
-    const text = line.trim();
-    const value = text === '' ? NaN : Number(text);
-    if (Number.isFinite(value)) numbers.push({ line, value });
+    const number = numericLine(line);
+    if (number) numbers.push(number);
     else others.push(line);
   }
 
   // Reverse the comparison, not the result, so equal values keep their input order.
-  numbers.sort((a, b) => (reverse ? b.value - a.value : a.value - b.value));
+  numbers.sort(reverse ? (a, b) => compareNumeric(b, a) : compareNumeric);
   return numbers.map(({ line }) => line).concat(others).join(separator);
 }
 
