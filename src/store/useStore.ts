@@ -53,6 +53,7 @@ export interface RecipeDraft {
 
 interface State {
   input: string;
+  inputFileName: string | null;
   inputEncoding: string;
   steps: RecipeStep[];
   operations: OperationDef[];
@@ -92,12 +93,13 @@ interface State {
   view: View;
   activity: Activity;
   sidebarOpen: boolean;
+  operationSearchFocusRequested: boolean;
   recipeView: 'visual' | 'text';
   recipeDraft: RecipeDraft | null;
   theme: Theme;
   dialog: Dialog;
 
-  setInput: (value: string, encoding?: string) => void;
+  setInput: (value: string, encoding?: string, fileName?: string) => void;
   setInputEncoding: (encoding: string) => void;
   moveOutputToInput: (payload: string) => void;
   clearInput: () => void;
@@ -114,7 +116,7 @@ interface State {
   toggleStep: (uid: string) => void;
   toggleBreakpoint: (uid: string) => void;
   selectStep: (uid: string | null) => void;
-  focusSearch: () => void;
+  focusSearch: (desktop?: boolean) => void;
   updateArg: (uid: string, argName: string, patch: Partial<OperationArg>) => void;
   setSteps: (steps: RecipeStep[]) => void;
   clearRecipe: () => void;
@@ -274,6 +276,7 @@ function ctfRunningOn(state: State): boolean {
 
 export const useStore = create<State>((set, get) => ({
   input: '',
+  inputFileName: null,
   inputEncoding: read(ENCODING_KEY, 'UTF-8'),
   steps: [],
   operations: [],
@@ -315,17 +318,23 @@ export const useStore = create<State>((set, get) => ({
   activity: read('decodebox-activity', 'operations' as Activity),
   view: viewFor(read('decodebox-activity', 'operations' as Activity)),
   sidebarOpen: read('decodebox-sidebar-open', true),
+  operationSearchFocusRequested: false,
   recipeView: 'visual',
   recipeDraft: null,
   theme: readTheme(),
   dialog: null,
 
-  setInput: (value, encoding) => {
+  setInput: (value, encoding, fileName) => {
     if (encoding !== undefined && encoding !== get().inputEncoding) {
       set({ inputEncoding: encoding });
       write(ENCODING_KEY, encoding);
     }
-    set({ input: value, suggestionDismissed: false, decodeDepth: DEFAULT_DECODE_DEPTH });
+    set({
+      input: value,
+      inputFileName: fileName ?? null,
+      suggestionDismissed: false,
+      decodeDepth: DEFAULT_DECODE_DEPTH,
+    });
     if (!get().autoBake && get().steps.length > 0) set({ stale: true });
     if (value.trim().length === 0) {
       set({
@@ -357,6 +366,7 @@ export const useStore = create<State>((set, get) => ({
   clearInput: () =>
     set({
       input: '',
+      inputFileName: null,
       decodeDepth: DEFAULT_DECODE_DEPTH,
       root: null,
       chain: [],
@@ -388,7 +398,7 @@ export const useStore = create<State>((set, get) => ({
     if (!shared) return;
 
     set({ steps: shared.steps, skippedShareSteps: shared.skipped });
-    if (shared.input !== undefined) set({ input: shared.input });
+    if (shared.input !== undefined) set({ input: shared.input, inputFileName: null });
     void get().runRecipe();
   },
 
@@ -460,10 +470,14 @@ export const useStore = create<State>((set, get) => ({
 
   selectStep: (uid) => set({ selectedStepUid: uid }),
 
-  focusSearch: () => {
-    const search = document.querySelector<HTMLInputElement>('input[type="search"]');
-    search?.focus();
-    search?.select();
+  focusSearch: (desktop = typeof window.matchMedia !== 'function' ||
+    window.matchMedia('(min-width: 768px)').matches) => {
+    // The Search view replaces the entire workspace, including mobile panes.
+    if (desktop || get().view === 'ctf') get().setActivity('operations');
+    if (desktop) get().setSidebarOpen(true);
+    else get().setMobilePane('operations');
+
+    set({ operationSearchFocusRequested: true });
   },
 
   updateArg: (uid, argName, patch) => {
@@ -524,6 +538,7 @@ export const useStore = create<State>((set, get) => ({
 
     set({
       input: payload,
+      inputFileName: payload === input ? get().inputFileName : null,
       inputEncoding: encoding,
       steps: result.steps,
       skippedShareSteps: [],
@@ -634,6 +649,7 @@ export const useStore = create<State>((set, get) => ({
     if (token !== analysisToken) return;
 
     const identification = await identify(bytes);
+    if (token !== analysisToken) return;
     const chain = toChain(root);
 
     set({
@@ -831,9 +847,8 @@ export const useStore = create<State>((set, get) => ({
  * what they already were. A change is noticed here, not when the next run
  * starts, so a run cannot finish inside the auto-run delay and slip in.
  *
- * What a dropped run would have written is left as it was, so `bakeResult` and
- * `pausedAt` still describe each other. The setters that clear the output clear
- * `pausedAt` with it.
+ * Keep successful output available for the stale preview. A failure belongs
+ * to the old input and step order, so its index must not mark a different step.
  */
 function runsInvalidatedBy(state: State, previous: State): boolean {
   return (
@@ -844,16 +859,23 @@ function runsInvalidatedBy(state: State, previous: State): boolean {
 }
 
 useStore.subscribe((state, previous) => {
+  const inputChanged =
+    state.input !== previous.input || state.inputEncoding !== previous.inputEncoding;
+  if (inputChanged) analysisToken += 1;
+
   if (!runsInvalidatedBy(state, previous)) return;
   bakeToken += 1;
 
   const empty = state.steps !== previous.steps && state.steps.length === 0;
+  const previousFailure = state.bakeResult === previous.bakeResult && state.bakeResult?.error;
   // A draft that now matches the recipe has nothing left to apply.
   const settled =
     state.recipeDraft !== null && state.recipeDraft.text === toText(state.steps, state.operations);
   useStore.setState({
     baking: false,
-    ...(empty ? { bakeResult: null, stale: false, pausedAt: null } : {}),
+    ...(inputChanged ? { analysing: false } : {}),
+    ...(empty || previousFailure ? { bakeResult: null, pausedAt: null } : {}),
+    ...(empty ? { stale: false } : {}),
     ...(settled ? { recipeDraft: null } : {}),
   });
 });

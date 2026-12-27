@@ -249,6 +249,7 @@ export const avroOperations: Operation[] = [
     name: 'Avro to JSON',
     category: 'Data format',
     description: 'Reads an Avro object container file using the schema stored in its header.',
+    codec: { directions: ['decode'] },
     aliases: ['from avro', 'apache avro', 'avro decode'],
     args: [
       { name: 'Indent', type: 'number', value: 2, min: 0, max: 8 },

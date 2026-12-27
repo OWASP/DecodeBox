@@ -741,3 +741,246 @@ describe('Base62 at scale', () => {
     expect(Date.now() - started).toBeLessThan(10000);
   }, 20000);
 });
+
+describe('CSV to JSON empty records', () => {
+  it('preserves delimiter-only empty records while ignoring blank lines', async () => {
+    expect(JSON.parse(await run('a,b\n,', 'csv-to-json'))).toEqual([{ a: '', b: '' }]);
+    expect(JSON.parse(await run('a,b\n\n,\n\n', 'csv-to-json'))).toEqual([{ a: '', b: '' }]);
+  });
+
+  it('preserves quoted empty fields at EOF, including single-column CSV', async () => {
+    expect(JSON.parse(await run('a\n""', 'csv-to-json'))).toEqual([{ a: '' }]);
+    expect(JSON.parse(await run('a,b\n"",""', 'csv-to-json'))).toEqual([{ a: '', b: '' }]);
+  });
+
+  it('handles CRLF line endings for empty records without leaving \\r', async () => {
+    expect(JSON.parse(await run('a,b\r\n,\r\n1,2\r\n', 'csv-to-json'))).toEqual([
+      { a: '', b: '' },
+      { a: '1', b: '2' },
+    ]);
+  });
+
+  it('supports header mode on and off and ignores a trailing newline alone', async () => {
+    expect(JSON.parse(await run('a,b\n1,2\n', 'csv-to-json'))).toEqual([{ a: '1', b: '2' }]);
+    expect(
+      JSON.parse(await run('a,b\n,\n', ['csv-to-json', { 'First row is a header': false }])),
+    ).toEqual([
+      ['a', 'b'],
+      ['', ''],
+    ]);
+    expect(
+      JSON.parse(await run(',\n', ['csv-to-json', { 'First row is a header': false }])),
+    ).toEqual([['', '']]);
+  });
+
+  it('distinguishes a quoted empty field from an unterminated field', async () => {
+    expect(JSON.parse(await run('a\n""\n', 'csv-to-json'))).toEqual([{ a: '' }]);
+    expect(await failure('a\n"', 'csv-to-json')).toMatch(/Unterminated quoted CSV field/);
+    expect(await failure('a,b\r\n1,"two\r\nlines', 'csv-to-json')).toMatch(/Unterminated quoted CSV field/);
+    expect(await failure('"""', ['csv-to-json', { 'First row is a header': false }]))
+      .toMatch(/Unterminated quoted CSV field/);
+  });
+
+  it('preserves escaped quotes and line breaks inside quoted fields', async () => {
+    const input = 'a,b\r\n"one\r\ntwo","say ""hi"""\r\n,"end\r"\n,"last\r"';
+    expect(JSON.parse(await run(input, 'csv-to-json'))).toEqual([
+      { a: 'one\r\ntwo', b: 'say "hi"' },
+      { a: '', b: 'end\r' },
+      { a: '', b: 'last\r' },
+    ]);
+  });
+});
+
+describe('Base58 at scale', () => {
+  const ALPHABETS: Record<string, string> = {
+    'Bitcoin (and IPFS)': '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz',
+    Ripple: 'rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz',
+    Flickr: '123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ',
+  };
+  const BITCOIN = ALPHABETS['Bitcoin (and IPFS)']!;
+
+  // The digit-by-digit conversion Base58 used before, kept as the reference.
+  function referenceEncode(bytes: number[], alphabet: string): string {
+    if (bytes.length === 0) return '';
+    const digits: number[] = [];
+    for (const byte of bytes) {
+      let carry = byte;
+      for (let i = 0; i < digits.length; i++) {
+        carry += digits[i]! << 8;
+        digits[i] = carry % 58;
+        carry = (carry / 58) | 0;
+      }
+      while (carry > 0) {
+        digits.push(carry % 58);
+        carry = (carry / 58) | 0;
+      }
+    }
+    let out = '';
+    for (const byte of bytes) {
+      if (byte !== 0) break;
+      out += alphabet[0];
+    }
+    for (let i = digits.length - 1; i >= 0; i--) out += alphabet[digits[i]!];
+    return out;
+  }
+
+  function referenceDecode(text: string, alphabet: string): number[] {
+    const bytes: number[] = [];
+    for (const char of text) {
+      let carry = alphabet.indexOf(char);
+      for (let i = 0; i < bytes.length; i++) {
+        carry += bytes[i]! * 58;
+        bytes[i] = carry & 0xff;
+        carry >>= 8;
+      }
+      while (carry > 0) {
+        bytes.push(carry & 0xff);
+        carry >>= 8;
+      }
+    }
+    for (const char of text) {
+      if (char !== alphabet[0]) break;
+      bytes.push(0);
+    }
+    return bytes.reverse();
+  }
+
+  async function b58(id: string, input: string, alphabet = 'Bitcoin (and IPFS)'): Promise<string> {
+    const op = getOperation(id)!;
+    return op.run(input, op.args.map((a) => ({ ...a, value: a.name === 'Alphabet' ? alphabet : a.value })));
+  }
+
+  function latin1(bytes: number[]): string {
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode(...bytes.slice(i, i + 8192));
+    return out;
+  }
+
+  function randomBytes(seed: number, length: number): number[] {
+    let state = seed;
+    return Array.from({ length }, () => {
+      state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+      return state >>> 24;
+    });
+  }
+
+  function bigIntBytes(value: bigint): number[] {
+    let hex = value.toString(16);
+    if (hex.length % 2) hex = '0' + hex;
+    return Array.from({ length: hex.length / 2 }, (_, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16));
+  }
+
+  it('matches the previous result for every length up to 300 bytes, in every alphabet', async () => {
+    for (const [name, alphabet] of Object.entries(ALPHABETS)) {
+      for (let length = 0; length <= 300; length++) {
+        const bytes = randomBytes(length * 31 + name.length, length);
+        if (length % 7 === 0) bytes.fill(0, 0, Math.min(3, length));
+        const expected = referenceEncode(bytes, alphabet);
+        expect(await b58('to-base58', latin1(bytes), name)).toBe(expected);
+        expect(await b58('from-base58', expected, name)).toBe(latin1(bytes));
+        expect(latin1(referenceDecode(expected, alphabet))).toBe(latin1(bytes));
+      }
+    }
+  });
+
+  it('matches the previous result on larger random data in both directions', async () => {
+    for (const length of [1000, 4096, 20000]) {
+      const bytes = randomBytes(length, length);
+      const expected = referenceEncode(bytes, BITCOIN);
+      expect(await b58('to-base58', latin1(bytes))).toBe(expected);
+      expect(await b58('from-base58', expected)).toBe(latin1(referenceDecode(expected, BITCOIN)));
+    }
+  });
+
+  it('keeps the zero digits inside exact powers of 58', async () => {
+    const lowest = BITCOIN[0]!;
+    const highest = BITCOIN[57]!;
+    const one = BITCOIN[1]!;
+    // 9, 18, 36, 72, ... are the block boundaries the conversion splits at.
+    for (const k of [1, 2, 8, 9, 10, 17, 18, 19, 35, 36, 37, 71, 72, 73, 144, 145, 288, 289, 1152, 4608]) {
+      const power = 58n ** BigInt(k);
+      const cases: Array<[bigint, string]> = [
+        [power, one + lowest.repeat(k)],
+        [power - 1n, highest.repeat(k)],
+        [power + 1n, one + lowest.repeat(k - 1) + one],
+      ];
+      for (const [value, digits] of cases) {
+        const bytes = latin1(bigIntBytes(value));
+        expect(await b58('to-base58', bytes)).toBe(digits);
+        expect(await b58('from-base58', digits)).toBe(bytes);
+      }
+    }
+  });
+
+  it('handles empty input and inputs made only of zeros', async () => {
+    for (const [name, alphabet] of Object.entries(ALPHABETS)) {
+      expect(await b58('to-base58', '', name)).toBe('');
+      expect(await b58('from-base58', '', name)).toBe('');
+      expect(await b58('to-base58', '\0', name)).toBe(alphabet[0]);
+      expect(await b58('from-base58', alphabet[0]!, name)).toBe('\0');
+      expect(await b58('to-base58', '\0'.repeat(500), name)).toBe(alphabet[0]!.repeat(500));
+      expect(await b58('from-base58', alphabet[0]!.repeat(500), name)).toBe('\0'.repeat(500));
+    }
+  });
+
+  it('keeps zeros in front of a long value', async () => {
+    const tail = randomBytes(99, 5000);
+    tail[0] = 1;
+    const bytes = latin1([0, 0, 0, ...tail]);
+    const encoded = await b58('to-base58', bytes);
+    expect(encoded.startsWith('111') && encoded[3] !== '1').toBe(true);
+    expect(await b58('from-base58', encoded)).toBe(bytes);
+  });
+
+  it('ignores white space around the text and rejects any character outside the alphabet', async () => {
+    expect(await b58('from-base58', '  2NEpo7TZRRrLZSi2U \n')).toBe('Hello World!');
+    for (const text of ['0', '12O', 'abc0def', 'l', '2NEpo7TZRRrLZSi2U I', '1é', '2😀']) {
+      const bad = [...text].find((char) => !BITCOIN.includes(char))!;
+      await expect(b58('from-base58', text)).rejects.toThrow(`'${bad}' is not a Base58 character.`);
+    }
+    // A bad character wins over leading zero digits and over a valid prefix.
+    await expect(b58('from-base58', '111O')).rejects.toThrow("'O' is not a Base58 character.");
+    await expect(b58('from-base58', '1'.repeat(50) + '2'.repeat(50) + '0')).rejects.toThrow(
+      "'0' is not a Base58 character.",
+    );
+  });
+
+  it('converts 40 KB in both directions in well under the seconds the digit-by-digit version needed', async () => {
+    const bytes = latin1(randomBytes(404, 40 * 1024));
+    const started = Date.now();
+    const encoded = await b58('to-base58', bytes);
+    expect(await b58('from-base58', encoded)).toBe(bytes);
+    expect(Date.now() - started).toBeLessThan(2000);
+  }, 60000);
+
+  it('round-trips 256 KB of random data quickly in both directions', async () => {
+    const bytes = latin1(randomBytes(2024, 256 * 1024));
+    const started = Date.now();
+    const encoded = await b58('to-base58', bytes);
+    expect(await b58('from-base58', encoded)).toBe(bytes);
+    expect(Date.now() - started).toBeLessThan(10000);
+  }, 20000);
+});
+
+describe('from-hex and from-binary on empty input', () => {
+  it('From Hex decodes empty input to empty output', async () => {
+    expect(await run('', 'from-hex')).toBe('');
+  });
+
+  it('From Hex round-trips empty data', async () => {
+    expect(await run('', 'to-hex', 'from-hex')).toBe('');
+  });
+
+  it('From Binary decodes empty input to empty output', async () => {
+    expect(await run('', 'from-binary')).toBe('');
+  });
+
+  it('From Binary round-trips empty data', async () => {
+    expect(await run('', 'to-binary', 'from-binary')).toBe('');
+  });
+
+  it('still reports no digits when non-empty input has none', async () => {
+    expect(await failure('0x', 'from-hex')).toMatch(/No hex digits found/);
+    expect(await failure('   ', 'from-binary')).toMatch(/No binary digits found/);
+  });
+});

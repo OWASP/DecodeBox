@@ -2,6 +2,7 @@ import { runtime } from '../runtime';
 import { OperationError, type OperationArg } from '../types';
 import { asBytes, bytesToLatin1 } from '../core/bytes';
 import { decodeBaseN, encodeBaseN } from '../core/alphabet';
+import { decodeBase58, encodeBase58 } from '../core/base58';
 import { DELIMITER_OPTIONS, delimiterFor, splitOnAnyDelimiter } from '../core/delimiters';
 import { BASE32_ALPHABETS, BASE64_ALPHABETS, optionsFor } from '../core/alphabets64';
 import { arg, type Operation } from './types';
@@ -50,56 +51,6 @@ function base58Alphabet(args: OperationArg[]): string {
   return B58_ALPHABETS[String(arg(args, 'Alphabet', B58_DEFAULT))] ?? B58_ALPHABETS[B58_DEFAULT]!;
 }
 
-function encodeBase58(bytes: Uint8Array, B58_ALPHABET: string): string {
-  if (bytes.length === 0) return '';
-  // Zero has no digits. Leading zero bytes are written as 1s below, one each,
-  // so starting from a 0 digit gave an all-zero input one 1 too many.
-  const digits: number[] = [];
-  for (const byte of bytes) {
-    let carry = byte;
-    for (let i = 0; i < digits.length; i++) {
-      carry += digits[i]! << 8;
-      digits[i] = carry % 58;
-      carry = (carry / 58) | 0;
-    }
-    while (carry > 0) {
-      digits.push(carry % 58);
-      carry = (carry / 58) | 0;
-    }
-  }
-  let out = '';
-  for (const byte of bytes) {
-    if (byte !== 0) break;
-    out += B58_ALPHABET[0];
-  }
-  for (let i = digits.length - 1; i >= 0; i--) out += B58_ALPHABET[digits[i]!];
-  return out;
-}
-
-function decodeBase58(text: string, B58_ALPHABET: string): Uint8Array {
-  const cleaned = text.trim();
-  const bytes: number[] = [];
-  for (const char of cleaned) {
-    const index = B58_ALPHABET.indexOf(char);
-    if (index === -1) throw new OperationError(`'${char}' is not a Base58 character.`);
-    let carry = index;
-    for (let i = 0; i < bytes.length; i++) {
-      carry += bytes[i]! * 58;
-      bytes[i] = carry & 0xff;
-      carry >>= 8;
-    }
-    while (carry > 0) {
-      bytes.push(carry & 0xff);
-      carry >>= 8;
-    }
-  }
-  for (const char of cleaned) {
-    if (char !== B58_ALPHABET[0]) break;
-    bytes.push(0);
-  }
-  return new Uint8Array(bytes.reverse());
-}
-
 export function utf16leRatio(bytes: Uint8Array): number {
   if (bytes.length < 4) return 0;
   let pairs = 0;
@@ -124,6 +75,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Base64',
     category: 'Data format',
     description: 'Decodes Base64-encoded data back to its original form.',
+    codec: { directions: ['decode'] },
     aliases: ['b64', 'base64 decode', 'atob', 'unbase64'],
     args: [
       { name: 'Alphabet', type: 'option', value: B64_STANDARD, ...optionsFor(BASE64_ALPHABETS) },
@@ -145,6 +97,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Base64',
     category: 'Data format',
     description: 'Encodes data as Base64.',
+    codec: { directions: ['encode'] },
     aliases: ['base64 encode', 'btoa'],
     args: [
       { name: 'Alphabet', type: 'option', value: B64_STANDARD, ...optionsFor(BASE64_ALPHABETS) },
@@ -156,6 +109,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Base32',
     category: 'Data format',
     description: 'Decodes Base32-encoded data (RFC 4648).',
+    codec: { directions: ['decode'] },
     aliases: ['base32 decode', 'b32'],
     args: [
       { name: 'Alphabet', type: 'option', value: B32_STANDARD, ...optionsFor(BASE32_ALPHABETS) },
@@ -177,6 +131,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Base32',
     category: 'Data format',
     description: 'Encodes data as Base32 (RFC 4648).',
+    codec: { directions: ['encode'] },
     aliases: ['base32 encode'],
     args: [
       { name: 'Alphabet', type: 'option', value: B32_STANDARD, ...optionsFor(BASE32_ALPHABETS) },
@@ -188,6 +143,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Base58',
     category: 'Data format',
     description: 'Decodes Base58, the alphabet used by Bitcoin and IPFS.',
+    codec: { directions: ['decode'] },
     aliases: ['base58 decode', 'b58'],
     args: [{ name: 'Alphabet', type: 'option', value: B58_DEFAULT, options: B58_OPTIONS }],
     run: (input, args) => bytesToLatin1(decodeBase58(input, base58Alphabet(args))),
@@ -202,6 +158,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Base58',
     category: 'Data format',
     description: 'Encodes data as Base58.',
+    codec: { directions: ['encode'] },
     aliases: ['base58 encode'],
     args: [{ name: 'Alphabet', type: 'option', value: B58_DEFAULT, options: B58_OPTIONS }],
     run: (input, args) => encodeBase58(asBytes(input), base58Alphabet(args)),
@@ -211,6 +168,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Hex',
     category: 'Data format',
     description: 'Converts a hexadecimal string back to raw data.',
+    codec: { directions: ['decode'] },
     aliases: ['hex decode', 'unhex', 'hex2str'],
     args: [
       {
@@ -221,6 +179,7 @@ export const dataFormatOperations: Operation[] = [
       },
     ],
     run: (input) => {
+      if (input.length === 0) return bytesToLatin1(new Uint8Array(0));
       const cleaned = input.replace(/0x/gi, '').replace(/[\s,:;-]/g, '');
       if (cleaned.length === 0) throw new OperationError('No hex digits found.');
       if (cleaned.length % 2 !== 0) {
@@ -259,6 +218,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Hex',
     category: 'Data format',
     description: 'Converts data to its hexadecimal representation.',
+    codec: { directions: ['encode'] },
     aliases: ['hex encode', 'str2hex'],
     args: [
       {
@@ -297,6 +257,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'URL Decode',
     category: 'Data format',
     description: 'Converts percent-encoded characters back to their original form.',
+    codec: { directions: ['decode'] },
     aliases: ['percent decode', 'unescape url', 'urldecode'],
     args: [{ name: 'Treat + as space', type: 'boolean', value: true }],
     run: (input, args) => {
@@ -324,6 +285,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'URL Encode',
     category: 'Data format',
     description: 'Percent-encodes characters that are unsafe in a URL.',
+    codec: { directions: ['encode'] },
     aliases: ['percent encode', 'urlencode'],
     args: [{ name: 'Encode all special chars', type: 'boolean', value: false }],
     run: (input, args) => percentEncode(input, arg(args, 'Encode all special chars', false)),
@@ -333,6 +295,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From HTML Entity',
     category: 'Data format',
     description: 'Converts HTML entities back to the characters they represent.',
+    codec: { directions: ['decode'] },
     aliases: ['html decode', 'unescape html'],
     args: [],
     run: (input) =>
@@ -363,6 +326,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To HTML Entity',
     category: 'Data format',
     description: 'Escapes characters that have special meaning in HTML.',
+    codec: { directions: ['encode'] },
     aliases: ['html encode', 'escape html'],
     args: [
       {
@@ -398,6 +362,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Binary',
     category: 'Data format',
     description: 'Converts a string of 1s and 0s back to data.',
+    codec: { directions: ['decode'] },
     aliases: ['binary decode', 'bin2str'],
     args: [
       {
@@ -410,6 +375,7 @@ export const dataFormatOperations: Operation[] = [
       },
     ],
     run: (input, args) => {
+      if (input.length === 0) return bytesToLatin1(new Uint8Array(0));
       const width = Math.max(1, Math.min(64, Number(arg(args, 'Byte length', 8))));
       const bits = input.replace(/[^01]/g, '');
       if (bits.length === 0) throw new OperationError('No binary digits found.');
@@ -441,6 +407,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Binary',
     category: 'Data format',
     description: 'Converts data to a string of 1s and 0s.',
+    codec: { directions: ['encode'] },
     aliases: ['binary encode', 'str2bin'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Space', options: DELIMITER_OPTIONS },
@@ -465,6 +432,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Decimal',
     category: 'Data format',
     description: 'Converts a list of decimal byte values back to data.',
+    codec: { directions: ['decode'] },
     aliases: ['decimal decode', 'dec2str'],
     args: [
       {
@@ -528,6 +496,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Decimal',
     category: 'Data format',
     description: 'Converts data to a list of decimal byte values.',
+    codec: { directions: ['encode'] },
     aliases: ['decimal encode', 'str2dec'],
     args: [
       { name: 'Delimiter', type: 'option', value: 'Space', options: DELIMITER_OPTIONS },
@@ -550,6 +519,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'Unescape Unicode Characters',
     category: 'Data format',
     description: 'Converts \\u-escaped sequences back to characters.',
+    codec: { directions: ['decode'] },
     aliases: ['unicode decode', 'unescape'],
     args: [
       {
@@ -601,6 +571,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'Escape Unicode Characters',
     category: 'Data format',
     description: 'Converts non-ASCII characters to \\u-escaped sequences.',
+    codec: { directions: ['encode'] },
     aliases: ['unicode encode', 'escape'],
     args: [
       {
@@ -648,6 +619,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'From UTF-16LE',
     category: 'Data format',
     description: 'Decodes UTF-16 little-endian text, the encoding Windows tooling emits.',
+    codec: { directions: ['decode'] },
     aliases: ['utf16', 'utf-16le', 'unicode decode', 'widechar', 'powershell encodedcommand'],
     args: [
       {
@@ -696,6 +668,7 @@ export const dataFormatOperations: Operation[] = [
     name: 'To Hexdump',
     category: 'Data format',
     description: 'Formats data as a classic offset / hex / ASCII dump.',
+    codec: { directions: ['encode'] },
     aliases: ['hexdump', 'xxd', 'hex view'],
     args: [
       {
@@ -749,17 +722,44 @@ export const dataFormatOperations: Operation[] = [
     name: 'From Hexdump',
     category: 'Data format',
     description: 'Extracts the data from a hexdump, ignoring offsets and the ASCII column.',
+    codec: { directions: ['decode'] },
     aliases: ['parse hexdump', 'undump'],
     args: [],
     run: (input) => {
-      const hex = input
-        .split('\n')
-        .map((line) => {
-          const withoutAscii = line.replace(/\|.*\|?\s*$/, '');
-          return withoutAscii.replace(/^\s*[0-9a-fA-F]{4,}:?\s/, '');
-        })
-        .join(' ')
-        .replace(/[^0-9a-fA-F]/g, '');
+      const lines = input.trim().split('\n');
+      const parts: string[] = [];
+      let expectedOffset: string | undefined;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]!.trim();
+        if (!line) continue;
+
+        // Only a contiguous dump can end with a length marker. A bare
+        // hex line with any other value or width is still payload.
+        if (i === lines.length - 1 && expectedOffset) {
+          if (line.replace(/:$/, '').toLowerCase() === expectedOffset) break;
+        }
+
+        const body = line.split('|', 1)[0]!;
+        const prefix = /^([0-9a-f]{4,}):?\s+/i.exec(body);
+        const offset = prefix?.[1]?.toLowerCase();
+        const data = prefix ? body.slice(prefix[0].length) : body;
+        const digits = data.replace(/[^0-9a-f]/gi, '');
+
+        if (
+          offset && (parts.length === 0 || offset === expectedOffset) &&
+          /^(?:[0-9a-f]{2}\s*)+$/i.test(data)
+        ) {
+          const end = parseInt(offset, 16) + digits.length / 2;
+          expectedOffset = Number.isSafeInteger(end)
+            ? end.toString(16).padStart(offset.length, '0')
+            : undefined;
+        } else {
+          expectedOffset = undefined;
+        }
+        parts.push(digits);
+      }
+
+      const hex = parts.join('');
       if (hex.length % 2 !== 0) throw new OperationError('Hexdump body has an odd digit count.');
       const bytes = new Uint8Array(hex.length / 2);
       for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);

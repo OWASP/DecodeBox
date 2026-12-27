@@ -29,11 +29,13 @@ export function OperationRunner({ operation, input, onInputChange, runLabel, ini
   const fileInput = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<RunResult>();
   const [error, setError] = useState('');
-  const values: Arguments = Object.fromEntries(args.map((arg) => [
+  const visible = ({ visibleWhen }: OperationArg) =>
+    !visibleWhen || args.some((a) => a.name === visibleWhen.name && a.value === visibleWhen.value);
+  const values: Arguments = Object.fromEntries(args.filter(visible).map((arg) => [
     arg.name,
     arg.toggleValue === undefined ? arg.value : { value: String(arg.value), format: arg.toggleValue },
   ]));
-  const invalid = args.find(arg => arg.type === 'number' && (
+  const invalid = args.find(arg => visible(arg) && arg.type === 'number' && (
     typeof arg.value !== 'number' || !Number.isFinite(arg.value) ||
     arg.value < (arg.min ?? -Infinity) || arg.value > (arg.max ?? Infinity)
   ));
@@ -80,7 +82,7 @@ export function OperationRunner({ operation, input, onInputChange, runLabel, ini
       <fieldset className="sdk-fields" disabled={busy}>
         {!!args.length && <fieldset className="sdk-arguments">
           <legend>Arguments</legend>
-          {args.map((arg, index) => (
+          {args.map((arg, index) => visible(arg) && (
             <ArgumentField key={arg.name} argument={arg} fixed={arg.name === modeArgument}
               defaultValue={operation.args[index]!.value} onChange={(next) => {
                 setArgs((current) => current.map((value, i) => i === index ? next : value));

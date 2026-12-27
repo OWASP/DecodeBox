@@ -38,7 +38,7 @@ export const t = {
     noIndicators: 'No addresses, hosts, hashes, paths or keys found in any layer.',
     empty: 'Paste something into input.txt and DecodeBox will map what is inside it.',
     working: 'Analysing…',
-    truncated: 'The tree hit a bound and is not exhaustive.',
+    truncated: 'Analysis reached a limit; findings and indicators may be incomplete.',
     expand: (name: string) => `Expand ${name}`,
     collapse: (name: string) => `Collapse ${name}`,
     input: 'What you pasted',
@@ -172,7 +172,8 @@ export const t = {
       badFormat: (n: number, name: string, allowed: string) =>
         `Step ${n}: the format of "${name}" must be one of ${allowed}.`,
     },
-    stepFailed: (n: number) => `Step ${n} failed`,
+    stepFailed: (n: number, name?: string) =>
+      name ? `Step ${n} (${name}) failed` : `Step ${n} failed`,
   },
 
   input: {
@@ -180,6 +181,7 @@ export const t = {
     placeholder: 'Paste anything — Base64, hex, a JWT, a URL-encoded payload, a hexdump…',
     clear: 'Clear the input',
     loadFile: 'Load a file',
+    loadedFile: 'Loaded file:',
     drop: 'Drop to load',
     encoding: 'Read typed input as',
     encodingHint:
@@ -383,6 +385,8 @@ export const t = {
     saveDetected: (chain: string) => `Save what detection found: ${chain}`,
     detectedNote: 'The recipe is empty, so this saves the chain detection found.',
     saved: 'Saved',
+    searchPlaceholder: 'Search saved recipes',
+    noMatches: 'No matching recipes.',
     empty: 'Nothing saved yet.',
     remove: (name: string) => `Delete ${name}`,
     exportRecipes: 'Export all',

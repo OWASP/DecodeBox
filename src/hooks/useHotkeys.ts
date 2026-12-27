@@ -1,20 +1,6 @@
 import { useEffect } from 'react';
 import { useStore } from '../store/useStore';
 
-
-function focusWhenReady(selector: string, attempts = 20) {
-  const tick = (left: number) => {
-    const found = document.querySelector<HTMLInputElement>(selector);
-    if (found) {
-      found.focus();
-      found.select();
-      return;
-    }
-    if (left > 0) window.setTimeout(() => tick(left - 1), 25);
-  };
-  tick(attempts);
-}
-
 export function useHotkeys() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -59,9 +45,7 @@ export function useHotkeys() {
         }
         case 'k': {
           event.preventDefault();
-          state.setActivity('operations');
-          state.setSidebarOpen(true);
-          focusWhenReady('input[type="search"]');
+          state.focusSearch();
           return;
         }
         case 's': {

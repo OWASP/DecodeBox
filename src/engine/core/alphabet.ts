@@ -236,6 +236,11 @@ export function decodeBaseN(
     throw new OperationError(`Strict mode: the input is not a whole number of ${group}-character groups.`);
   }
 
+  // A single trailing Base64 digit has only six bits, even when padding is optional.
+  if (size === 64 && body.length % group === 1) {
+    throw new OperationError('Incomplete Base64 input: the last group needs at least two characters.');
+  }
+
   let bits = 0;
   let value = 0;
 

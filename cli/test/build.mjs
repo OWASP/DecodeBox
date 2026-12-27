@@ -92,16 +92,19 @@ test('changed, interrupted and oversized responses leave the previous snapshot i
   }
 });
 
-test('download rejects non-official SDK URLs without fetching', t => {
+test('download rejects any URL but the archive of the pinned version', t => {
   const { cwd, build } = fixture(t);
   const manifest = join(cwd, 'sdk.json');
   const pin = JSON.parse(readFileSync(manifest, 'utf8'));
-  for (const url of [
-    'http://decodebox.owasp.org/sdk/decodebox.mjs',
-    'https://example.com/decodebox.mjs',
-    'https://decodebox.owasp.org/sdk/decodebox.mjs?v=1',
+  for (const change of [
+    { url: 'https://decodebox.owasp.org/sdk/decodebox.mjs' },
+    { url: pin.url.replace(pin.engineVersion, '0.3.0') },
+    { url: pin.url.replace('https:', 'http:') },
+    { url: pin.url.replace('decodebox.owasp.org', 'example.com') },
+    { url: `${pin.url}?v=1` },
+    { engineVersion: '0.4.1', url: pin.url.replace(pin.engineVersion, '0.4.1') },
   ]) {
-    writeFileSync(manifest, JSON.stringify({ ...pin, url }));
+    writeFileSync(manifest, JSON.stringify({ ...pin, ...change }));
     for (const args of [['--check'], ['--snapshot']]) {
       const result = build('Promise.reject(Error("should not fetch"))', ...args);
       assert.notEqual(result.status, 0);

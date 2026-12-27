@@ -62,9 +62,9 @@ export function Dialog({ title, subtitle, onClose, children, closeLabel }: Props
 
       <div
         ref={panel}
-        className="relative w-full max-w-md rounded-card border border-line bg-surface shadow-overlay"
+        className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col rounded-card border border-line bg-surface shadow-overlay"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-4 py-3">
           <div>
             <h2 className="font-brand text-xs2 font-semibold">{title}</h2>
             {subtitle && <p className="mt-0.5 text-micro text-faint">{subtitle}</p>}
@@ -74,7 +74,7 @@ export function Dialog({ title, subtitle, onClose, children, closeLabel }: Props
           </IconButton>
         </header>
 
-        <div className="p-4">{children}</div>
+        <div className="overflow-y-auto p-4">{children}</div>
       </div>
     </div>
   );

@@ -428,6 +428,7 @@ export const archiveOperations: Operation[] = [
     name: 'Zip',
     category: 'Compression',
     description: 'Puts the input into a ZIP archive as a single named file.',
+    codec: { directions: ['encode'] },
     aliases: ['create zip', 'archive'],
     args: [
       { name: 'Filename', type: 'string', value: 'file.txt' },
@@ -508,6 +509,7 @@ export const archiveOperations: Operation[] = [
     name: 'Tar',
     category: 'Compression',
     description: 'Puts the input into a tar archive as a single named file.',
+    codec: { directions: ['encode'] },
     aliases: ['create tar', 'tarball'],
     args: [{ name: 'Filename', type: 'string', value: 'file.txt' }],
     run: (input, args) => {
@@ -528,6 +530,7 @@ export const archiveOperations: Operation[] = [
     name: 'Untar',
     category: 'Compression',
     description: 'Lists the files in a tar archive, or extracts one of them.',
+    codec: { directions: ['decode'] },
     aliases: ['extract tar', 'open tarball'],
     args: [{ name: 'File to extract', type: 'string', value: '', hint: 'Blank to list them all' }],
     run: (input, args) => {
@@ -569,6 +572,7 @@ export const archiveOperations: Operation[] = [
     name: 'LZ4 Compress',
     category: 'Compression',
     description: 'Compresses the input as an LZ4 frame.',
+    codec: { directions: ['encode'] },
     aliases: ['lz4'],
     args: [],
     run: (input) => {
@@ -591,6 +595,7 @@ export const archiveOperations: Operation[] = [
     name: 'LZ4 Decompress',
     category: 'Compression',
     description: 'Decompresses an LZ4 frame.',
+    codec: { directions: ['decode'] },
     aliases: ['lz4 decode', 'unlz4'],
     args: [],
     run: (input) => {
@@ -632,6 +637,7 @@ export const archiveOperations: Operation[] = [
     name: 'LZString Compress',
     category: 'Compression',
     description: 'Compresses text with lz-string, the coder made for browser storage.',
+    codec: { directions: ['encode'] },
     aliases: ['lz-string', 'localstorage compress'],
     args: [
       { name: 'Compression format', type: 'option', value: 'Base64', options: LZSTRING_FORMATS },
@@ -654,6 +660,7 @@ export const archiveOperations: Operation[] = [
     name: 'LZString Decompress',
     category: 'Compression',
     description: 'Decompresses text produced by lz-string.',
+    codec: { directions: ['decode'] },
     aliases: ['lz-string decode', 'localstorage decompress'],
     args: [
       { name: 'Compression format', type: 'option', value: 'Base64', options: LZSTRING_FORMATS },
@@ -680,6 +687,7 @@ export const archiveOperations: Operation[] = [
     name: 'LZNT1 Decompress',
     category: 'Compression',
     description: 'Decompresses the LZNT1 stream Windows uses in hives and shadow copies.',
+    codec: { directions: ['decode'] },
     aliases: ['lznt1', 'windows compression', 'registry'],
     args: [],
     run: (input) => bytesToLatin1(lznt1Decompress(asBytes(input))),

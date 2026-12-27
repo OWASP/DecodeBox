@@ -86,7 +86,7 @@ export function Header() {
 
       <button
         type="button"
-        onClick={focusSearch}
+        onClick={() => focusSearch(isDesktop)}
         className={cx(
           'mx-auto hidden h-[22px] w-full max-w-[420px] items-center justify-center gap-2',
           'rounded-[5px] border border-line bg-surface text-[11px] text-faint',

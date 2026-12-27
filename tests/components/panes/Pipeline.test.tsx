@@ -38,6 +38,28 @@ const toggle = () =>
   )!;
 const editor = () => container.querySelector<HTMLTextAreaElement>('#recipe-text');
 
+it('shows alignment only for UTF-16LE and remembers the selection', () => {
+  act(() => { useStore.getState().addStep('strings'); });
+  const encoding = container.querySelector<HTMLSelectElement>('section[aria-label="Extract strings"] select[id$="-Encoding"]')!;
+  const alignment = () => container.querySelector<HTMLSelectElement>('select[id$="-Byte-Alignment"]');
+  const select = (field: HTMLSelectElement, value: string) => {
+    act(() => {
+      field.value = value;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  };
+
+  expect(encoding.value).toBe('ASCII');
+  expect(alignment()).toBeNull();
+  select(encoding, 'UTF-16LE');
+  expect(alignment()?.value).toBe('Auto');
+  select(alignment()!, 'Both');
+  select(encoding, 'ASCII');
+  expect(alignment()).toBeNull();
+  select(encoding, 'UTF-16LE');
+  expect(alignment()?.value).toBe('Both');
+});
+
 describe('switching to the text view', () => {
   it('has a keyboard-reachable button that names the view it opens', () => {
     expect(toggle().tagName).toBe('BUTTON');

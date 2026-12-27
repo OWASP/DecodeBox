@@ -246,7 +246,74 @@ describe('artefact identification', () => {
     expect(identify('the deployment failed again')).toBeNull();
   });
 });
+describe('automatic detection regression cases', () => {
+  it('does not report candidates for punctuation-only input', async () => {
+    const candidates = await detect('!@#$%^&*()_+-=[]{}');
+    expect(candidates).toEqual([]);
+  });
 
+  it('does not report candidates for a single character', async () => {
+    const candidates = await detect('A');
+    expect(candidates).toEqual([]);
+  });
+
+  it('does not detect Base64 with misplaced padding', async () => {
+    const candidates = await detect('QU=JDREVGRw==');
+    expect(candidates.find((c) => c.id === 'from-base64')).toBeUndefined();
+  });
+
+  it('does not detect Base64 with excessive padding', async () => {
+    const candidates = await detect('QUJDREVGRw===');
+    expect(candidates.find((c) => c.id === 'from-base64')).toBeUndefined();
+  });
+
+  it('does not detect URL encoding with malformed percent escapes', async () => {
+    const candidates = await detect('%20%zz');
+    expect(candidates.find((c) => c.id === 'url-decode')).toBeUndefined();
+  });
+  it('does not detect URL encoding with incomplete percent escapes', async () => {
+    for (const input of ['%20%', '%20%2']) {
+      const candidates = await detect(input);
+      expect(candidates.find((c) => c.id === 'url-decode')).toBeUndefined();
+    }
+  });
+
+  it('detects valid URL-encoded input', async () => {
+    const candidates = await detect('token=%74%68%65%20%73%65%63%72%65%74');
+    expect(candidates.find((c) => c.id === 'url-decode')).toBeDefined();
+  });
+  it('prioritizes Base32 over Base64 for ambiguous input', async () => {
+    const candidates = await detect('JBSWY3DP');
+
+    const base32 = candidates.find((c) => c.id === 'from-base32');
+    const base64 = candidates.find((c) => c.id === 'from-base64');
+
+    expect(base32).toBeDefined();
+    expect(base64).toBeDefined();
+
+    expect(candidates.indexOf(base32!)).toBeLessThan(
+      candidates.indexOf(base64!),
+    );
+
+    expect(base32!.confidence).toBeGreaterThan(base64!.confidence);
+  });
+  it('detects Base64 input with leading, trailing, and embedded whitespace', async () => {
+    const inputs = [
+      'VGhlIHF1aWNrIGJyb3duIGZveA==',
+      ' VGhlIHF1aWNrIGJyb3duIGZveA==',
+      'VGhlIHF1aWNrIGJyb3duIGZveA== ',
+      'VGhl IHF1aWNrIGJyb3duIGZveA==',
+    ];
+
+    for (const input of inputs) {
+      const candidates = await detect(input);
+
+      expect(
+        candidates.some((candidate) => candidate.id === 'from-base64'),
+      ).toBe(true);
+    }
+  });
+});
 describe('brute force', () => {
   it('finds a single-byte XOR that nothing else could detect', async () => {
     const plain = 'The quick brown fox jumps over the lazy dog, and the admin user logs in.';
