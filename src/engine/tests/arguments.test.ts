@@ -615,6 +615,32 @@ describe('Extract strings', () => {
     expect(extract(le(text), size + 1)).toBe(none);
   });
 
+  it.each(['€100', 'a€bc', 'سلام دنیا', 'C:\\用户\\test.exe'])(
+    'keeps mixed-script text at both alignments: %s',
+    (text) => {
+      const size = [...text].length;
+      for (const prefix of ['', '\xff']) {
+        for (const tail of ['\0\0', le('\ud800'), le('\udc00'), le('\ud800') + '\xff', '\0', '\xff']) {
+          const input = prefix + le(text) + tail;
+          expect(extract(input, size)).toBe(text);
+          expect(extract(input, size + 1)).toBe(none);
+        }
+      }
+    },
+  );
+
+  it('preserves adjacent strings across mixed scripts and short fragments', () => {
+    const input = le('€100\0سلام دنیا\0中文字符\0A\0');
+    expect(extract(input)).toBe('€100\nسلام دنیا\n中文字符');
+    expect(extract('\xff' + input)).toBe('€100\nسلام دنیا\n中文字符');
+  });
+
+  it('keeps a surrogate pair intact across the output chunk boundary', () => {
+    const text = 'a'.repeat(4095) + '😀b';
+    expect(extract(le(text + '\0'), 4097)).toBe(text);
+    expect(extract(le(text + '\0'), 4098)).toBe(none);
+  });
+
   it('prefers a valid pair or a terminator over shifted printable units', () => {
     expect(extract('\xff' + le('हिन्दी😀'))).toBe('हिन्दी😀');
     expect(extract('\xff' + le('中文字符\0'))).toBe('中文字符');
