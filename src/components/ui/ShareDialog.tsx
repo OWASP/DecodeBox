@@ -11,6 +11,7 @@ const LONG_URL = 2000;
 export function ShareDialog() {
   const steps = useStore((s) => s.steps);
   const input = useStore((s) => s.input);
+  const encoding = useStore((s) => s.inputEncoding);
   const operations = useStore((s) => s.operations);
   const setDialog = useStore((s) => s.setDialog);
 
@@ -32,8 +33,8 @@ export function ShareDialog() {
   }, []);
 
   const request = useMemo(
-    () => ({ steps, operations, input: includeInput ? input : undefined }),
-    [steps, operations, input, includeInput],
+    () => ({ steps, operations, input: includeInput ? { value: input, encoding } : undefined }),
+    [steps, operations, input, encoding, includeInput],
   );
   const [result, setResult] = useState<{ request: typeof request; url: string; error: string }>();
   // A result for an earlier request is stale: show and copy nothing until the new one arrives.

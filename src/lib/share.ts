@@ -1,5 +1,5 @@
 import type { OperationDef, RecipeStep } from '../engine';
-import { randomId } from '../engine';
+import { INPUT_ENCODINGS, randomId } from '../engine';
 import { normalizeArgValue } from './recipes';
 
 
@@ -17,6 +17,7 @@ interface SharePayload {
   v: number;
   s: SharedStep[];
   i?: string;
+  e?: string;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -85,7 +86,7 @@ async function inflateBounded(bytes: Uint8Array): Promise<Uint8Array | null> {
 export async function encodeShare(
   steps: RecipeStep[],
   operations: OperationDef[],
-  input?: string,
+  input?: string | { value: string; encoding: string },
 ): Promise<string> {
   const shared: SharedStep[] = steps.map((step) => {
     const definition = operations.find((op) => op.id === step.opId);
@@ -108,7 +109,12 @@ export async function encodeShare(
   });
 
   const payload: SharePayload = { v: VERSION, s: shared };
-  if (input !== undefined && input.length > 0) payload.i = input;
+  if (typeof input === 'string') {
+    if (input) payload.i = input;
+  } else if (input?.value) {
+    payload.i = input.value;
+    payload.e = input.encoding;
+  }
 
   // Same limit as decodeShare, measured in UTF-8 bytes: never build a link it would reject.
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -120,6 +126,7 @@ export async function encodeShare(
 export interface DecodedShare {
   steps: RecipeStep[];
   input?: string;
+  inputEncoding?: string;
   /** Operation id of each step left out because this build does not have it, in recipe order. */
   skipped: string[];
 }
@@ -174,7 +181,11 @@ export async function decodeShare(
     });
   }
 
-  return { steps, input: typeof payload.i === 'string' ? payload.i : undefined, skipped };
+  const input = typeof payload.i === 'string' ? payload.i : undefined;
+  const inputEncoding = input !== undefined && typeof payload.e === 'string' && INPUT_ENCODINGS.includes(payload.e)
+    ? payload.e
+    : undefined;
+  return { steps, input, inputEncoding, skipped };
 }
 
 export function shareUrl(fragment: string): string {

@@ -270,3 +270,24 @@ describe('ShareDialog', () => {
     expect(copyButton().textContent).toContain(t.share.copy);
   });
 });
+
+it('restores the shared byte in a fresh UTF-8 session and leaves recipe-only input alone', async () => {
+  useStore.setState({ input: 'é', inputEncoding: 'Raw bytes' });
+  await mountShareDialog();
+  const recipeOnly = await waitForUrl();
+  act(() => includeInputCheckbox().click());
+  const withInput = await waitForUrl(recipeOnly);
+  act(() => root.render(null));
+
+  useStore.setState({ input: 'local', inputEncoding: 'UTF-8', steps: [], savedRecipesReady: true });
+  location.hash = new URL(recipeOnly).hash;
+  await useStore.getState().restoreFromUrl();
+  expect(useStore.getState()).toMatchObject({ input: 'local', inputEncoding: 'UTF-8' });
+
+  location.hash = new URL(withInput).hash;
+  await useStore.getState().restoreFromUrl();
+  await useStore.getState().runRecipe();
+  expect(useStore.getState().bakeResult?.output).toBe('e9');
+  expect(useStore.getState().inputEncoding).toBe('Raw bytes');
+  location.hash = '';
+});

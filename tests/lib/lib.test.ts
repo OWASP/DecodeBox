@@ -446,3 +446,11 @@ describe('imported argument validation', () => {
     });
   });
 });
+
+it.each([undefined, 'unknown', 42])('ignores missing or invalid shared encoding %s', async (e) => {
+  const payload = { v: 1, s: [], i: 'Hello', e };
+  const fragment = '#s=' + toFragment(deflateRawSync(JSON.stringify(payload)));
+  const restored = await decodeShare(fragment, await ops());
+  expect(restored?.input).toBe('Hello');
+  expect(restored?.inputEncoding).toBeUndefined();
+});
