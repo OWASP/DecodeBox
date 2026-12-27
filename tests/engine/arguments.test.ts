@@ -850,6 +850,22 @@ describe('the remaining settings', () => {
     expect(run('json-escape', 'café', { 'Escape non-ASCII': true })).toBe('"caf\\u00e9"');
   });
 
+  it('round-trips surrogate pairs in ASCII-only JSON strings', () => {
+    const input = 'Aé😀';
+    const escaped = run('json-escape', input, { 'Escape non-ASCII': true });
+    expect(escaped).toBe('"A\\u00e9\\ud83d\\ude00"');
+    expect(JSON.parse(escaped)).toBe(input);
+  });
+
+  it('escapes both halves of a surrogate pair without surrounding quotes', () => {
+    expect(run('json-escape', '😀', { 'Escape non-ASCII': true, 'Include the quotes': false }))
+      .toBe('\\ud83d\\ude00');
+  });
+
+  it('leaves non-ASCII characters intact by default', () => {
+    expect(renderText(run('json-escape', 'Aé😀'))).toBe('"Aé😀"');
+  });
+
   it('reads UTF-16 in either byte order', () => {
     const le = String.fromCharCode(0x68, 0, 0x69, 0);
     const be = String.fromCharCode(0, 0x68, 0, 0x69);
