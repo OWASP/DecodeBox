@@ -874,7 +874,6 @@ useStore.subscribe((state, previous) => {
   useStore.setState({
     baking: false,
     ...(inputChanged ? { analysing: false } : {}),
-    ...(empty ? { bakeResult: null, stale: false, pausedAt: null } : {}),
     ...(empty || previousFailure ? { bakeResult: null, pausedAt: null } : {}),
     ...(empty ? { stale: false } : {}),
     ...(settled ? { recipeDraft: null } : {}),

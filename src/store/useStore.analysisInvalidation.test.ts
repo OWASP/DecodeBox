@@ -139,6 +139,37 @@ describe('stale analysis runs', () => {
     expect(useStore.getState().analysing).toBe(false);
   });
 
+  it('keeps analysing true and drops old identification when old identify resolves while new inspect is still pending', async () => {
+    vi.mocked(engine.inspect).mockResolvedValueOnce(makeInspection('OLD'));
+    const finishOldIdentify = holdIdentify();
+    const oldRun = useStore.getState().analyse();
+    await vi.waitFor(() => expect(engine.identify).toHaveBeenCalledTimes(1));
+
+    useStore.getState().setInput('new-input');
+    const finishNewInspect = holdInspect();
+    vi.mocked(engine.identify).mockResolvedValueOnce(null);
+    const newRun = useStore.getState().analyse();
+    expect(useStore.getState().analysing).toBe(true);
+
+    finishOldIdentify({
+      matches: [],
+      summary: 'MD5',
+      oneWay: true,
+    });
+    await oldRun;
+
+    expect(useStore.getState().root).toBeNull();
+    expect(useStore.getState().identification).toBeNull();
+    expect(useStore.getState().analysing).toBe(true);
+
+    finishNewInspect('NEW');
+    await newRun;
+
+    expect(useStore.getState().root?.output).toBe('NEW');
+    expect(useStore.getState().identification).toBeNull();
+    expect(useStore.getState().analysing).toBe(false);
+  });
+
   it('does not apply a stale result after the input is cleared', async () => {
     const finishOld = holdInspect();
     vi.mocked(engine.identify).mockResolvedValue(null);
