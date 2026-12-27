@@ -34,8 +34,8 @@ Each finding includes `id`, `severity`, `title`, `depth` and the decoding `path`
 The report omits raw input, decoded content, evidence and individual indicator values.
 Counts group indicators by kind, even when there are no findings.
 
-The SDK scans the first 131,072 UTF-16 code units of each layer for findings
-(128 KiB of ASCII text). The pinned SDK 0.4.0 can miss findings past that point
+The SDK scans the first 128 KiB of each layer for findings. This is separate from
+the 4 MiB input limit. The pinned SDK 0.4.0 can miss findings past that point
 while reporting `truncated: false`. Newer SDK builds on `main` flag a layer
 that exceeds this scan limit. When `truncated` is true, the CLI still writes
 valid JSON to stdout and exits with code 4.
