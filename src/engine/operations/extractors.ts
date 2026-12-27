@@ -46,9 +46,10 @@ function* utf16Runs(input: string, offset: number, limit = input.length) {
         }
         const delimiters = stop - i;
         if (code >= 0xd800 && code <= 0xdfff) stop += pair ? 4 : 2;
-        // Two Latin-1 units alone can be formed by a shifted U+xx00
-        // followed by a NUL. Require support elsewhere in a mixed run.
-        const tail = latinCount === length || latinCount >= 3 ? latinTail : 0;
+        // A shifted U+xx00 and a NUL can mimic a Latin tail. At a partial
+        // final unit, keep a two-letter suffix if the entire run is text.
+        const partialTail = latinTail === 2 && i === limit - 1 && isLetterRun(input, start, i);
+        const tail = latinCount === length || latinCount >= 3 || partialTail ? latinTail : 0;
         yield { start, end: i, length, pairs, repeatedHigh, latinTail: tail, stop, delimiters };
       }
       start = i + (pair ? 4 : 2);
@@ -163,10 +164,12 @@ function* selectedRuns(input: string, alignment: string) {
     const winner = rank === 0 ? start % 2 : rank > 0 ? 0 : 1;
     yield* utf16Runs(input, start % 2 === winner ? start : start + 1, end);
 
-    // Do not let a shifted run reuse the last byte of a consumed separator.
-    const stop = winner === 0 ? a.stop : b.stop;
-    if (even.next && even.next.start < stop) even = cursor(stop + 1);
-    if (odd.next && odd.next.start < stop) odd = cursor(stop + 1);
+    // Consume a full separator. With extra padding, the last zero may
+    // instead be the low byte of a printable unit on the other alignment.
+    const chosen = winner === 0 ? a : b;
+    const resume = chosen.delimiters > 2 ? chosen.stop - 1 : chosen.stop + 1;
+    if (even.next && even.next.start < chosen.stop) even = cursor(resume);
+    if (odd.next && odd.next.start < chosen.stop) odd = cursor(resume);
   }
 }
 
