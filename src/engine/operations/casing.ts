@@ -377,6 +377,7 @@ export const casingOperations: Operation[] = [
     name: 'Escape string',
     category: 'Utils',
     description: 'Escapes the input so it can be pasted into source code as a literal.',
+    codec: { directions: ['encode'] },
     aliases: ['string literal', 'jsesc', 'quote'],
     args: [
       {
@@ -409,6 +410,7 @@ export const casingOperations: Operation[] = [
     name: 'Unescape string',
     category: 'Utils',
     description: 'Turns backslash escapes in a string literal back into the characters.',
+    codec: { directions: ['decode'] },
     aliases: ['unquote', 'decode escapes'],
     args: [],
     run: (input) => unescapeString(input),

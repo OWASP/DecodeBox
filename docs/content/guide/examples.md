@@ -116,3 +116,29 @@ console.table(operation?.args ?? []);
 Use the argument names as keys, including their spelling and case. Scalar arguments take a
 string, number, or boolean. For a `toggleString` argument, pass `{ value, format }` to specify
 its format. Omitted arguments use the operation defaults.
+
+## Discover codecs
+
+Filter the catalogue by `codec.directions` to find operations that encode or decode data.
+Operations without `codec` still work by ID. A direction alone does not guarantee an inverse
+operation for Swap.
+
+```js
+const decoders = DecodeBox.listOperations().filter(
+  (operation) => operation.codec?.directions.includes("decode"),
+);
+console.log(decoders.map((operation) => operation.id));
+```
+
+For a codec that supports both directions, `directionArgument` names the option that selects
+the direction. Pass the exact option value from the argument definition.
+
+```js
+const operation = DecodeBox.getOperation("parity-bit");
+const selector = operation.args.find((arg) => arg.name === operation.codec.directionArgument);
+const decode = selector.options.find((value) => value.toLowerCase() === "decode");
+const result = await DecodeBox.executeOperation(operation.id, "001000001", {
+  [selector.name]: decode,
+});
+console.log(result); // OK: A
+```

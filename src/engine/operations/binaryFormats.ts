@@ -723,6 +723,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'CBOR Encode',
     category: 'Data format',
     description: 'Encodes JSON as CBOR, the binary object format of RFC 8949.',
+    codec: { directions: ['encode'] },
     aliases: ['concise binary', 'rfc8949'],
     args: [],
     run: (input) => {
@@ -736,6 +737,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'CBOR Decode',
     category: 'Data format',
     description: 'Decodes CBOR into JSON.',
+    codec: { directions: ['decode'] },
     aliases: ['concise binary decode', 'rfc8949 decode'],
     args: [],
     run: (input) => JSON.stringify(decodeCbor(new Reader(asBytes(input))), null, 2),
@@ -760,6 +762,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'To MessagePack',
     category: 'Data format',
     description: 'Encodes JSON as MessagePack.',
+    codec: { directions: ['encode'] },
     aliases: ['msgpack', 'messagepack encode'],
     args: [],
     run: (input) => {
@@ -773,6 +776,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'From MessagePack',
     category: 'Data format',
     description: 'Decodes MessagePack into JSON.',
+    codec: { directions: ['decode'] },
     aliases: ['msgpack decode', 'messagepack decode'],
     args: [],
     run: (input) => JSON.stringify(decodeMsgpack(new Reader(asBytes(input))), null, 2),
@@ -782,6 +786,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'BSON serialise',
     category: 'Code tidy',
     description: 'Encodes JSON as BSON, the document format MongoDB stores.',
+    codec: { directions: ['encode'] },
     aliases: ['mongodb', 'bson encode'],
     args: [],
     run: (input) => {
@@ -797,6 +802,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'BSON deserialise',
     category: 'Code tidy',
     description: 'Decodes a BSON document into JSON.',
+    codec: { directions: ['decode'] },
     aliases: ['mongodb decode', 'bson decode'],
     args: [],
     run: (input) => JSON.stringify(decodeBsonDocument(new Reader(asBytes(input))), null, 2),
@@ -806,6 +812,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'Rison Encode',
     category: 'Data format',
     description: 'Encodes JSON as Rison, the compact notation used inside URLs.',
+    codec: { directions: ['encode'] },
     aliases: ['rison', 'url object'],
     args: [
       {
@@ -842,6 +849,7 @@ export const binaryFormatOperations: Operation[] = [
     name: 'Rison Decode',
     category: 'Data format',
     description: 'Decodes Rison back into JSON.',
+    codec: { directions: ['decode'] },
     aliases: ['rison decode', 'url object decode'],
     args: [
       {

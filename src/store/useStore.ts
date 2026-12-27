@@ -53,6 +53,7 @@ export interface RecipeDraft {
 
 interface State {
   input: string;
+  inputFileName: string | null;
   inputEncoding: string;
   steps: RecipeStep[];
   operations: OperationDef[];
@@ -98,7 +99,7 @@ interface State {
   theme: Theme;
   dialog: Dialog;
 
-  setInput: (value: string, encoding?: string) => void;
+  setInput: (value: string, encoding?: string, fileName?: string) => void;
   setInputEncoding: (encoding: string) => void;
   moveOutputToInput: (payload: string) => void;
   clearInput: () => void;
@@ -275,6 +276,7 @@ function ctfRunningOn(state: State): boolean {
 
 export const useStore = create<State>((set, get) => ({
   input: '',
+  inputFileName: null,
   inputEncoding: read(ENCODING_KEY, 'UTF-8'),
   steps: [],
   operations: [],
@@ -322,12 +324,17 @@ export const useStore = create<State>((set, get) => ({
   theme: readTheme(),
   dialog: null,
 
-  setInput: (value, encoding) => {
+  setInput: (value, encoding, fileName) => {
     if (encoding !== undefined && encoding !== get().inputEncoding) {
       set({ inputEncoding: encoding });
       write(ENCODING_KEY, encoding);
     }
-    set({ input: value, suggestionDismissed: false, decodeDepth: DEFAULT_DECODE_DEPTH });
+    set({
+      input: value,
+      inputFileName: fileName ?? null,
+      suggestionDismissed: false,
+      decodeDepth: DEFAULT_DECODE_DEPTH,
+    });
     if (!get().autoBake && get().steps.length > 0) set({ stale: true });
     if (value.trim().length === 0) {
       set({
@@ -359,6 +366,7 @@ export const useStore = create<State>((set, get) => ({
   clearInput: () =>
     set({
       input: '',
+      inputFileName: null,
       decodeDepth: DEFAULT_DECODE_DEPTH,
       root: null,
       chain: [],
@@ -390,7 +398,7 @@ export const useStore = create<State>((set, get) => ({
     if (!shared) return;
 
     set({ steps: shared.steps, skippedShareSteps: shared.skipped });
-    if (shared.input !== undefined) set({ input: shared.input });
+    if (shared.input !== undefined) set({ input: shared.input, inputFileName: null });
     void get().runRecipe();
   },
 
@@ -530,6 +538,7 @@ export const useStore = create<State>((set, get) => ({
 
     set({
       input: payload,
+      inputFileName: payload === input ? get().inputFileName : null,
       inputEncoding: encoding,
       steps: result.steps,
       skippedShareSteps: [],

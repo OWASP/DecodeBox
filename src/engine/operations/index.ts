@@ -266,11 +266,17 @@ provideRegistry((id) => BY_ID.get(id), DETECTABLE);
 
 export { CATEGORY_ORDER } from './categories';
 
-export function publicDefinition({ id, name, category, description, aliases, args, isFlowControl }: Operation): OperationDef {
+export function publicDefinition({ id, name, category, description, aliases, args, isFlowControl, codec }: Operation): OperationDef {
   return {
     id, name, category, description,
     aliases: [...aliases],
     ...(isFlowControl ? { isFlowControl } : {}),
+    ...(codec && {
+      codec: {
+        ...codec,
+        directions: [...codec.directions],
+      },
+    }),
     args: args.map(a => ({
       ...a,
       ...(a.options && { options: [...a.options] }),
