@@ -172,6 +172,7 @@ export const dataFormatOperations: Operation[] = [
       },
     ],
     run: (input) => {
+      if (input.length === 0) return bytesToLatin1(new Uint8Array(0));
       const cleaned = input.replace(/0x/gi, '').replace(/[\s,:;-]/g, '');
       if (cleaned.length === 0) throw new OperationError('No hex digits found.');
       if (cleaned.length % 2 !== 0) {
@@ -361,6 +362,7 @@ export const dataFormatOperations: Operation[] = [
       },
     ],
     run: (input, args) => {
+      if (input.length === 0) return bytesToLatin1(new Uint8Array(0));
       const width = Math.max(1, Math.min(64, Number(arg(args, 'Byte length', 8))));
       const bits = input.replace(/[^01]/g, '');
       if (bits.length === 0) throw new OperationError('No binary digits found.');
