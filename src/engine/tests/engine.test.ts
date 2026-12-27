@@ -246,7 +246,17 @@ describe('artefact identification', () => {
     expect(identify('the deployment failed again')).toBeNull();
   });
 });
+describe('automatic detection regression cases', () => {
+  it('does not report candidates for punctuation-only input', async () => {
+    const candidates = await detect('!@#$%^&*()_+-=[]{}');
+    expect(candidates).toEqual([]);
+  });
 
+  it('does not report candidates for a single character', async () => {
+    const candidates = await detect('A');
+    expect(candidates).toEqual([]);
+  });
+});
 describe('brute force', () => {
   it('finds a single-byte XOR that nothing else could detect', async () => {
     const plain = 'The quick brown fox jumps over the lazy dog, and the admin user logs in.';
