@@ -9,6 +9,37 @@ async function runOp(id: string, input: string, overrides: Record<string, unknow
   return op.run(input, args as typeof op.args);
 }
 
+describe('Strip comments (C / JavaScript)', () => {
+  it.each([
+    '"a//b"',
+    "'a//b'",
+    '"a/*b*/c"',
+    "'a/*b*/c'",
+    String.raw`"a\"//b"`,
+    String.raw`'a\'/*b*/c'`,
+    String.raw`"path\\"`,
+  ])('preserves %s and removes the following line comment', async (literal) => {
+    const code = `const s = ${literal};`;
+    expect(await runOp('strip-comments', `${code} // note`)).toBe(code);
+  });
+
+  it('removes a real block comment even when it contains a quote and //', async () => {
+    const input = 'const a = "/*keep*/";/* " //\nstill a comment */\nconst b = 2;';
+    expect(await runOp('strip-comments', input)).toBe('const a = "/*keep*/";\nconst b = 2;');
+  });
+
+  it('preserves unterminated block comment text', async () => {
+    expect(await runOp('strip-comments', 'const a = "/*keep*/"; /* unterminated')).toBe(
+      'const a = "/*keep*/"; /* unterminated',
+    );
+  });
+
+  it('keeps unquoted URL schemes and stops line comments at the line ending', async () => {
+    const input = 'https://example.org // note\r\nhttp://example.org';
+    expect(await runOp('strip-comments', input)).toBe('https://example.org \r\nhttp://example.org');
+  });
+});
+
 describe('removing markup leaves none behind', () => {
   it('repeats until a removal no longer rebuilds a match', () => {
     // One pass over "aabb" removes the middle "ab" and joins the rest into a new "ab".

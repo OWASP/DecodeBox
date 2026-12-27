@@ -66,6 +66,36 @@ function escapeCsv(value: string, delimiter: string): string {
     : value;
 }
 
+function stripCStyleComments(input: string): string {
+  let out = '';
+  let start = 0;
+  let quote = '';
+
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i]!;
+    if (quote) {
+      if (char === '\\') i++;
+      else if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '/' && input[i + 1] === '*') {
+      const end = input.indexOf('*/', i + 2);
+      if (end === -1) return (out + input.slice(start)).trimEnd();
+      out += input.slice(start, i);
+      i = end + 1;
+      start = i + 1;
+    } else if (char === '/' && input[i + 1] === '/' && input[i - 1] !== ':') {
+      // Keep :// in unquoted URLs and leave the line ending in the output.
+      out += input.slice(start, i);
+      i += 2;
+      while (i < input.length && !/[\r\n\u2028\u2029]/.test(input[i]!)) i++;
+      start = i;
+    }
+  }
+
+  return (out + input.slice(start)).trimEnd();
+}
+
 function beautifyXml(input: string, indent: string): string {
   const normalised = input.replace(/>\s*</g, '><').trim();
   let depth = 0;
@@ -331,10 +361,7 @@ export const structuredOperations: Operation[] = [
         case 'XML / HTML':
           return removeAll(input, /<!--[\s\S]*?-->/g).trimEnd();
         default:
-          return input
-            .replace(/\/\*[\s\S]*?\*\//g, '')
-            .replace(/(^|[^:])\/\/.*$/gm, '$1')
-            .trimEnd();
+          return stripCStyleComments(input);
       }
     },
   },
