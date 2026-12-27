@@ -891,6 +891,7 @@ export const encodingOperations: Operation[] = [
     name: 'To NATO alphabet',
     category: 'Data format',
     description: 'Spells the input out in the NATO phonetic alphabet.',
+    codec: { directions: ['encode'] },
     aliases: ['phonetic alphabet', 'nato'],
     args: [
       {
