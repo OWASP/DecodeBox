@@ -153,6 +153,36 @@ describe('Sort', () => {
     const rest = '12px\n\ntext\n \t';
     expect(run('sort', input, { Order: 'Numeric' })).toBe('-1\n0\n 2.5 \n' + rest);
     expect(run('sort', input, { Order: 'Numeric', Reverse: true })).toBe(' 2.5 \n0\n-1\n' + rest);
+  });
+
+  it('orders adjacent large offsets exactly in both directions', () => {
+    const lo = '9007199254740992';
+    const hi = '9007199254740993';
+    const args = { Order: 'Numeric' };
+    const asc = ['-' + hi, '-' + lo, lo, hi].join('\n');
+    const desc = [hi, lo, '-' + lo, '-' + hi].join('\n');
+    expect(run('sort', desc, args)).toBe(asc);
+    expect(run('sort', asc, { ...args, Reverse: true })).toBe(desc);
+  });
+
+  it('compares integers, decimals and exponents exactly while keeping true ties stable', () => {
+    const ties = '9.007199254740992e15\n0x20000000000000';
+    const middle = '9007199254740992.5';
+    const high = '9007199254740993';
+    const asc = [ties, middle, high].join('\n');
+    const desc = [high, middle, ties].join('\n');
+    expect(run('sort', desc, { Order: 'Numeric' })).toBe(asc);
+    expect(run('sort', asc, { Order: 'Numeric', Reverse: true })).toBe(desc);
+  });
+
+  it('handles signed zero, very small and large values, and incomplete numbers', () => {
+    const input = '1e500\n.\n-0\n1e-500\n+0.0\n-2e500\n-.5\n1e\n0e9\n+';
+    expect(run('sort', input, { Order: 'Numeric' })).toBe(
+      '-2e500\n-.5\n-0\n+0.0\n0e9\n1e-500\n1e500\n.\n1e\n+',
+    );
+  });
+});
+
 describe('Count occurrences', () => {
   it.each(['Simple string', 'Regex'])('ignores case only when enabled in %s mode', (type) => {
     const input = 'Error error ERROR';
