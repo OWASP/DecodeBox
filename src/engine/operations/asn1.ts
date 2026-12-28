@@ -238,13 +238,13 @@ function decodeOid(bytes: Uint8Array): string {
     if ((byte & 0x80) === 0 || at >= bytes.length) break;
   }
   const arc1 = first < 40n ? 0 : first < 80n ? 1 : 2;
-  const parts = [arc1, Number(first - BigInt(arc1) * 40n)];
+  const parts = [String(arc1), (first - BigInt(arc1) * 40n).toString()];
   let value = 0n;
   for (let i = at; i < bytes.length; i++) {
     const byte = bytes[i] as number;
     value = (value << 7n) | BigInt(byte & 0x7f);
     if ((byte & 0x80) === 0) {
-      parts.push(Number(value));
+      parts.push(value.toString());
       value = 0n;
     }
   }

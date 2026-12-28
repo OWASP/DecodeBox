@@ -106,6 +106,12 @@ describe('object identifiers', () => {
     expect(await run('2.999.3', 'object-identifier-to-hex', 'hex-to-object-identifier')).toBe(
       '2.999.3',
     );
+    expect(await run('8280808080808080804f03', 'hex-to-object-identifier')).toBe(
+      '2.18446744073709551615.3',
+    );
+    expect(await run('2a81ffffffffffffffff7f03', 'hex-to-object-identifier')).toBe(
+      '1.2.18446744073709551615.3',
+    );
   });
 
   it('refuses root arcs the encoding cannot represent', async () => {
