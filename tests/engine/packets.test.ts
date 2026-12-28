@@ -167,6 +167,15 @@ describe('addresses', () => {
     expect(await run('ff02::1', 'parse-ipv6-address')).toContain('Type: Multicast');
   });
 
+  it('shortens an IPv6 address by compressing its longest run of zero groups', async () => {
+    expect(await run('0:0:0:1:0:0:0:0', 'parse-ipv6-address')).toContain('Short: 0:0:0:1::');
+    expect(await run('0:0:1:0:0:2:0:0', 'parse-ipv6-address')).toContain('Short: ::1:0:0:2:0:0');
+    expect(await run('2001:db8:0:0:1:0:0:1', 'parse-ipv6-address')).toContain(
+      'Short: 2001:db8::1:0:0:1',
+    );
+    expect(await run('1:0:2:0:3:0:4:5', 'parse-ipv6-address')).toContain('Short: 1:0:2:0:3:0:4:5');
+  });
+
   it('shows the transition forms of an IPv4 address', async () => {
     const forms = await run('192.168.0.1', 'ipv6-transition-addresses');
     expect(forms).toContain('IPv4-mapped: ::ffff:c0a8:1');

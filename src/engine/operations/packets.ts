@@ -1,5 +1,6 @@
 import { OperationError } from '../types';
 import { asBytes, bytesToLatin1 } from '../core/bytes';
+import { compressIPv6 } from '../core/ip';
 import { arg, type Operation } from './types';
 
 
@@ -553,7 +554,7 @@ export const packetOperations: Operation[] = [
       const full = groups.map((g) => g.toString(16).padStart(4, '0')).join(':');
       const lines = [
         `Full: ${full}`,
-        `Short: ${full.replace(/\b0+(?=[0-9a-f])/g, '').replace(/\b(?:0(?::0)+)\b/, ':').replace(/:{3,}/, '::')}`,
+        `Short: ${compressIPv6(full)}`,
         `Type: ${ipv6Kind(groups)}`,
       ];
 
