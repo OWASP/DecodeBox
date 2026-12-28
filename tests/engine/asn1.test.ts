@@ -97,6 +97,86 @@ describe('object identifiers', () => {
     const oid = '1.3.6.1.4.1.11129.2.4.2';
     expect(await run(oid, 'object-identifier-to-hex', 'hex-to-object-identifier')).toBe(oid);
   });
+
+  it('reads a first subidentifier above 79 as root 2, per X.690 8.19.4', async () => {
+    expect(await run('7803', 'hex-to-object-identifier')).toBe('2.40.3');
+    expect(await run('2.40.3', 'object-identifier-to-hex')).toBe('7803');
+    expect(await run('810003', 'hex-to-object-identifier')).toBe('2.48.3');
+    expect(await run('2.48.3', 'object-identifier-to-hex')).toBe('810003');
+    expect(await run('2.999.3', 'object-identifier-to-hex', 'hex-to-object-identifier')).toBe(
+      '2.999.3',
+    );
+    expect(await run('2.18446744073709551615.3', 'object-identifier-to-hex')).toBe(
+      '8280808080808080804f03',
+    );
+    expect(
+      await run('2.18446744073709551615.3', 'object-identifier-to-hex', 'hex-to-object-identifier'),
+    ).toBe('2.18446744073709551615.3');
+    expect(await run('1.2.18446744073709551615.3', 'object-identifier-to-hex')).toBe(
+      '2a81ffffffffffffffff7f03',
+    );
+    expect(
+      await run(
+        '1.2.18446744073709551615.3',
+        'object-identifier-to-hex',
+        'hex-to-object-identifier',
+      ),
+    ).toBe('1.2.18446744073709551615.3');
+  });
+
+  it('round-trips every one-byte OID value in Auto, including 06', async () => {
+    for (let first = 0; first < 128; first++) {
+      const root = first < 40 ? 0 : first < 80 ? 1 : 2;
+      const oid = `${root}.${first - root * 40}`;
+      expect(await run(oid, 'object-identifier-to-hex', 'hex-to-object-identifier')).toBe(oid);
+    }
+    expect(await run(' 78 ', 'hex-to-object-identifier')).toBe('2.40');
+    expect(await run('78', ['hex-to-object-identifier', { 'Input format': 'Raw' }])).toBe('1.15.56');
+  });
+
+  it('distinguishes OID value octets starting with 06 from a complete DER element', async () => {
+    const decode = 'hex-to-object-identifier';
+    expect(await run('0603', decode)).toBe('0.6.3');
+    expect(await run('060102', decode)).toBe('0.2');
+    expect(await run('060102', [decode, { 'OID format': 'DER' }])).toBe('0.2');
+    for (const oid of ['0.6.1.2', '0.6.2.42.3', '0.6.0', '0.6.128.3']) {
+      expect(await run(oid, 'object-identifier-to-hex', [decode, {
+        'OID format': 'Value only',
+      }])).toBe(oid);
+    }
+    expect(await run('06032a0304', decode)).toBe('1.2.3.4');
+  });
+
+  it('accepts long-form DER lengths and checks the exact wrapper in DER mode', async () => {
+    const der: Entry = ['hex-to-object-identifier', { 'OID format': 'DER' }];
+    const encoded = '0681802a' + '01'.repeat(127);
+    const expected = '1.2' + '.1'.repeat(127);
+    expect(await run(encoded, der)).toBe(expected);
+    expect(await run(encoded, 'hex-to-object-identifier')).toBe(expected);
+    for (const input of ['2a', '05012a', '0600', '06032a', '06012a00', '0681012a', '06800000']) {
+      await expect(run(input, der)).rejects.toThrow();
+    }
+  });
+
+  it('rejects a leading zero base-128 group but allows zero groups inside a value', async () => {
+    for (const input of ['8000', '802a', '2a8003', '06032a8003']) {
+      await expect(run(input, 'hex-to-object-identifier')).rejects.toThrow(/minimal/);
+    }
+    await expect(run('06032a8003', 'parse-asn1')).rejects.toThrow(/minimal/);
+    expect(await run('2a818000', 'hex-to-object-identifier')).toBe('1.2.16384');
+    expect(await run('2a0000', 'hex-to-object-identifier')).toBe('1.2.0.0');
+  });
+
+  it('refuses root arcs the encoding cannot represent', async () => {
+    await expect(run('3.1.2', 'object-identifier-to-hex')).rejects.toThrow(/first arc/);
+    await expect(run('1.40.2', 'object-identifier-to-hex')).rejects.toThrow(/second arc/);
+    await expect(run('1..2', 'object-identifier-to-hex')).rejects.toThrow(/whole numbers/);
+  });
+
+  it('refuses a subidentifier cut short mid-encoding', async () => {
+    await expect(run('8080', 'hex-to-object-identifier')).rejects.toThrow(/cut short/);
+    await expect(run('2a81', 'hex-to-object-identifier')).rejects.toThrow(/cut short/);
+  });
 });
 
 describe('ASN.1', () => {

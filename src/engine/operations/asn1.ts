@@ -226,35 +226,71 @@ function parseDer(bytes: Uint8Array): Node {
 }
 
 
+// 06 can be either the OBJECT IDENTIFIER tag or the value for arcs 0.6.
+// Only unwrap a single complete element with a minimal DER length.
+function wrappedOid(bytes: Uint8Array): Uint8Array | undefined {
+  if (bytes[0] !== 0x06 || bytes.length < 3) return;
+  let node: Node;
+  try {
+    node = parseDer(bytes);
+  } catch (error) {
+    if (error instanceof OperationError) return;
+    throw error;
+  }
+  if (node.end !== bytes.length || !node.content.length) return;
+  if (node.start > 2 && (bytes[2] === 0 || node.content.length < 128)) return;
+  return node.content;
+}
+
 function decodeOid(bytes: Uint8Array): string {
-  if (bytes.length === 0) return '';
-  const first = bytes[0] as number;
-  const parts = [Math.floor(first / 40), first % 40];
+  if (!bytes.length) throw new OperationError('No object identifier found.');
+  if (bytes[bytes.length - 1]! & 0x80) {
+    throw new OperationError('An object identifier subidentifier is cut short.');
+  }
+  // X.690 8.19.4: the first subidentifier is 40*arc1 + arc2, itself written
+  // base-128, so it may span several bytes when arc1 is 2 and arc2 is large.
+  const parts: string[] = [];
   let value = 0n;
-  for (let i = 1; i < bytes.length; i++) {
-    const byte = bytes[i] as number;
-    value = (value << 7n) | BigInt(byte & 0x7f);
-    if ((byte & 0x80) === 0) {
-      parts.push(Number(value));
-      value = 0n;
+  for (const byte of bytes) {
+    // X.690 8.19.2 forbids a redundant leading zero group.
+    if (value === 0n && byte === 0x80) {
+      throw new OperationError('Non-minimal object identifier subidentifier.');
     }
+    value = (value << 7n) | BigInt(byte & 0x7f);
+    if (byte & 0x80) continue;
+    if (parts.length === 0) {
+      const arc1 = value < 40n ? 0 : value < 80n ? 1 : 2;
+      parts.push(String(arc1), (value - BigInt(arc1) * 40n).toString());
+    } else {
+      parts.push(value.toString());
+    }
+    value = 0n;
   }
   return parts.join('.');
 }
 
 function encodeOid(dotted: string): Uint8Array {
-  const parts = dotted.trim().split('.').map(Number);
-  if (parts.length < 2 || parts.some((p) => !Number.isInteger(p) || p < 0)) {
+  const segments = dotted.trim().split('.');
+  if (segments.length < 2 || segments.some((part) => !/^\d+$/.test(part))) {
     throw new OperationError('An object identifier is a dotted list of whole numbers.');
   }
-  const out: number[] = [(parts[0] as number) * 40 + (parts[1] as number)];
-  for (const part of parts.slice(2)) {
+  const parts = segments.map((part) => BigInt(part));
+  const arc1 = parts[0] as bigint;
+  const arc2 = parts[1] as bigint;
+  if (arc1 > 2n) {
+    throw new OperationError('The first arc of an object identifier is 0, 1 or 2.');
+  }
+  if (arc1 < 2n && arc2 > 39n) {
+    throw new OperationError('The second arc is at most 39 when the first arc is 0 or 1.');
+  }
+  const out: number[] = [];
+  for (const part of [arc1 * 40n + arc2, ...parts.slice(2)]) {
     const groups: number[] = [];
     let value = part;
     do {
-      groups.unshift(value & 0x7f);
-      value >>>= 7;
-    } while (value > 0);
+      groups.unshift(Number(value & 0x7fn));
+      value >>= 7n;
+    } while (value > 0n);
     for (let i = 0; i < groups.length - 1; i++) groups[i] = (groups[i] as number) | 0x80;
     out.push(...groups);
   }
@@ -564,23 +600,39 @@ export const asn1Operations: Operation[] = [
     id: 'hex-to-object-identifier',
     name: 'Hex to Object Identifier',
     category: 'Public Key',
-    description: 'Decodes the DER encoding of an object identifier into dotted form.',
+    description: 'Decodes OID value bytes or a complete DER object identifier into dotted form.',
     codec: { directions: ['decode'] },
     aliases: ['oid decode', 'object id'],
-    args: [ASN1_FORMAT_ARG],
+    args: [
+      ASN1_FORMAT_ARG,
+      {
+        name: 'OID format',
+        type: 'option',
+        value: 'Auto',
+        options: ['Auto', 'Value only', 'DER'],
+        hint: 'Auto prefers a complete DER element. Select Value only for bare OID bytes starting with 06.',
+      },
+    ],
     run: (input, args) => {
-      const bytes = parseHexInput(input, String(arg(args, 'Input format', 'Auto')));
-      const content = bytes[0] === 0x06 ? bytes.subarray(2, 2 + (bytes[1] ?? 0)) : bytes;
-      const dotted = decodeOid(content);
-      if (dotted === '') throw new OperationError('No object identifier found.');
-      return dotted;
+      const format = arg(args, 'Input format', 'Auto');
+      // A two-arc OID can be just one hex byte. Other ASN.1 operations expect a header.
+      const bytes = format === 'Auto' && /^[a-f\d]{2}$/i.test(input.trim())
+        ? fromHex(input)
+        : parseHexInput(input, format);
+      const oidFormat = arg(args, 'OID format', 'Auto');
+      if (oidFormat === 'Value only') return decodeOid(bytes);
+      const content = wrappedOid(bytes);
+      if (!content && oidFormat === 'DER') {
+        throw new OperationError('Expected a single complete DER object identifier.');
+      }
+      return decodeOid(content ?? bytes);
     },
   },
   {
     id: 'object-identifier-to-hex',
     name: 'Object Identifier to Hex',
     category: 'Public Key',
-    description: 'Encodes a dotted object identifier as its DER bytes.',
+    description: 'Encodes a dotted object identifier as hex value bytes without the DER tag or length.',
     codec: { directions: ['encode'] },
     aliases: ['oid encode'],
     args: [],
