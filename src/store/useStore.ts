@@ -398,7 +398,9 @@ export const useStore = create<State>((set, get) => ({
     if (!shared) return;
 
     set({ steps: shared.steps, skippedShareSteps: shared.skipped });
-    if (shared.input !== undefined) set({ input: shared.input, inputFileName: null });
+    if (shared.input !== undefined) {
+      set({ input: shared.input, inputEncoding: shared.inputEncoding ?? get().inputEncoding, inputFileName: null });
+    }
     void get().runRecipe();
   },
 
