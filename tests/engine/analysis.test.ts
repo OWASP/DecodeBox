@@ -306,17 +306,17 @@ describe('analysis', () => {
     }
   });
 
-  it('does not report truncation when a completed chain reaches both limits', async () => {
-    const payload = Buffer.from('plain text').toString('base64');
+  it('reports truncation when the node budget skips embedded scanning', async () => {
+    const inner = Buffer.from('secret payload here').toString('base64');
+    const payload = Buffer.from(`prefix ${inner}`).toString('base64');
 
     const result = await analyse(payload, {
-      maxDepth: 1,
+      maxDepth: 5,
       maxNodes: 2,
     });
 
-    expect(result.maxDepth).toBe(1);
     expect(result.nodes).toBe(2);
-    expect(result.truncated).toBe(false);
+    expect(result.truncated).toBe(true);
   });
 
   it('does not report truncation when the chain ends at the depth limit', async () => {
