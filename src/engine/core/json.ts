@@ -1,4 +1,13 @@
 import { OperationError } from '../types';
+import { bytesToLatin1, toBytes } from './bytes';
+
+export const JSON_FORMATTERS: ReadonlySet<string> = new Set(['json-beautify', 'json-minify', 'sort-json-keys']);
+
+// Only the original SDK string is literal text. Subsequent layers already carry bytes.
+export function jsonInput(input: string, opId: string, isText: boolean): string {
+  if (!isText || !JSON_FORMATTERS.has(opId) || !/^\s*[[{]/.test(input)) return input;
+  return /[\u0080-\uffff]/.test(input) ? bytesToLatin1(toBytes(input)) : input;
+}
 
 export function parseJson(input: string): unknown {
   try {

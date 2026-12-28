@@ -3,12 +3,13 @@ import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
 import { getOperation, TEXT_OPERATION_IDS } from '../operations';
-import { asBytes, byteLength, bytesToLatin1, printableRatio, toBytes } from './bytes';
+import { JSON_FORMATTERS } from './json';
+import { asBytes, byteLength, bytesToLatin1, printableRatio, renderText, toBytes } from './bytes';
 import { imageMime } from './image';
 
 
 class ReturnSignal {
-  constructor(readonly value: string) {}
+  constructor(readonly value: string, readonly formattedJson: boolean) {}
 }
 
 /*
@@ -142,6 +143,7 @@ function collectParts(isText: boolean) {
 
 interface Piece {
   value: string;
+  formattedJson?: boolean;
   isText: boolean;
 }
 
@@ -173,6 +175,7 @@ async function execute(
 ): Promise<Piece> {
   let value = input;
   let pc = 0;
+  let formattedJson = false;
 
   while (pc < steps.length) {
     if (runtime.now() > machine.deadline) {
@@ -198,7 +201,7 @@ async function execute(
         }
 
         case 'return':
-          throw new ReturnSignal(value);
+          throw new ReturnSignal(value, formattedJson);
 
         case 'register': {
           const pattern = String(argValue(step, 'Pattern', ''));
@@ -268,6 +271,7 @@ async function execute(
           }
 
           ({ value, isText: inputIsText } = parts.result());
+          formattedJson = false;
           pc = end + 1;
           continue;
         }
@@ -310,6 +314,7 @@ async function execute(
 
           parts.append(value.slice(cursor), inputIsText);
           ({ value, isText: inputIsText } = parts.result());
+          formattedJson = false;
           pc = end + 1;
           continue;
         }
@@ -323,6 +328,7 @@ async function execute(
             value = utf8ByteString(value);
           }
           value = await runStep(step, inputIsText, value, machine);
+          formattedJson = JSON_FORMATTERS.has(step.opId);
           inputIsText &&= STRING_EDITS.has(step.opId);
           pc++;
         }
@@ -342,7 +348,7 @@ async function execute(
     }
   }
 
-  return { value, isText: inputIsText };
+  return { value, isText: inputIsText, formattedJson };
 }
 
 export async function bake(input: string, recipe: Recipe, inputIsText = false): Promise<BakeResult> {
@@ -356,27 +362,28 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
     failure: null,
   };
 
-  try {
-    const trackText = inputIsText &&
-      recipe.steps.some((step) => !step.disabled && step.opId === 'from-data-uri');
-    const { value: output } = await execute(recipe.steps, input, machine, 0, trackText);
+  // Keep the byte string for downstream operations and byte counts. Only the
+  // final JSON result of a text SDK call is exposed as a JavaScript string.
+  function finish(value: string, formattedJson = false): BakeResult {
+    const output = inputIsText && formattedJson ? renderText(value) : value;
     return {
       completedOperations: [...machine.completed],
       output,
       outputType: classify(output),
-      byteLength: byteLength(output),
+      byteLength: byteLength(value),
       durationMs: runtime.now() - started,
     };
+  }
+
+  try {
+    const trackText = inputIsText &&
+      recipe.steps.some((step) =>
+        !step.disabled && (step.opId === 'from-data-uri' || JSON_FORMATTERS.has(step.opId)),
+      );
+    const result = await execute(recipe.steps, input, machine, 0, trackText);
+    return finish(result.value, result.formattedJson);
   } catch (error) {
-    if (error instanceof ReturnSignal) {
-      return {
-        completedOperations: [...machine.completed],
-        output: error.value,
-        outputType: classify(error.value),
-        byteLength: byteLength(error.value),
-        durationMs: runtime.now() - started,
-      };
-    }
+    if (error instanceof ReturnSignal) return finish(error.value, error.formattedJson);
 
     return {
       completedOperations: [...machine.completed],
