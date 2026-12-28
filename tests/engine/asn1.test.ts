@@ -106,17 +106,33 @@ describe('object identifiers', () => {
     expect(await run('2.999.3', 'object-identifier-to-hex', 'hex-to-object-identifier')).toBe(
       '2.999.3',
     );
-    expect(await run('8280808080808080804f03', 'hex-to-object-identifier')).toBe(
-      '2.18446744073709551615.3',
+    expect(await run('2.18446744073709551615.3', 'object-identifier-to-hex')).toBe(
+      '8280808080808080804f03',
     );
-    expect(await run('2a81ffffffffffffffff7f03', 'hex-to-object-identifier')).toBe(
-      '1.2.18446744073709551615.3',
+    expect(
+      await run('2.18446744073709551615.3', 'object-identifier-to-hex', 'hex-to-object-identifier'),
+    ).toBe('2.18446744073709551615.3');
+    expect(await run('1.2.18446744073709551615.3', 'object-identifier-to-hex')).toBe(
+      '2a81ffffffffffffffff7f03',
     );
+    expect(
+      await run(
+        '1.2.18446744073709551615.3',
+        'object-identifier-to-hex',
+        'hex-to-object-identifier',
+      ),
+    ).toBe('1.2.18446744073709551615.3');
   });
 
   it('refuses root arcs the encoding cannot represent', async () => {
     await expect(run('3.1.2', 'object-identifier-to-hex')).rejects.toThrow(/first arc/);
     await expect(run('1.40.2', 'object-identifier-to-hex')).rejects.toThrow(/second arc/);
+    await expect(run('1..2', 'object-identifier-to-hex')).rejects.toThrow(/whole numbers/);
+  });
+
+  it('refuses a subidentifier cut short mid-encoding', async () => {
+    await expect(run('8080', 'hex-to-object-identifier')).rejects.toThrow(/cut short/);
+    await expect(run('2a81', 'hex-to-object-identifier')).rejects.toThrow(/cut short/);
   });
 });
 

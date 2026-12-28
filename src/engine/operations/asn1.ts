@@ -230,46 +230,47 @@ function decodeOid(bytes: Uint8Array): string {
   if (bytes.length === 0) return '';
   // X.690 8.19.4: the first subidentifier is 40*arc1 + arc2, itself written
   // base-128, so it may span several bytes when arc1 is 2 and arc2 is large.
-  let at = 0;
-  let first = 0n;
-  for (;;) {
-    const byte = bytes[at++] as number;
-    first = (first << 7n) | BigInt(byte & 0x7f);
-    if ((byte & 0x80) === 0 || at >= bytes.length) break;
-  }
-  const arc1 = first < 40n ? 0 : first < 80n ? 1 : 2;
-  const parts = [String(arc1), (first - BigInt(arc1) * 40n).toString()];
+  const parts: string[] = [];
   let value = 0n;
-  for (let i = at; i < bytes.length; i++) {
-    const byte = bytes[i] as number;
+  let continued = false;
+  for (const byte of bytes) {
     value = (value << 7n) | BigInt(byte & 0x7f);
-    if ((byte & 0x80) === 0) {
+    continued = (byte & 0x80) !== 0;
+    if (continued) continue;
+    if (parts.length === 0) {
+      const arc1 = value < 40n ? 0 : value < 80n ? 1 : 2;
+      parts.push(String(arc1), (value - BigInt(arc1) * 40n).toString());
+    } else {
       parts.push(value.toString());
-      value = 0n;
     }
+    value = 0n;
   }
+  if (continued) throw new OperationError('An object identifier subidentifier is cut short.');
   return parts.join('.');
 }
 
 function encodeOid(dotted: string): Uint8Array {
-  const parts = dotted.trim().split('.').map(Number);
-  if (parts.length < 2 || parts.some((p) => !Number.isInteger(p) || p < 0)) {
+  const segments = dotted.trim().split('.');
+  if (segments.length < 2 || segments.some((part) => !/^\d+$/.test(part))) {
     throw new OperationError('An object identifier is a dotted list of whole numbers.');
   }
-  if ((parts[0] as number) > 2) {
+  const parts = segments.map((part) => BigInt(part));
+  const arc1 = parts[0] as bigint;
+  const arc2 = parts[1] as bigint;
+  if (arc1 > 2n) {
     throw new OperationError('The first arc of an object identifier is 0, 1 or 2.');
   }
-  if ((parts[0] as number) < 2 && (parts[1] as number) > 39) {
+  if (arc1 < 2n && arc2 > 39n) {
     throw new OperationError('The second arc is at most 39 when the first arc is 0 or 1.');
   }
   const out: number[] = [];
-  for (const part of [(parts[0] as number) * 40 + (parts[1] as number), ...parts.slice(2)]) {
+  for (const part of [arc1 * 40n + arc2, ...parts.slice(2)]) {
     const groups: number[] = [];
     let value = part;
     do {
-      groups.unshift(value & 0x7f);
-      value >>>= 7;
-    } while (value > 0);
+      groups.unshift(Number(value & 0x7fn));
+      value >>= 7n;
+    } while (value > 0n);
     for (let i = 0; i < groups.length - 1; i++) groups[i] = (groups[i] as number) | 0x80;
     out.push(...groups);
   }
