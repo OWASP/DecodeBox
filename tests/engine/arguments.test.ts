@@ -368,6 +368,24 @@ describe('JSON number precision', () => {
     expect(run('json-minify', text)).toBe(text);
   });
 
+  for (const id of ['json-beautify', 'sort-json-keys']) {
+    it.each([
+      '{"id":9223372036854775807 "active":true}',
+      '[1234567890123456789, 0.000000000001e-3,]',
+      '{"a":1,\n "b":[2,9223372036854775807,"c" 0]}',
+    ])(id + ' reports the original JSON error for %s', (input) => {
+      // Use this runtime's diagnostic rather than hard-coding a parser-specific offset.
+      try {
+        JSON.parse(input);
+      } catch (error) {
+        expect(error).toBeInstanceOf(SyntaxError);
+        expect(() => run(id, input)).toThrow('Not valid JSON: ' + (error as Error).message);
+        return;
+      }
+      throw new Error('Expected invalid JSON');
+    });
+  }
+
   it.each(['json-minify', 'json-beautify', 'sort-json-keys'])('rejects malformed numbers in %s', (id) => {
     expect(() => run(id, '[01]')).toThrow('Not valid JSON');
     expect(() => run(id, '[1e]')).toThrow('Not valid JSON');
