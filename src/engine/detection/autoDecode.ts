@@ -1,7 +1,8 @@
 import { runtime } from '../runtime';
 import type { Candidate, Layer, RecipeStep, Terminus, TerminusReason } from '../types';
 import { getOperation } from '../operations';
-import { byteLength } from '../core/bytes';
+import { byteLength, renderText } from '../core/bytes';
+import { JSON_FORMATTERS, jsonInput } from '../core/json';
 import { detect } from './detect';
 import { findEmbedded } from './embedded';
 import { terminalIdentification } from './identify';
@@ -136,6 +137,7 @@ function settle(value: string, lastStep: RecipeStep | undefined): Terminus {
 export async function autoDecode(
   input: string,
   options: Partial<AutoDecodeOptions> = {},
+  inputIsText = false,
 ): Promise<Layer> {
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const limit = Math.max(1, Math.min(opts.maxDepth, MAX_AUTO_DEPTH));
@@ -177,7 +179,8 @@ export async function autoDecode(
       return root;
     }
 
-    const candidates = await detect(current);
+    const literal = depth === 1 && inputIsText;
+    const candidates = await detect(current, literal);
     const detected = candidates[0];
     const best =
       detected && detected.confidence >= opts.threshold
@@ -199,7 +202,7 @@ export async function autoDecode(
 
     let output: string;
     try {
-      output = await Promise.resolve(operation.run(current, step.args));
+      output = await Promise.resolve(operation.run(jsonInput(current, step.opId, literal), step.args));
     } catch {
       node.terminus = ending('failed');
       return root;
@@ -219,7 +222,7 @@ export async function autoDecode(
       format: best.format,
       confidence: best.confidence,
       byteLength: byteLength(output),
-      output,
+      output: inputIsText && JSON_FORMATTERS.has(step.opId) ? renderText(output) : output,
       evidence: best.evidence,
       steps: chain.map((s) => ({ ...s })),
       children: [],
