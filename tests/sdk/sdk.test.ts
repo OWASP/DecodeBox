@@ -113,6 +113,25 @@ describe('public SDK v1', () => {
       expect(text).toMatch(/"id":\s*9223372036854775807\s*[,}]/);
     });
 
+    it('returns reusable Unicode text for SDK strings, with the UTF-8 byte length', async () => {
+      const input = '{"name":"café","city":"تهران","currency":"\\u20ac","literal":"Ã©"}';
+      const text = await sdk.executeOperation(opId, input);
+      expect(JSON.parse(text)).toEqual(JSON.parse(input));
+      expect(await sdk.executeOperation(opId, text)).toBe(text);
+      const result = await sdk.bake(input, [{ opId }, { opId }]);
+      expect(result.output).toBe(text);
+      expect(result.byteLength).toBe(new TextEncoder().encode(text).length);
+      expect((await sdk.bake(input, steps)).output).toBe(
+        Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, '0')).join(' '),
+      );
+    });
+
+    it('preserves the byte representation for binary SDK input', async () => {
+      const bytes = new TextEncoder().encode('"é"');
+      expect(await sdk.executeOperation(opId, bytes)).toBe(String.fromCharCode(...bytes));
+      expect(await sdk.executeOperation(opId, Uint8Array.of(34, 233, 34))).toBe('"é"');
+    });
+
     it('sends the same UTF-8 bytes to To Hex for escaped and literal characters', async () => {
       for (const input of [String.raw`"\u00e9"`, '"é"', new TextEncoder().encode('"é"')]) {
         expect((await sdk.bake(input, steps)).output).toBe('22 c3 a9 22');
@@ -123,6 +142,32 @@ describe('public SDK v1', () => {
       const raw = Uint8Array.of(0x22, 0xe9, 0x22);
       expect((await sdk.bake(raw, steps)).output).toBe('22 e9 22');
     });
+  });
+
+  it('replays detected JSON exactly for both text and byte inputs', async () => {
+    for (const name of ['café', 'تهران', 'Ã©']) {
+      const json = JSON.stringify({ name });
+      for (const input of [json, new TextEncoder().encode(json)]) {
+        const layer = (await sdk.autoDecode(input)).children[0]!;
+        expect(layer.steps[0]?.opId).toBe('json-beautify');
+        const replay = await sdk.bake(input, layer.steps);
+        expect(replay.output).toBe(layer.output);
+        expect(replay.byteLength).toBe(layer.byteLength);
+        if (typeof input === 'string') expect(JSON.parse(layer.output)).toEqual({ name });
+      }
+    }
+  });
+
+  it('uses the last executed transformation for JSON text, including early returns', async () => {
+    const json = { opId: 'json-minify' };
+    const hex = { opId: 'to-hex' };
+    const input = '"\\u00e9"';
+    const result = await sdk.bake(input, [json, { opId: 'return' }, hex]);
+    expect(result.output).toBe('"é"');
+    expect(result.byteLength).toBe(4);
+    expect((await sdk.bake(input, [json, { ...hex, disabled: true }])).output).toBe('"é"');
+    expect((await sdk.bake(input, [json, hex, { ...json, disabled: true }])).output)
+      .toBe('22 c3 a9 22');
   });
 
   it('encodes literal Data URI text as UTF-8 independently of escaped bytes', async () => {
