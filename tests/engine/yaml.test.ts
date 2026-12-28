@@ -157,6 +157,32 @@ describe('JSON to YAML', () => {
     expect(JSON.parse(await run(yaml, ['yaml-to-json', { Indent: 0 }]))).toEqual(value);
   });
 
+  it('writes multiline scalars and empty collections so they parse back', async () => {
+    const value = {
+      script: 'npm ci\nnpm test\n',
+      volumes: [{}, []],
+      job: { args: ['one\ntwo', 'last'] },
+    };
+    const yaml = await run(JSON.stringify(value), 'json-to-yaml');
+    expect(yaml).toBe(
+      [
+        'script: |',
+        '  npm ci',
+        '  npm test',
+        'volumes:',
+        '- {}',
+        '- []',
+        'job:',
+        '  args:',
+        '  - |-',
+        '    one',
+        '    two',
+        '  - last',
+      ].join('\n'),
+    );
+    expect(await toJson(yaml)).toEqual(value);
+  });
+
   it('quotes a string that would otherwise read as a boolean', async () => {
     expect(await run(JSON.stringify({ answer: 'yes' }), 'json-to-yaml')).toBe('answer: "yes"');
   });
