@@ -182,6 +182,8 @@ export const t = {
     clear: 'Clear the input',
     loadFile: 'Load a file',
     loadedFile: 'Loaded file:',
+    fileTooLarge: (limit: string) => `File is too large to load (limit: ${limit}).`,
+    fileReadError: 'Could not read that file. Your current input was left unchanged.',
     drop: 'Drop to load',
     encoding: 'Read typed input as',
     encodingHint:

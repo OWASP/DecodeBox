@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FileUp, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { encodeInput, formatBytes, INPUT_ENCODINGS } from '../../engine';
@@ -8,6 +8,8 @@ import { IconButton } from '../ui/primitives';
 import { EntropyStrip } from './EntropyStrip';
 import { Pane } from './Pane';
 
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+
 export function InputPane() {
   const input = useStore((s) => s.input);
   const fileName = useStore((s) => s.inputFileName);
@@ -16,10 +18,26 @@ export function InputPane() {
   const setInputEncoding = useStore((s) => s.setInputEncoding);
   const clearInput = useStore((s) => s.clearInput);
   const [dragging, setDragging] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const inputBytes = useMemo(
+    () => encodeInput(input, inputEncoding).length,
+    [input, inputEncoding],
+  );
+  const inputLines = useMemo(
+    () => (input.length > 0 ? input.split('\n').length : 0),
+    [input],
+  );
 
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
+    setFileError(null);
+    if (file.size > MAX_FILE_BYTES) {
+      setFileError(t.input.fileTooLarge(formatBytes(MAX_FILE_BYTES)));
+      if (fileInput.current) fileInput.current.value = '';
+      return;
+    }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       let text = '';
@@ -28,6 +46,8 @@ export function InputPane() {
         text += String.fromCharCode(...bytes.subarray(i, i + chunk));
       }
       setInput(text, 'Raw bytes', file.name);
+    } catch {
+      setFileError(t.input.fileReadError);
     } finally {
       if (fileInput.current) fileInput.current.value = '';
     }
@@ -39,8 +59,8 @@ export function InputPane() {
       step={1}
       meta={
         <span className="flex items-center gap-2 font-mono text-micro text-faint">
-          <span>{formatBytes(encodeInput(input, inputEncoding).length)}</span>
-          {input.length > 0 && <span>{t.status.lines(input.split('\n').length)}</span>}
+          <span>{formatBytes(inputBytes)}</span>
+          {inputLines > 0 && <span>{t.status.lines(inputLines)}</span>}
         </span>
       }
       actions={
@@ -50,7 +70,10 @@ export function InputPane() {
           </IconButton>
           <IconButton
             label={t.input.clear}
-            onClick={clearInput}
+            onClick={() => {
+              setFileError(null);
+              clearInput();
+            }}
             disabled={input.length === 0 && !fileName}
           >
             <X size={13} aria-hidden="true" />
@@ -78,6 +101,15 @@ export function InputPane() {
         }}
         className="relative flex min-h-0 flex-1 flex-col"
       >
+        {fileError && (
+          <p
+            role="alert"
+            className="shrink-0 border-b border-line px-3 py-1.5 text-micro"
+            style={{ color: 'var(--amber)' }}
+          >
+            {fileError}
+          </p>
+        )}
         {fileName && (
           <span className="shrink-0 truncate px-3 font-mono text-micro text-muted" title={fileName}>
             <span className="sr-only">{t.input.loadedFile} </span>
@@ -87,7 +119,10 @@ export function InputPane() {
         <textarea
           id="decodebox-input"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            if (fileError) setFileError(null);
+            setInput(e.target.value);
+          }}
           spellCheck={false}
           autoComplete="off"
           autoCorrect="off"
