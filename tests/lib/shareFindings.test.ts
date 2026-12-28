@@ -106,11 +106,21 @@ describe('findUnmarkedSecrets', () => {
     expect(recipe).toEqual(before);
   });
 
-  it('stays fast on a long value that stresses the connection-string pattern', async () => {
+  it('recognises a key spanning the former scan limit without inventing a word boundary', async () => {
+    const recipe = await steps('find-replace');
+    const limit = 16 * 1024;
+    setArg(recipe[0]!, 'Find', ' '.repeat(limit - AWS_KEY.length) + AWS_KEY + 'x');
+    setArg(recipe[0]!, 'Replace', ' '.repeat(limit - 4) + AWS_KEY);
+    expect(findUnmarkedSecrets(recipe)).toEqual([{ stepId: 's0', argumentId: 'Replace' }]);
+  });
+
+  it('stays fast on repeated schemes and still checks later connection strings', async () => {
     const [step] = await steps('find-replace');
     setArg(step!, 'Find', 'redis://a:'.repeat(13_000));
+    // The slash in the password excludes the basic-auth URL rule.
+    setArg(step!, 'Replace', 'redis://a:'.repeat(13_000) + ' postgres://app:a/b@db.test');
     const started = performance.now();
-    findUnmarkedSecrets([step!]);
+    expect(findUnmarkedSecrets([step!])).toEqual([{ stepId: 's0', argumentId: 'Replace' }]);
     expect(performance.now() - started).toBeLessThan(500);
   });
 });
