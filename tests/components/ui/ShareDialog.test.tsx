@@ -120,20 +120,33 @@ describe('ShareDialog', () => {
     expect(encode).not.toHaveBeenCalled();
   });
 
-  it('requires review for a credential-shaped value in an unmarked argument', () => {
+  it('reviews and removes credentials in short and long unmarked fields up to the end of the value', async () => {
     // Built at runtime so secret scanners do not see a key-shaped literal.
     const secret = 'AKIA' + 'IOSFODNN7EXAMPLE';
     const encode = vi.spyOn(share, 'encodeShare');
-    useStore.setState({
-      steps: [{
-        uid: 'a', opId: 'find-replace', disabled: false,
-        args: [{ name: 'Replace', type: 'string', value: secret }],
-      }],
-    });
+    const notes = 'note '.repeat(3500);
+    const steps = [secret, notes + secret, notes].map((value, i) => ({
+      uid: String(i), opId: 'find-replace', disabled: i === 1,
+      args: [{ name: 'Replace', type: 'string' as const, value }],
+    }));
+    useStore.setState({ steps });
     act(() => root.render(<ShareDialog />));
-    expect(container.querySelector('li')?.textContent).toBe('1. Find / Replace — Replace');
+    expect(Array.from(container.querySelectorAll('li'), (li) => li.textContent)).toEqual([
+      '1. Find / Replace — Replace',
+      '2. Find / Replace — Replace',
+    ]);
     expect(container.textContent).not.toContain(secret);
     expect(encode).not.toHaveBeenCalled();
+
+    const approve = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === t.share.sanitize,
+    );
+    act(() => approve!.click());
+    const link = await waitForUrl();
+    const restored = await share.decodeShare(new URL(link).hash, OPERATIONS);
+    const values = restored?.steps.map((s) => s.args.find((a) => a.name === 'Replace')?.value);
+    expect(values).toEqual(['', '', notes]);
+    expect(steps[1]!.args[0]!.value).toBe(notes + secret);
   });
 
   it('requires review for a pattern finding alone', () => {
