@@ -455,7 +455,7 @@ export async function executeOperation(
  * @category Detection and analysis
  */
 export async function detect(input: Input) {
-  return engine.detect(inputOf(input));
+  return engine.detect(inputOf(input), typeof input === 'string');
 }
 /**
  * Follow likely encodings automatically. Use the returned layers to trace how a value was decoded.
@@ -476,7 +476,7 @@ export async function detect(input: Input) {
  * @category Detection and analysis
  */
 export async function autoDecode(input: Input, opts?: Partial<AutoDecodeOptions>) {
-  return engine.autoDecode(inputOf(input), options(opts, decodeBounds));
+  return engine.autoDecode(inputOf(input), options(opts, decodeBounds), typeof input === 'string');
 }
 /**
  * Recognize hash patterns, structured artefacts, or file signatures. Use this when you need
