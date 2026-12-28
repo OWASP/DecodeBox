@@ -120,6 +120,64 @@ describe('YAML to JSON', () => {
     expect(await toJson(['k: |-', '  only line'].join('\n'))).toEqual({ k: 'only line' });
   });
 
+  it.each(['|', '>'])('keeps # text and blank lines inside a %s block', async (style) => {
+    const yaml = [
+      '# outside',
+      `run: ${style} # outside`,
+      '  #!/bin/bash',
+      '',
+      '  echo a # b',
+      '',
+      '    # indented',
+      '  end',
+      '# outside',
+      'next: 1 # outside',
+    ].join('\n');
+    expect(await toJson(yaml)).toEqual({
+      run:
+        style === '|'
+          ? '#!/bin/bash\n\necho a # b\n\n  # indented\nend\n'
+          : '#!/bin/bash\necho a # b\n\n  # indented\nend\n',
+      next: 1,
+    });
+  });
+
+  it.each([
+    ['|', 'a\nb\n'],
+    ['|-', 'a\nb'],
+    ['|+', 'a\nb\n\n\n'],
+    ['>', 'a b\n'],
+    ['>-', 'a b'],
+    ['>+', 'a b\n\n\n'],
+  ])('handles the newlines at the end of a %s block', async (header, text) => {
+    const block = [`k: ${header}`, '  a', '  b', '', ''].join('\n');
+    expect(await toJson(`${block}\nnext: 1`)).toEqual({ k: text, next: 1 });
+    expect(await toJson(`${block}\n`)).toEqual({ k: text });
+  });
+
+  it('ends a block at the next key, list item or document', async () => {
+    const yaml = [
+      'steps:',
+      '  - run: |',
+      '      # one',
+      '',
+      '    name: first # outside',
+      '  - run: |',
+      '    name: empty # outside',
+      '  - |',
+      '    ---',
+      '---',
+      'k: |2',
+      '    a',
+      '  # b',
+      'next: 1',
+    ].join('\r\n');
+    expect(await toJson(yaml)).toEqual([
+      { steps: [{ run: '# one\n', name: 'first' }, { run: '', name: 'empty' }, '---\n'] },
+      { k: '  a\n# b\n', next: 1 },
+    ]);
+  });
+
   it('returns every document when there is more than one', async () => {
     const yaml = ['a: 1', '---', 'a: 2'].join('\n');
     expect(await toJson(yaml)).toEqual([{ a: 1 }, { a: 2 }]);
