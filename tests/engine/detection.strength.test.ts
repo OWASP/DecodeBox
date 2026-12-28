@@ -538,6 +538,43 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
     expect(await run(input, found[0]!.steps)).toBe(expected);
   });
 
+  it('treats HTTP path separators as boundaries and preserves offsets for recipe replay', async () => {
+    const source = 'SGVsbG8_IFdoYXQ_';
+    for (const input of [
+      `https://example.org/${source}`,
+      `GET http://example.org/docs/${source}/view?x=1 HTTP/1.1`,
+    ]) {
+      const expected = {
+        format: 'Base64url',
+        source,
+        offset: input.indexOf(source),
+        length: source.length,
+        decoded: 'Hello? What?',
+      };
+      const found = findEmbedded(input);
+      expect(found, input).toMatchObject([expected]);
+      expect(await run(input, found[0]!.steps)).toBe(expected.decoded);
+      const root = await autoDecode(input);
+      expect(root.embedded, input).toMatchObject([expected]);
+      expect(await run(input, root.embedded![0]!.steps)).toBe(expected.decoded);
+    }
+  });
+
+  it('keeps slashes in standard Base64 query values and rejects mixed query values', async () => {
+    const prefix = 'https://example.org/docs?token=';
+    const source = 'SGVsbG8/IFdvcmxkIQ==';
+    const input = prefix + source;
+    const found = findEmbedded(input);
+    expect(found).toMatchObject([{
+      format: 'Base64',
+      offset: prefix.length,
+      source,
+      decoded: 'Hello? World!',
+    }]);
+    expect(await run(input, found[0]!.steps)).toBe('Hello? World!');
+    expect(findEmbedded(prefix + 'SGk_IFdoYXQ/')).toEqual([]);
+  });
+
   it('preserves standard Base64 extraction when preceded by a hyphenated prefix', async () => {
     const cases = [
       {
@@ -640,6 +677,8 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
       'SGVsbG8/IFdvcmxk-Q==',
       'SGVsbG8_IFdoYXQ/',
       'SGVsbG8-IFdoYXQ/',
+      'SGk_IFdoYXQ/',
+      'SGk-IFdoYXQ/',
     ]) {
       const candidates = await detect(input);
       expect(candidates.find((c) => c.id === 'from-base64'), input).toBeUndefined();
@@ -655,6 +694,8 @@ describe('Base64url (-/_) detection, autoDecode, and embedded scanning', () => {
     for (const input of [
       'token=SGVsbG8gd29ybGQ+IFdoYXQ_',
       'token=SGVsbG8_IFdoYXQ/',
+      'token=SGk_IFdoYXQ/',
+      'x-SGk-IFdoYXQ/',
       'label-SGVsbG8gd29ybGQ+IFdoYXQ_',
       'x-SGVsbG8_IFdoYXQ/',
     ]) {
