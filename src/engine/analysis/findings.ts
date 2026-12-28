@@ -385,3 +385,17 @@ export function mergeFindings(all: Finding[]): Finding[] {
 }
 
 export const RULE_COUNT = RULES.length;
+
+const CREDENTIAL_RULE_IDS = ['private-key', 'cloud-credential', 'basic-auth-url', 'connection-string'];
+const CREDENTIAL_RULES = RULES.filter((rule) => CREDENTIAL_RULE_IDS.includes(rule.id));
+
+// Secrets are short, and the connection-string pattern rescans its tail from every
+// scheme it finds, so a long value without whitespace or '@' would be quadratic.
+const CREDENTIAL_SCAN_LIMIT = 16 * 1024;
+
+/** True when the text looks like a credential. The matched text is never returned. */
+export function looksLikeCredential(text: string): boolean {
+  const sample = text.slice(0, CREDENTIAL_SCAN_LIMIT);
+  const context: RuleContext = { depth: 0, format: 'text', decoded: false };
+  return CREDENTIAL_RULES.some((rule) => rule.test(sample, context) !== null);
+}

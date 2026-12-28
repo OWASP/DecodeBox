@@ -120,6 +120,22 @@ describe('ShareDialog', () => {
     expect(encode).not.toHaveBeenCalled();
   });
 
+  it('requires review for a credential-shaped value in an unmarked argument', () => {
+    // Built at runtime so secret scanners do not see a key-shaped literal.
+    const secret = 'AKIA' + 'IOSFODNN7EXAMPLE';
+    const encode = vi.spyOn(share, 'encodeShare');
+    useStore.setState({
+      steps: [{
+        uid: 'a', opId: 'find-replace', disabled: false,
+        args: [{ name: 'Replace', type: 'string', value: secret }],
+      }],
+    });
+    act(() => root.render(<ShareDialog />));
+    expect(container.querySelector('li')?.textContent).toBe('1. Find / Replace — Replace');
+    expect(container.textContent).not.toContain(secret);
+    expect(encode).not.toHaveBeenCalled();
+  });
+
   it('requires review for a pattern finding alone', () => {
     const review = share.reviewShare;
     vi.spyOn(share, 'reviewShare').mockImplementation((steps, operations) =>

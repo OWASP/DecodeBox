@@ -3,6 +3,7 @@ import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
 import { encodeShare, reviewShare, ShareTooLargeError, shareUrl } from '../../lib/share';
+import { findUnmarkedSecrets } from '../../lib/shareFindings';
 import { Button } from './primitives';
 import { Dialog } from './Dialog';
 
@@ -31,7 +32,10 @@ export function ShareDialog() {
     };
   }, []);
 
-  const review = useMemo(() => reviewShare(steps, operations), [steps, operations]);
+  const review = useMemo(
+    () => reviewShare(steps, operations, findUnmarkedSecrets(steps)),
+    [steps, operations],
+  );
   const [approved, setApproved] = useState<typeof review>();
   const needsReview = review.size > 0 && approved !== review;
   const request = useMemo(
