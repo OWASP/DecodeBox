@@ -77,8 +77,7 @@ import { gostOperations } from './gost';
 import { provideRegistry } from './registryAccess';
 import type { Operation } from './types';
 import { asBytes, bytesToLatin1, toBytes, tryDecodeUtf8 } from '../core/bytes';
-
-export const JSON_FORMATTERS: ReadonlySet<string> = new Set(['json-beautify', 'json-minify', 'sort-json-keys']);
+import { JSON_FORMATTERS } from '../core/json';
 
 const READS_TEXT = new Set<string>([
   ...JSON_FORMATTERS,
