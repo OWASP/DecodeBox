@@ -64,6 +64,36 @@ export function expandIPv6(text: string): string {
   return groups.map((group) => group.toLowerCase().padStart(4, '0')).join(':');
 }
 
+// RFC 5952 4.2: strip leading zeros and compress the longest run of at least two
+// zero groups; ties go to the first run.
+export function compressIPv6(text: string): string {
+  const groups = expandIPv6(text).split(':').map((g) => g.replace(/^0+(?=.)/, ''));
+
+  let bestStart = -1;
+  let bestLength = 0;
+  let start = -1;
+  let length = 0;
+
+  for (let i = 0; i <= groups.length; i++) {
+    if (i < groups.length && groups[i] === '0') {
+      if (start === -1) start = i;
+      length++;
+    } else {
+      if (length > bestLength) {
+        bestLength = length;
+        bestStart = start;
+      }
+      start = -1;
+      length = 0;
+    }
+  }
+
+  if (bestLength < 2) return groups.join(':');
+  const head = groups.slice(0, bestStart).join(':');
+  const tail = groups.slice(bestStart + bestLength).join(':');
+  return `${head}::${tail}`;
+}
+
 // Only known log labels may touch the address.
 const START = /(?<![\w:.]|[([{][.:][)\]}]\\?)/;
 // In "src:::1", the first colon belongs to the label and "::1" is the address.
