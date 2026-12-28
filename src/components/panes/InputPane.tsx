@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileUp, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { encodeInput, formatBytes, INPUT_ENCODINGS } from '../../engine';
@@ -20,6 +20,14 @@ export function InputPane() {
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const loadRequestId = useRef(0);
+
+  useEffect(
+    () => () => {
+      loadRequestId.current += 1;
+    },
+    [],
+  );
 
   const inputBytes = useMemo(
     () => encodeInput(input, inputEncoding).length,
@@ -32,6 +40,7 @@ export function InputPane() {
 
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
+    const requestId = ++loadRequestId.current;
     setFileError(null);
     if (file.size > MAX_FILE_BYTES) {
       setFileError(t.input.fileTooLarge(formatBytes(MAX_FILE_BYTES)));
@@ -40,6 +49,7 @@ export function InputPane() {
     }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (requestId !== loadRequestId.current) return;
       let text = '';
       const chunk = 8192;
       for (let i = 0; i < bytes.length; i += chunk) {
@@ -47,6 +57,7 @@ export function InputPane() {
       }
       setInput(text, 'Raw bytes', file.name);
     } catch {
+      if (requestId !== loadRequestId.current) return;
       setFileError(t.input.fileReadError);
     } finally {
       if (fileInput.current) fileInput.current.value = '';
@@ -71,6 +82,7 @@ export function InputPane() {
           <IconButton
             label={t.input.clear}
             onClick={() => {
+              loadRequestId.current += 1;
               setFileError(null);
               clearInput();
             }}
@@ -120,6 +132,7 @@ export function InputPane() {
           id="decodebox-input"
           value={input}
           onChange={(e) => {
+            loadRequestId.current += 1;
             if (fileError) setFileError(null);
             setInput(e.target.value);
           }}

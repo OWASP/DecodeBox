@@ -192,4 +192,151 @@ describe('InputPane resilience and memoization', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('accepts a file at the exact MAX_FILE_BYTES boundary', async () => {
+    const initial = useStore.getState();
+    const { container, render, cleanup } = mountInputPane();
+
+    try {
+      await render();
+      const arrayBufferSpy = vi.fn().mockResolvedValue(new Uint8Array([0x4f, 0x4b]).buffer);
+      const exactFile = makeMockFile('exact.bin', MAX_FILE_BYTES, arrayBufferSpy);
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [exactFile] });
+
+      await act(async () => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      expect(arrayBufferSpy).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(useStore.getState()).toMatchObject({
+        input: 'OK',
+        inputEncoding: 'Raw bytes',
+        inputFileName: 'exact.bin',
+      });
+    } finally {
+      cleanup(initial);
+    }
+  });
+
+  it('ignores stale file reads when superseded by another file, manual edit, or clear', async () => {
+    const initial = useStore.getState();
+    const { container, render, cleanup } = mountInputPane();
+
+    const deferred = <T,>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    try {
+      await render();
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const textarea = container.querySelector<HTMLTextAreaElement>('#decodebox-input')!;
+
+      // 1. Overlapping file B finishes before A; late resolution from A must be ignored.
+      const readA = deferred<ArrayBuffer>();
+      const readB = deferred<ArrayBuffer>();
+      const fileA = makeMockFile('a.bin', 1, () => readA.promise);
+      const fileB = makeMockFile('b.bin', 1, () => readB.promise);
+
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileA] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileB] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      await act(async () => {
+        readB.resolve(new Uint8Array([0x42]).buffer);
+        await readB.promise;
+      });
+      await act(async () => {
+        readA.resolve(new Uint8Array([0x41]).buffer);
+        await readA.promise;
+      });
+
+      expect(useStore.getState()).toMatchObject({ input: 'B', inputFileName: 'b.bin' });
+
+      // 2. Overlapping file C rejects after file D succeeds; late rejection must not show an error.
+      const readC = deferred<ArrayBuffer>();
+      const readD = deferred<ArrayBuffer>();
+      const fileC = makeMockFile('c.bin', 1, () => readC.promise);
+      const fileD = makeMockFile('d.bin', 1, () => readD.promise);
+
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileC] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileD] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      await act(async () => {
+        readD.resolve(new Uint8Array([0x44]).buffer);
+        await readD.promise;
+      });
+      await act(async () => {
+        readC.reject(new Error('late failure'));
+        await readC.promise.catch(() => {});
+      });
+
+      expect(useStore.getState()).toMatchObject({ input: 'D', inputFileName: 'd.bin' });
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+
+      // 3. Manual edit invalidates a pending read.
+      const readE = deferred<ArrayBuffer>();
+      const fileE = makeMockFile('e.bin', 1, () => readE.promise);
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileE] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+        setter.call(textarea, 'typed-by-user');
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      await act(async () => {
+        readE.resolve(new Uint8Array([0x45]).buffer);
+        await readE.promise;
+      });
+
+      expect(useStore.getState().input).toBe('typed-by-user');
+
+      // 4. Clear invalidates a pending read.
+      const readF = deferred<ArrayBuffer>();
+      const fileF = makeMockFile('f.bin', 1, () => readF.promise);
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileF] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      const clearButton = container.querySelector<HTMLButtonElement>(
+        `[aria-label="${t.input.clear}"]`,
+      )!;
+      act(() => {
+        clearButton.click();
+      });
+
+      await act(async () => {
+        readF.reject(new Error('late failure after clear'));
+        await readF.promise.catch(() => {});
+      });
+
+      expect(useStore.getState()).toMatchObject({ input: '', inputFileName: null });
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      cleanup(initial);
+    }
+  });
 });
