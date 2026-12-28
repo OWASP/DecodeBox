@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { asBytes, bytesToLatin1, bytesToText, formatBytes, hexdumpOf, imageMime, matchSignature } from '../../engine';
+import {
+  asBytes,
+  fileSignatureOf,
+  formatBytes,
+  imageMimeOf,
+  renderText,
+} from '../../engine';
+import { hexdumpOf } from '../../engine';
+import { bytesToLatin1 } from '../../engine/core/bytes';
 import { Watermark } from '../layout/Watermark';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
@@ -60,20 +68,19 @@ export function OutputPane() {
   const output = steps.length > 0 ? (result?.output ?? '') : (activeLayer?.output ?? '');
   const source = steps.length > 0 ? 'recipe' : 'detection';
 
-  const bytes = useMemo(() => asBytes(output), [output]);
-  const shown = useMemo(() => bytesToText(bytes), [bytes]);
+  const shown = useMemo(() => renderText(output), [output]);
 
   const { isImage, imageSource } = useMemo(() => {
     const dataUri = /^data:image\/[a-z0-9.+-]+;base64,/i.test(shown.trim());
-    const rawImage = dataUri || bytes.length === 0 ? null : imageMime(bytes);
+    const rawImage = dataUri ? null : imageMimeOf(output);
     const detected = dataUri || rawImage !== null;
     const src = dataUri
       ? shown.trim()
       : rawImage
-        ? `data:${rawImage};base64,${btoa(bytesToLatin1(bytes))}`
+        ? `data:${rawImage};base64,${btoa(bytesToLatin1(asBytes(output)))}`
         : '';
     return { isImage: detected, imageSource: src };
-  }, [bytes, shown]);
+  }, [output, shown]);
 
   const { json, pretty } = useMemo(
     () => (isImage ? { json: false, pretty: shown } : formatJson(shown)),
@@ -84,6 +91,8 @@ export function OutputPane() {
     () => (output.length > 0 && !isImage ? shown.split('\n').length : 0),
     [output.length, isImage, shown],
   );
+
+  const byteCount = useMemo(() => asBytes(output).length, [output]);
 
   type View = 'raw' | 'hexdump';
   const [view, setView] = useState<View>('raw');
@@ -115,13 +124,12 @@ export function OutputPane() {
   };
 
   const download = () => {
-    // Preserve fileSignatureOf's short-text guard even when UTF-8 expands the output.
-    const signature = output.length < 4 ? null : matchSignature(bytes);
+    const bytes = new Uint8Array(asBytes(output));
+
+    const signature = fileSignatureOf(output);
     const extension = signature ? signature.extension : json ? 'json' : 'txt';
 
-    const blob = new Blob([new Uint8Array(bytes)], {
-      type: signature?.mime ?? 'application/octet-stream',
-    });
+    const blob = new Blob([bytes], { type: signature?.mime ?? 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -141,7 +149,7 @@ export function OutputPane() {
               {isImage ? 'image' : json ? 'json' : 'text'}
             </span>
             <span className="font-mono text-micro tabular-nums text-faint max-sm:hidden">
-              {formatBytes(bytes.length)}
+              {formatBytes(byteCount)}
               {!isImage && ` · ${t.status.lines(lineCount)}`}
             </span>
             {pausedAt !== null && (

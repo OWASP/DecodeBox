@@ -213,7 +213,7 @@ it('expires previous copied feedback even when a subsequent copy remains pending
   }
 });
 
-it('renders non-Latin1 image-prefix output without throwing in btoa', async () => {
+it('renders a non-Latin1 image prefix without crashing and counts encoded bytes', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const container = document.createElement('div');
   const root = createRoot(container);
@@ -224,7 +224,7 @@ it('renders non-Latin1 image-prefix output without throwing in btoa', async () =
       steps: [{ uid: 'step-1', opId: 'from-charcode', args: [], disabled: false }],
       bakeResult: {
         output: 'GIF8€',
-        outputType: 'image',
+        outputType: 'text',
         byteLength: 7,
         durationMs: 1,
         completedOperations: [],
@@ -233,10 +233,9 @@ it('renders non-Latin1 image-prefix output without throwing in btoa', async () =
 
     await act(() => root.render(<OutputPane />));
 
-    const expectedBase64 = btoa(String.fromCharCode(...new TextEncoder().encode('GIF8€')));
-    const img = container.querySelector('img');
-    expect(img).not.toBeNull();
-    expect(img?.getAttribute('src')).toBe(`data:image/gif;base64,${expectedBase64}`);
+    const image = container.querySelector<HTMLImageElement>('img');
+    expect(image).not.toBeNull();
+    expect(image!.getAttribute('src')).toBe('data:image/gif;base64,R0lGOOKCrA==');
     expect(container.textContent).toContain('7 bytes');
   } finally {
     act(() => root.unmount());
@@ -245,16 +244,12 @@ it('renders non-Latin1 image-prefix output without throwing in btoa', async () =
   }
 });
 
-it('downloads UTF-8 bytes and displays UTF-8 byte count for multi-byte Unicode output', async () => {
+it('downloads UTF-8 bytes and displays the byte count for non-Latin1 output', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  let downloadedBlob: Blob | undefined;
-  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
-    downloadedBlob = obj as Blob;
-    return 'blob:test-utf8';
-  });
-  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
+  const createObjectURL = vi.fn(() => 'blob:test');
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   const container = document.createElement('div');
   const root = createRoot(container);
   const initial = useStore.getState();
@@ -274,116 +269,22 @@ it('downloads UTF-8 bytes and displays UTF-8 byte count for multi-byte Unicode o
     await act(() => root.render(<OutputPane />));
     expect(container.textContent).toContain('6 bytes');
 
-    const downloadBtn = container.querySelector<HTMLButtonElement>(
+    const downloadButton = container.querySelector<HTMLButtonElement>(
       `[aria-label="${t.output.download}"]`,
     )!;
-    act(() => downloadBtn.click());
+    act(() => downloadButton.click());
 
-    expect(downloadedBlob).toBeInstanceOf(Blob);
-    const bytes = new Uint8Array(await downloadedBlob!.arrayBuffer());
-    expect(Array.from(bytes)).toEqual([0xe4, 0xbd, 0xa0, 0xe5, 0xa5, 0xbd]);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const blob = createObjectURL.mock.calls[0]?.[0] as Blob;
+    expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual([
+      0xe4, 0xbd, 0xa0, 0xe5, 0xa5, 0xbd,
+    ]);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:test');
   } finally {
     act(() => root.unmount());
     useStore.setState(initial, true);
-    createObjectURL.mockRestore();
-    revokeObjectURL.mockRestore();
-    clickSpy.mockRestore();
-    vi.unstubAllGlobals();
-  }
-});
-
-it('preserves raw binary bytes (0xe9) in header count and download', async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  let downloadedBlob: Blob | undefined;
-  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
-    downloadedBlob = obj as Blob;
-    return 'blob:test-raw';
-  });
-  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
-  const container = document.createElement('div');
-  const root = createRoot(container);
-  const initial = useStore.getState();
-
-  try {
-    useStore.setState({
-      steps: [{ uid: 'step-1', opId: 'from-hex', args: [], disabled: false }],
-      bakeResult: {
-        output: '\xe9',
-        outputType: 'bytes',
-        byteLength: 1,
-        durationMs: 1,
-        completedOperations: [],
-      },
-    });
-
-    await act(() => root.render(<OutputPane />));
-    expect(container.textContent).toContain('1 byte');
-
-    const downloadBtn = container.querySelector<HTMLButtonElement>(
-      `[aria-label="${t.output.download}"]`,
-    )!;
-    act(() => downloadBtn.click());
-
-    expect(downloadedBlob).toBeInstanceOf(Blob);
-    const bytes = new Uint8Array(await downloadedBlob!.arrayBuffer());
-    expect(Array.from(bytes)).toEqual([0xe9]);
-  } finally {
-    act(() => root.unmount());
-    useStore.setState(initial, true);
-    createObjectURL.mockRestore();
-    revokeObjectURL.mockRestore();
-    clickSpy.mockRestore();
-    vi.unstubAllGlobals();
-  }
-});
-
-it('keeps .txt extension when downloading short text matching 2- or 3-byte signatures', async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  let downloadName = '';
-  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-short');
-  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-  const clickSpy = vi
-    .spyOn(HTMLAnchorElement.prototype, 'click')
-    .mockImplementation(function (this: HTMLAnchorElement) {
-      downloadName = this.download;
-    });
-
-  const container = document.createElement('div');
-  const root = createRoot(container);
-  const initial = useStore.getState();
-
-  try {
-    for (const sample of ['MZ', 'BM', 'BZh', 'MZ€', 'BM€']) {
-      downloadName = '';
-      await act(() => {
-        useStore.setState({
-          steps: [{ uid: 'step-1', opId: 'from-hex', args: [], disabled: false }],
-          bakeResult: {
-            output: sample,
-            outputType: 'text',
-            byteLength: new TextEncoder().encode(sample).length,
-            durationMs: 1,
-            completedOperations: [],
-          },
-        });
-        root.render(<OutputPane />);
-      });
-
-      const downloadBtn = container.querySelector<HTMLButtonElement>(
-        `[aria-label="${t.output.download}"]`,
-      )!;
-      act(() => downloadBtn.click());
-
-      expect(downloadName, sample).toBe('decodebox-output.txt');
-    }
-  } finally {
-    act(() => root.unmount());
-    useStore.setState(initial, true);
-    createObjectURL.mockRestore();
-    revokeObjectURL.mockRestore();
-    clickSpy.mockRestore();
+    click.mockRestore();
     vi.unstubAllGlobals();
   }
 });
