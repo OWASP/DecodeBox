@@ -37,6 +37,15 @@ export interface Kind {
   requires?: RegExp;
 }
 
+const BASE64URL_KIND: Kind = {
+  format: 'Base64url',
+  opId: 'from-base64',
+  args: { Alphabet: 'A-Za-z0-9-_' },
+  pattern: /[A-Za-z0-9_-]{8,}={0,2}/g,
+  unit: 4,
+  requires: /[-_]/,
+};
+
 export const KINDS: Kind[] = [
   {
     format: 'JWT',
@@ -44,14 +53,7 @@ export const KINDS: Kind[] = [
     pattern: /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?/g,
     unit: 1,
   },
-  {
-    format: 'Base64url',
-    opId: 'from-base64',
-    args: { Alphabet: 'A-Za-z0-9-_' },
-    pattern: /[A-Za-z0-9_-]{8,}/g,
-    unit: 4,
-    requires: /[-_]/,
-  },
+  BASE64URL_KIND,
   {
     format: 'Base64',
     opId: 'from-base64',
@@ -243,20 +245,84 @@ function isBase64TokenChar(code: number): boolean {
   );
 }
 
-function isMixedBase64Run(text: string, start: number, end: number): boolean {
-  let left = start;
-  while (left > 0 && isBase64TokenChar(text.charCodeAt(left - 1))) left--;
-  let right = end;
-  while (right < text.length && isBase64TokenChar(text.charCodeAt(right))) right++;
+interface MixedBase64Span {
+  start: number;
+  end: number;
+  firstStd: number;
+  lastStd: number;
+  firstUrl: number;
+  lastUrl: number;
+}
 
-  let hasStd = false;
-  let hasUrl = false;
-  for (let i = left; i < right; i++) {
-    const code = text.charCodeAt(i);
-    if (code === 0x2b || code === 0x2f) hasStd = true;
-    else if (code === 0x2d || code === 0x5f) hasUrl = true;
-    if (hasStd && hasUrl) return true;
+function findMixedBase64Spans(text: string): MixedBase64Span[] {
+  const spans: MixedBase64Span[] = [];
+  let i = 0;
+
+  while (i < text.length) {
+    if (!isBase64TokenChar(text.charCodeAt(i))) {
+      i += 1;
+      continue;
+    }
+
+    const start = i;
+    let firstStd = -1;
+    let lastStd = -1;
+    let firstUrl = -1;
+    let lastUrl = -1;
+
+    while (i < text.length) {
+      const code = text.charCodeAt(i);
+      if (!isBase64TokenChar(code)) break;
+      if (code === 0x2b || code === 0x2f) {
+        if (firstStd === -1) firstStd = i;
+        lastStd = i;
+      } else if (code === 0x2d || code === 0x5f) {
+        if (firstUrl === -1) firstUrl = i;
+        lastUrl = i;
+      }
+      i += 1;
+    }
+
+    if (firstStd !== -1 && firstUrl !== -1) {
+      spans.push({ start, end: i, firstStd, lastStd, firstUrl, lastUrl });
+    }
   }
+
+  return spans;
+}
+
+function decodesAsBase64url(segment: string): boolean {
+  if (segment.length < MIN_WINDOW) return false;
+  const decoded = decodeCandidate(BASE64URL_KIND, segment);
+  return decoded !== null && acceptable(decoded.decoded);
+}
+
+function isMixedBase64Candidate(
+  kind: Kind,
+  text: string,
+  runOffset: number,
+  runEnd: number,
+  span: MixedBase64Span,
+): boolean {
+  if (kind.format !== 'Base64') return true;
+  if (span.lastUrl >= runEnd || span.firstStd < runOffset) return true;
+
+  // Here `span.lastUrl === runOffset - 1`, no `+`/`/` precedes `runOffset`,
+  // and no `-`/`_` follows `runEnd`. At most one Base64 match per mixed span
+  // can reach this branch, so inspecting the prefix remains O(n) overall.
+  const prefix = text.slice(span.start, runOffset);
+  if (decodesAsBase64url(prefix)) return true;
+
+  let prevSep = runOffset - 2;
+  while (prevSep >= span.start) {
+    const code = text.charCodeAt(prevSep);
+    if (code === 0x2d || code === 0x5f) break;
+    prevSep -= 1;
+  }
+  if (prevSep >= span.start && decodesAsBase64url(text.slice(prevSep + 1, runOffset))) {
+    return true;
+  }
+
   return false;
 }
 
@@ -266,11 +332,15 @@ export function findBestCandidates(
   whole: string,
   shouldStop?: () => boolean,
   onWholeMatch?: () => void,
+  mixedSpans?: readonly MixedBase64Span[],
 ): Array<{
   runOffset: number;
   best: NonNullable<CandidateState['best']>;
 }> {
   const candidates: CandidateState[] = [];
+  const base64MixedSpans =
+    kind.opId === 'from-base64' ? (mixedSpans ?? findMixedBase64Spans(text)) : undefined;
+  let mixedSpanIdx = 0;
 
   /*
    * Regex matches are non-overlapping and each candidate is at least
@@ -292,8 +362,21 @@ export function findBestCandidates(
 
     if (run.length < MIN_WINDOW) continue;
     if (kind.requires && !kind.requires.test(run)) continue;
-    if (kind.opId === 'from-base64' && isMixedBase64Run(text, runOffset, runOffset + run.length)) {
-      continue;
+    if (base64MixedSpans && base64MixedSpans.length > 0) {
+      while (
+        mixedSpanIdx < base64MixedSpans.length &&
+        base64MixedSpans[mixedSpanIdx]!.end <= runOffset
+      ) {
+        mixedSpanIdx += 1;
+      }
+      const mixedSpan = base64MixedSpans[mixedSpanIdx];
+      if (
+        mixedSpan &&
+        mixedSpan.start <= runOffset &&
+        isMixedBase64Candidate(kind, text, runOffset, runOffset + run.length, mixedSpan)
+      ) {
+        continue;
+      }
     }
 
     const full = decodeCandidate(kind, run);
@@ -417,13 +500,24 @@ export function findEmbedded(
   // A stop request ends the entire scan, even if the callback only signals once.
   let stopped = false;
   let wholeMatched = false;
+  let mixedSpans: MixedBase64Span[] | undefined;
   const stopRequested = shouldStop ? () => (stopped ||= shouldStop()) : undefined;
 
   for (const kind of KINDS) {
     if (stopRequested?.()) break;
-    const candidates = findBestCandidates(kind, text, whole, stopRequested, () => {
-      wholeMatched = true;
-    });
+    if (kind.opId === 'from-base64' && mixedSpans === undefined) {
+      mixedSpans = findMixedBase64Spans(text);
+    }
+    const candidates = findBestCandidates(
+      kind,
+      text,
+      whole,
+      stopRequested,
+      () => {
+        wholeMatched = true;
+      },
+      mixedSpans,
+    );
     if (wholeMatched) return [];
 
     for (const candidate of candidates) {
