@@ -292,9 +292,13 @@ function findMixedBase64Spans(text: string): MixedBase64Span[] {
 }
 
 function decodesAsBase64url(segment: string): boolean {
-  if (segment.length < MIN_WINDOW) return false;
+  // A single quartet (e.g. SGk_) can be the start of a mixed token.
+  // Its three decoded bytes are evidence, not a standalone embedded find.
+  const singleGroup = segment.length === BASE64URL_KIND.unit;
+  if (!singleGroup && segment.length < MIN_WINDOW) return false;
   const decoded = decodeCandidate(BASE64URL_KIND, segment);
-  return decoded !== null && acceptable(decoded.decoded);
+  if (!decoded) return false;
+  return singleGroup ? isCleanText(decoded.decoded) : acceptable(decoded.decoded);
 }
 
 function isMixedBase64Candidate(
@@ -500,17 +504,22 @@ export function findEmbedded(
   // A stop request ends the entire scan, even if the callback only signals once.
   let stopped = false;
   let wholeMatched = false;
+  let base64Text = text;
   let mixedSpans: MixedBase64Span[] | undefined;
   const stopRequested = shouldStop ? () => (stopped ||= shouldStop()) : undefined;
 
   for (const kind of KINDS) {
     if (stopRequested?.()) break;
-    if (kind.opId === 'from-base64' && mixedSpans === undefined) {
-      mixedSpans = findMixedBase64Spans(text);
+    const isBase64 = kind.opId === 'from-base64';
+    if (isBase64 && mixedSpans === undefined) {
+      // Separate HTTP path segments without moving recipe offsets. A slash in
+      // a query, fragment or standalone token can still be standard Base64.
+      base64Text = text.replace(/\bhttps?:\/\/[^\s?#"'<>]*/gi, url => url.replaceAll('/', ' '));
+      mixedSpans = findMixedBase64Spans(base64Text);
     }
     const candidates = findBestCandidates(
       kind,
-      text,
+      isBase64 ? base64Text : text,
       whole,
       stopRequested,
       () => {
