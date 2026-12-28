@@ -19,7 +19,14 @@ export function formatJson(input: string, indent = 0, sort?: (value: unknown) =>
   const indexed = input.replace(STRING_OR_NUMBER, (token) =>
     token.startsWith('"') ? token : String(numbers.push(token) - 1),
   );
-  const value = parseJson(indexed);
+  let value: unknown;
+  try {
+    value = parseJson(indexed);
+  } catch (error) {
+    // Numeric indexes can change offsets and the snippet in a parse error.
+    if (indexed !== input) parseJson(input);
+    throw error;
+  }
   const formatted = JSON.stringify(sort ? sort(value) : value, null, indent);
   return formatted.replace(STRING_OR_NUMBER, (token) =>
     token.startsWith('"') ? token : numbers[Number(token)]!,
