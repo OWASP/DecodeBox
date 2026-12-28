@@ -228,10 +228,19 @@ function parseDer(bytes: Uint8Array): Node {
 
 function decodeOid(bytes: Uint8Array): string {
   if (bytes.length === 0) return '';
-  const first = bytes[0] as number;
-  const parts = [Math.floor(first / 40), first % 40];
+  // X.690 8.19.4: the first subidentifier is 40*arc1 + arc2, itself written
+  // base-128, so it may span several bytes when arc1 is 2 and arc2 is large.
+  let at = 0;
+  let first = 0n;
+  for (;;) {
+    const byte = bytes[at++] as number;
+    first = (first << 7n) | BigInt(byte & 0x7f);
+    if ((byte & 0x80) === 0 || at >= bytes.length) break;
+  }
+  const arc1 = first < 40n ? 0 : first < 80n ? 1 : 2;
+  const parts = [arc1, Number(first - BigInt(arc1) * 40n)];
   let value = 0n;
-  for (let i = 1; i < bytes.length; i++) {
+  for (let i = at; i < bytes.length; i++) {
     const byte = bytes[i] as number;
     value = (value << 7n) | BigInt(byte & 0x7f);
     if ((byte & 0x80) === 0) {
@@ -247,8 +256,14 @@ function encodeOid(dotted: string): Uint8Array {
   if (parts.length < 2 || parts.some((p) => !Number.isInteger(p) || p < 0)) {
     throw new OperationError('An object identifier is a dotted list of whole numbers.');
   }
-  const out: number[] = [(parts[0] as number) * 40 + (parts[1] as number)];
-  for (const part of parts.slice(2)) {
+  if ((parts[0] as number) > 2) {
+    throw new OperationError('The first arc of an object identifier is 0, 1 or 2.');
+  }
+  if ((parts[0] as number) < 2 && (parts[1] as number) > 39) {
+    throw new OperationError('The second arc is at most 39 when the first arc is 0 or 1.');
+  }
+  const out: number[] = [];
+  for (const part of [(parts[0] as number) * 40 + (parts[1] as number), ...parts.slice(2)]) {
     const groups: number[] = [];
     let value = part;
     do {

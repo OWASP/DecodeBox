@@ -97,6 +97,21 @@ describe('object identifiers', () => {
     const oid = '1.3.6.1.4.1.11129.2.4.2';
     expect(await run(oid, 'object-identifier-to-hex', 'hex-to-object-identifier')).toBe(oid);
   });
+
+  it('reads a first subidentifier above 79 as root 2, per X.690 8.19.4', async () => {
+    expect(await run('7803', 'hex-to-object-identifier')).toBe('2.40.3');
+    expect(await run('2.40.3', 'object-identifier-to-hex')).toBe('7803');
+    expect(await run('810003', 'hex-to-object-identifier')).toBe('2.48.3');
+    expect(await run('2.48.3', 'object-identifier-to-hex')).toBe('810003');
+    expect(await run('2.999.3', 'object-identifier-to-hex', 'hex-to-object-identifier')).toBe(
+      '2.999.3',
+    );
+  });
+
+  it('refuses root arcs the encoding cannot represent', async () => {
+    await expect(run('3.1.2', 'object-identifier-to-hex')).rejects.toThrow(/first arc/);
+    await expect(run('1.40.2', 'object-identifier-to-hex')).rejects.toThrow(/second arc/);
+  });
 });
 
 describe('ASN.1', () => {
