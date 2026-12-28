@@ -2,7 +2,7 @@ import { checkSize } from '../runtime/limits';
 import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
-import { getOperation, TEXT_OPERATION_IDS } from '../operations';
+import { getOperation, JSON_FORMATTERS, TEXT_OPERATION_IDS } from '../operations';
 import { asBytes, byteLength, bytesToLatin1, printableRatio, toBytes } from './bytes';
 import { imageMime } from './image';
 
@@ -358,7 +358,9 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
 
   try {
     const trackText = inputIsText &&
-      recipe.steps.some((step) => !step.disabled && step.opId === 'from-data-uri');
+      recipe.steps.some((step) =>
+        !step.disabled && (step.opId === 'from-data-uri' || JSON_FORMATTERS.has(step.opId)),
+      );
     const { value: output } = await execute(recipe.steps, input, machine, 0, trackText);
     return {
       completedOperations: [...machine.completed],

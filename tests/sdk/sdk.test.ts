@@ -1,5 +1,6 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { renderText } from '../../src/engine/core/bytes';
 import sdk from '../../src/sdk/index';
 import { browserProvider } from '../../src/engine/runtime/browser';
 import { argon2 } from '../../src/engine/operations/argon2';
@@ -99,6 +100,31 @@ describe('public SDK v1', () => {
       1,
     );
   });
+  describe.each(['json-minify', 'json-beautify', 'sort-json-keys'])('%s UTF-8 recipes', (opId) => {
+    const steps = [{ opId }, { opId: 'to-hex' }];
+
+    it('keeps mixed UTF-8 text, Unicode escapes and exact numeric IDs together', async () => {
+      const input = String.raw`{"name":"café","currency":"\u20ac","id":9223372036854775807}`;
+      const result = await sdk.bake(new TextEncoder().encode(input), [{ opId }]);
+      expect(result.error).toBeUndefined();
+      const text = renderText(result.output);
+      expect(text).toContain('"café"');
+      expect(text).toContain('"€"');
+      expect(text).toMatch(/"id":\s*9223372036854775807\s*[,}]/);
+    });
+
+    it('sends the same UTF-8 bytes to To Hex for escaped and literal characters', async () => {
+      for (const input of [String.raw`"\u00e9"`, '"é"', new TextEncoder().encode('"é"')]) {
+        expect((await sdk.bake(input, steps)).output).toBe('22 c3 a9 22');
+      }
+    });
+
+    it('leaves raw non-UTF-8 bytes intact', async () => {
+      const raw = Uint8Array.of(0x22, 0xe9, 0x22);
+      expect((await sdk.bake(raw, steps)).output).toBe('22 e9 22');
+    });
+  });
+
   it('encodes literal Data URI text as UTF-8 independently of escaped bytes', async () => {
     const steps = [{ opId: 'from-data-uri' }, { opId: 'to-hex' }];
     expect((await sdk.bake('data:,é%E4%B8%AD', steps)).output).toBe('c3 a9 e4 b8 ad');
