@@ -38,7 +38,10 @@ it('shows the original bytes in Hexdump even when the Raw text stays the same', 
   }
 });
 
-it('parses JSON once and does not re-parse when toggling wrap or copying', async () => {
+it.each([
+  { size: 'small', text: '{"id":9223372036854775807}', pretty: '{\n  "id": 9223372036854775807\n}' },
+  { size: 'large', text: '[' + Array(300_000).fill('9007199254740993').join(',') + ']', pretty: undefined },
+])('parses $size JSON once and preserves the digits when previewing and copying', async ({ text, pretty }) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -52,9 +55,9 @@ it('parses JSON once and does not re-parse when toggling wrap or copying', async
     useStore.setState({
       steps: [{ uid: 'step-1', opId: 'to-hex', args: [], disabled: false }],
       bakeResult: {
-        output: '{"hello":"world"}',
+        output: text,
         outputType: 'text',
-        byteLength: 17,
+        byteLength: text.length,
         durationMs: 1,
         completedOperations: [],
       },
@@ -62,6 +65,8 @@ it('parses JSON once and does not re-parse when toggling wrap or copying', async
 
     await act(() => root.render(<OutputPane />));
     expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    expect(container.querySelector('pre')?.textContent).toBe(pretty ?? text);
 
     const wrapButton = container.querySelector<HTMLButtonElement>(`[aria-label="${t.output.wrap}"]`)!;
     act(() => wrapButton.click());
@@ -71,7 +76,7 @@ it('parses JSON once and does not re-parse when toggling wrap or copying', async
     await act(async () => {
       copyButton.click();
     });
-    expect(writeText).toHaveBeenCalledWith('{"hello":"world"}');
+    expect(writeText).toHaveBeenCalledWith(text);
     expect(parseSpy).toHaveBeenCalledTimes(1);
   } finally {
     act(() => root.unmount());

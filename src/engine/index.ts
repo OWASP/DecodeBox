@@ -65,6 +65,7 @@ export async function hints(input: string, options?: Partial<CtfOptions>): Promi
 
 export const INPUT_ENCODINGS: string[] = ['Raw bytes', ...ENCODABLE_CHARSET_NAMES];
 
+export { formatJson } from './core/json';
 export { asBytes, bytesToLatin1, bytesToText } from './core/bytes';
 export { hexdumpOf } from './core/views';
 export { randomId } from './core/uid';

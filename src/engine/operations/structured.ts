@@ -1,3 +1,4 @@
+import { formatJson, parseJson } from '../core/json';
 import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { removeAll } from '../core/strip';
@@ -166,16 +167,6 @@ function sortValue(value: unknown, descending = false): unknown {
   return value;
 }
 
-function parseJson(input: string): unknown {
-  try {
-    return JSON.parse(input);
-  } catch (error) {
-    throw new OperationError(
-      `Not valid JSON: ${error instanceof Error ? error.message : 'parse failed'}`,
-    );
-  }
-}
-
 const CSV_DELIMITERS: Record<string, string> = {
   Comma: ',',
   Semicolon: ';',
@@ -282,8 +273,7 @@ export const structuredOperations: Operation[] = [
     run: (input, args) => {
       const descending = arg(args, 'Order', 'Ascending') === 'Descending';
       const indent = Math.max(0, Math.min(8, Number(arg(args, 'Indent', 2))));
-      const sorted = sortValue(parseJson(input), descending);
-      return JSON.stringify(sorted, null, indent);
+      return formatJson(input, indent, (value) => sortValue(value, descending));
     },
   },
   {
