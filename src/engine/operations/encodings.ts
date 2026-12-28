@@ -311,6 +311,8 @@ function fromQuotedPrintable(text: string): Uint8Array {
       }
       out.push(parseInt(hex, 16));
       i += 2;
+    } else if (joined[i] === '=') {
+      throw new OperationError(`'=${joined.slice(i + 1)}' is not a valid quoted-printable escape.`);
     } else {
       out.push(joined.charCodeAt(i) & 0xff);
     }
