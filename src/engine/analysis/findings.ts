@@ -22,6 +22,17 @@ function match(text: string, pattern: RegExp): string | null {
   return found ? found[0].slice(0, 200) : null;
 }
 
+function matchConnectionString(text: string): string | null {
+  // Consume the password even if the token has no '@'. In that case no nested
+  // scheme can match before the next whitespace, so skip the entire failed
+  // candidate instead of rescanning its suffix for every scheme.
+  const candidates = /\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|amqp):\/\/[^\s:@]+:[^\s@]+@?/gi;
+  for (const [candidate] of text.matchAll(candidates)) {
+    if (candidate.endsWith('@')) return candidate.slice(0, 200);
+  }
+  return null;
+}
+
 const NESTING_ALARM = 4;
 
 export const FINDING_SCAN_LIMIT = 128 * 1024;
@@ -64,8 +75,7 @@ const RULES: Rule[] = [
     title: 'Database connection string with a password',
     detail: 'A connection string carrying a password was found in the decoded content.',
     reference: 'CWE-798',
-    test: (text) =>
-      match(text, /\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|amqp):\/\/[^\s:@]+:[^\s@]+@/i),
+    test: matchConnectionString,
   },
 
   {
@@ -389,13 +399,8 @@ export const RULE_COUNT = RULES.length;
 const CREDENTIAL_RULE_IDS = ['private-key', 'cloud-credential', 'basic-auth-url', 'connection-string'];
 const CREDENTIAL_RULES = RULES.filter((rule) => CREDENTIAL_RULE_IDS.includes(rule.id));
 
-// Secrets are short, and the connection-string pattern rescans its tail from every
-// scheme it finds, so a long value without whitespace or '@' would be quadratic.
-const CREDENTIAL_SCAN_LIMIT = 16 * 1024;
-
-/** True when the text looks like a credential. The matched text is never returned. */
+/** Check the entire shared argument without returning the matched text. */
 export function looksLikeCredential(text: string): boolean {
-  const sample = text.slice(0, CREDENTIAL_SCAN_LIMIT);
   const context: RuleContext = { depth: 0, format: 'text', decoded: false };
-  return CREDENTIAL_RULES.some((rule) => rule.test(sample, context) !== null);
+  return CREDENTIAL_RULES.some((rule) => rule.test(text, context) !== null);
 }
