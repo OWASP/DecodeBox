@@ -151,9 +151,12 @@ if prompted. If checks are still missing, close and reopen the PR.
 3. From `cli/`, run `npm run snapshot` to fetch the archive, or
    `npm run snapshot -- --from /path/to/dist/sdk/decodebox.mjs` to use the trusted build.
    Both paths enforce an 8 MiB limit and verify the bytes before replacing the snapshot.
-4. Check the tagged SDK's `MAX_DETECT_BYTES` in `src/engine/detection/detect.ts`
-   against the worker, help and documentation. The public SDK does not expose this
-   limit. Check that candidate IDs still omit input fragments and recovered arguments.
+4. The public SDK does not expose its detection measurement limit. The CLI tests
+   place an invalid Base64 byte just inside and outside the reported prefix to
+   catch changes. If the boundary moves, verify the tagged SDK's `MAX_DETECT_BYTES`
+   in `src/engine/detection/detect.ts` and update `detectionLimitKiB` in
+   `decodebox.mjs`, the tests and this README. Check that candidate IDs still
+   omit input fragments and recovered arguments.
 5. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.
 
 The weekly `npm run check:upstream` job emits a GitHub Actions warning with the

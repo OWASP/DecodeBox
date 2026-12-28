@@ -6,15 +6,19 @@ import { Worker } from 'node:worker_threads';
 import pkg from './package.json' with { type: 'json' };
 import pin from './sdk.json' with { type: 'json' };
 
+const inputLimitMiB = 4;
+// The SDK does not expose this limit. The CLI tests probe it on each SDK update.
+const detectionLimitKiB = 512;
+
 const usage = `Usage: decodebox analyse <file|-> --json [--timeout <seconds>]
        decodebox detect <file|-> --json [--timeout <seconds>]`;
 const help = `${usage}
 
-Read a file or stdin ("-") up to 4 MiB and write one JSON report to stdout.
+Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report to stdout.
   analyse  Report findings and indicator counts.
-  detect   Rank possible formats by confidence. Main measurements use the first
-           512 KiB. Some checks use smaller samples or inspect the original input.
-           sampling.inputExceedsLimit reports whether the input exceeds 512 KiB.
+  detect   Rank possible formats by confidence. Main measurements use up to
+           ${detectionLimitKiB} KiB from the start. Larger inputs set sampling.inputExceedsLimit.
+           Some checks use smaller samples or inspect the original input.
 
 Options:
   --json               Write the report as JSON (required).
@@ -85,20 +89,22 @@ async function main() {
   }
   if (!args) return fail(usage, 2);
 
-  const worker = new Worker(new URL('./analyse-worker.mjs', import.meta.url));
+  const worker = new Worker(new URL('./worker.mjs', import.meta.url));
   // once rejects on worker errors, including crashes while stdin is still open.
   const stopped = once(worker, 'exit').then(() => {
     throw Object.assign(new Error('Worker exited without a report'), { code: 'WORKER_EXIT' });
   });
   let stream, signal;
   try {
-    const [limit] = await Promise.race([stopped, once(worker, 'message')]);
+    const [sdkLimit] = await Promise.race([stopped, once(worker, 'message')]);
+    if (!Number.isSafeInteger(sdkLimit) || sdkLimit < 1) return fail('Invalid SDK input limit.', 3);
+    const limit = Math.min(sdkLimit, inputLimitMiB * 1024 * 1024);
     stream = args.source === '-' ? process.stdin : createReadStream(args.source);
     const input = await Promise.race([stopped, readInput(stream, limit)]);
     if (!input) return fail(`Input exceeds the ${limit} byte limit.`, 2);
 
     signal = AbortSignal.timeout(args.seconds * 1000);
-    worker.postMessage({ command: args.name, input });
+    worker.postMessage({ command: args.name, input, detectionLimitBytes: detectionLimitKiB * 1024 });
     const [report] = await Promise.race([stopped, once(worker, 'message', { signal })]);
     try {
       await write(JSON.stringify(report) + '\n');

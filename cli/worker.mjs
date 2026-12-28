@@ -1,9 +1,6 @@
 import { parentPort } from 'node:worker_threads';
 import { loadSdk } from './sdk.mjs';
 
-// Review MAX_DETECT_BYTES in detection/detect.ts on SDK updates. It isn't in capabilities().
-const detectionLimitBytes = 512 * 1024;
-
 function analysisReport({ engineVersion, buildId }, { truncated, findings, indicators }) {
   const indicatorCounts = Object.create(null);
   for (const { kind } of indicators) indicatorCounts[kind] = (indicatorCounts[kind] ?? 0) + 1;
@@ -24,24 +21,24 @@ function publicCandidate({ id, confidence }) {
   return { id, confidence };
 }
 
-function detectionReport({ engineVersion, buildId }, candidates, inputBytes) {
+async function detectionReport(sdk, input, limitBytes) {
+  const { engineVersion, buildId } = sdk;
+  const inputExceedsLimit = input.byteLength > limitBytes;
+  const candidates = await sdk.detect(input);
   if (typeof engineVersion !== 'string' || typeof buildId !== 'string' || !Array.isArray(candidates)) {
     throw new Error('Invalid SDK detection result');
   }
   return {
     schemaVersion: 1, engineVersion, buildId,
-    sampling: {
-      limitBytes: detectionLimitBytes,
-      inputExceedsLimit: inputBytes > detectionLimitBytes,
-    },
+    sampling: { limitBytes, inputExceedsLimit },
     candidates: Array.from(candidates, publicCandidate),
   };
 }
 
 const sdk = await loadSdk();
-parentPort.once('message', async ({ command, input }) => {
+parentPort.once('message', async ({ command, input, detectionLimitBytes }) => {
   const report = command === 'detect'
-    ? detectionReport(sdk, await sdk.detect(input), input.byteLength)
+    ? await detectionReport(sdk, input, detectionLimitBytes)
     : analysisReport(sdk, await sdk.analyse(input));
   parentPort.postMessage(report);
 });

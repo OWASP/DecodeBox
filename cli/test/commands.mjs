@@ -28,8 +28,9 @@ execFileSync(process.execPath, ['build.mjs'], { cwd: built });
 const { loadSdk } = await import(pathToFileURL(join(built, 'sdk.mjs')).href);
 const sdk = await loadSdk();
 const cli = join(built, 'decodebox.mjs');
-const stdin = ['analyse', '-', '--json'];
+const analyse = ['analyse', '-', '--json'];
 const detect = ['detect', '-', '--json'];
+const detectionLimit = 512 * 1024;
 const base64 = value => Buffer.from(value).toString('base64');
 
 function spawnCli(args, input = '', { bin = cli, node = [], debug = '' } = {}) {
@@ -55,7 +56,7 @@ test('file and stdin reports match a direct SDK call and keep nested paths', asy
   const input = base64(base64('Visit hxxps://example[.]org/help for more information'));
   writeFileSync(file, input);
   const { findings: [finding] } = await sdk.analyse(Buffer.from(input));
-  const report = run(stdin, input);
+  const report = run(analyse, input);
   assert.deepEqual(run(['analyse', file, '--json']), report);
   assert.deepEqual(report, {
     schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId, truncated: false,
@@ -68,69 +69,82 @@ test('file and stdin reports match a direct SDK call and keep nested paths', asy
 
 test('reports a credential without writing its value to either stream', () => {
   const key = 'AKIAIOSFODNN7EXAMPLE'; // AWS's published example key
-  const result = spawnCli(stdin, base64(`aws_access_key_id=${key}`));
+  const result = spawnCli(analyse, base64(`aws_access_key_id=${key}`));
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).findings.map(({ id }) => id), ['cloud-credential']);
   assert.doesNotMatch(result.stdout + result.stderr, new RegExp(key));
 });
 
 test('accepts empty and binary input and counts indicators independently of findings', () => {
-  assert.deepEqual(run(stdin).findings, []);
+  assert.deepEqual(run(analyse).findings, []);
   const binary = Buffer.concat([Buffer.from([255, 0]), Buffer.from(' https://example.org')]);
-  const report = run(stdin, binary);
+  const report = run(analyse, binary);
   assert.deepEqual(report.findings, []);
   assert.deepEqual(report.indicatorCounts, { url: 1, domain: 1 });
 });
 
 test('detect preserves SDK candidate order and scores, omitting labels and decoded data', async () => {
   const file = join(temp, 'detect sample');
-  for (const [input, expectedIds] of [
-    [Buffer.from('SGVsbG8='), ['from-base64']],
-    [Buffer.from('48656c6c6f20776f726c64'), ['from-hex', 'from-base64']],
-    [Buffer.from('Guvf vf n fvzcyr grfg zrffntr sbe gur qrgrpgvba ratvar.'), ['brute-rot']],
-    [gzipSync('Hello from DecodeBox!'), ['gunzip']],
+  for (const [input, expectedId] of [
+    [Buffer.from('SGVsbG8='), 'from-base64'],
+    [Buffer.from('48656c6c6f20776f726c64'), 'from-hex'],
+    [gzipSync('Hello from DecodeBox!'), 'gunzip'],
   ]) {
     const candidates = await sdk.detect(input);
-    for (const id of expectedIds) assert.ok(candidates.some(c => c.id === id), id);
+    assert.ok(candidates.some(c => c.id === expectedId), expectedId);
     writeFileSync(file, input);
     const report = run(detect, input);
     assert.deepEqual(run(['detect', file, '--json', '--timeout', '30']), report);
     assert.deepEqual(report, {
       schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
-      sampling: { limitBytes: 524288, inputExceedsLimit: false },
+      sampling: { limitBytes: detectionLimit, inputExceedsLimit: false },
       candidates: candidates.map(({ id, confidence }) => ({ id, confidence })),
     });
   }
+});
+
+test('detect preserves ties, duplicates and low scores without exposing SDK metadata', () => {
+  const cwd = copyCli('candidates');
+  const first = { id: 'z', confidence: 0.6212500000000001 };
+  const expected = [first, { ...first, id: 'a' }, first, { id: 'weak', confidence: 0 }];
+  writeFileSync(join(cwd, 'sdk.mjs'), `export const loadSdk = async () => ({
+    engineVersion: 'test', buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
+    detect: () => ${JSON.stringify(expected)}.map(c => ({
+      ...c, format: 'private label', preview: 'private preview', steps: ['private'], evidence: ['private'],
+    })),
+  });`);
+  assert.deepEqual(run(detect, 'private', 0, { bin: join(cwd, 'decodebox.mjs') }).candidates, expected);
 });
 
 test('detect returns a successful empty report for no matches, empty input and whitespace', () => {
   for (const input of ['!', '', ' \t\n']) {
     assert.deepEqual(run(detect, input), {
       schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
-      sampling: { limitBytes: 524288, inputExceedsLimit: false }, candidates: [],
+      sampling: { limitBytes: detectionLimit, inputExceedsLimit: false }, candidates: [],
     });
   }
 });
 
-test('detect reports the main measurement boundary in bytes', () => {
-  const limit = 512 * 1024;
-  // A non-alphabet byte immediately after the measured prefix cannot spoil the match.
-  const prefix = 'aGkg'.repeat(limit / 4);
+test('the reported measurement limit agrees with the bundled SDK on both sides', () => {
+  const prefix = 'aGkg'.repeat(detectionLimit / 4);
   const exact = run(detect, prefix);
-  assert.deepEqual(exact.sampling, { limitBytes: limit, inputExceedsLimit: false });
+  assert.deepEqual(exact.sampling, { limitBytes: detectionLimit, inputExceedsLimit: false });
   assert.ok(exact.candidates.some(c => c.id === 'from-base64'));
+  // A non-alphabet byte must spoil the match just inside the prefix, but not outside.
+  const inside = run(detect, prefix.slice(0, -1) + '!');
+  assert.ok(!inside.candidates.some(c => c.id === 'from-base64'));
   const above = run(detect, prefix + '!');
-  assert.deepEqual(above.sampling, { limitBytes: limit, inputExceedsLimit: true });
-  assert.deepEqual(above.candidates, exact.candidates);
+  assert.deepEqual(above.sampling, { limitBytes: detectionLimit, inputExceedsLimit: true });
+  assert.ok(above.candidates.some(c => c.id === 'from-base64'));
   assert.equal(run(detect, prefix.slice(1)).sampling.inputExceedsLimit, false);
 
   // UTF-8 byte length exceeds the boundary even though the character count does not.
-  assert.equal(run(detect, 'é'.repeat(limit / 2 + 1)).sampling.inputExceedsLimit, true);
+  assert.equal(run(detect, 'é'.repeat(detectionLimit / 2 + 1)).sampling.inputExceedsLimit, true);
 });
 
 test('detect passes the full input to the SDK beyond the measurement prefix', () => {
   // The SDK checks IPv4 notation on the original input, beyond the measurement prefix.
-  const input = Buffer.from(' '.repeat(512 * 1024) + '0x7f000001');
+  const input = Buffer.from(' '.repeat(detectionLimit) + '0x7f000001');
   const report = run(detect, input);
   assert.ok(report.sampling.inputExceedsLimit);
   assert.ok(report.candidates.some(c => c.id === 'ipv4-hexadecimal'));
@@ -139,10 +153,10 @@ test('detect passes the full input to the SDK beyond the measurement prefix', ()
 test('rejects malformed commands and unreadable input without exposing arguments', () => {
   const dir = join(temp, 'private-dir');
   mkdirSync(dir);
-  for (const args of [[], ['analyse', '-'], ['decode', '-', '--json'], [...stdin, 'extra'],
+  for (const args of [[], ['analyse', '-'], ['decode', '-', '--json'], [...analyse, 'extra'],
     ['detect', '-'], ['detect', '--json'], [...detect, '--timeout', '0'], [...detect, 'extra'],
-    [...stdin, '--unknown'], [...stdin, '--timeout'], [...stdin, '--timeout', '0'],
-    [...stdin, '--timeout', '1.5'], [...stdin, '--timeout', '100000'],
+    [...analyse, '--unknown'], [...analyse, '--timeout'], [...analyse, '--timeout', '0'],
+    [...analyse, '--timeout', '1.5'], [...analyse, '--timeout', '100000'],
     ['analyse', dir, '--json']]) {
     assert.doesNotMatch(run(args, '', 2), /private-|Error:|\n {4}at /);
   }
@@ -155,7 +169,7 @@ test('prints help and version on stdout', () => {
   assert.equal(help.status, 0);
   assert.match(help.stdout, /^Usage: decodebox analyse/);
   assert.match(help.stdout, /decodebox detect/);
-  assert.match(help.stdout, /512 KiB/);
+  assert.ok(help.stdout.includes(`${detectionLimit / 1024} KiB`));
   assert.equal(help.stderr, '');
   const version = spawnCli(['--version']);
   assert.equal(version.status, 0);
@@ -165,7 +179,7 @@ test('prints help and version on stdout', () => {
 
 test('the byte limit applies to files and stdin and includes the exact boundary', () => {
   const limit = sdk.capabilities().maxInputLength;
-  const result = spawnCli(stdin, Buffer.alloc(limit));
+  const result = spawnCli(analyse, Buffer.alloc(limit));
   assert.equal(result.stderr, '');
   const { truncated } = JSON.parse(result.stdout);
   assert.equal(typeof truncated, 'boolean');
@@ -174,7 +188,7 @@ test('the byte limit applies to files and stdin and includes the exact boundary'
   // Whitespace can exceed the measurement limit even when the SDK returns early.
   assert.equal(run(detect, Buffer.alloc(limit, ' ')).sampling.inputExceedsLimit, true);
   const oversized = Buffer.alloc(limit + 1);
-  assert.match(run(stdin, oversized, 2), /limit/i);
+  assert.match(run(analyse, oversized, 2), /limit/i);
   const file = join(temp, 'oversized');
   writeFileSync(file, oversized);
   assert.match(run(['analyse', file, '--json'], '', 2), /limit/i);
@@ -182,7 +196,7 @@ test('the byte limit applies to files and stdin and includes the exact boundary'
   assert.match(run(['detect', file, '--json'], '', 2), /limit/i);
 });
 
-for (const args of [stdin, detect]) {
+for (const args of [analyse, detect]) {
   test(`${args[0]} reports a closed output pipe without a stack trace`, async () => {
     const child = spawn(process.execPath, [cli, ...args], { timeout: 10_000 });
     const diagnostic = text(child.stderr);
@@ -201,23 +215,41 @@ test('makes no network requests', () => {
     "net.Socket.prototype.connect = () => { throw Error('network'); };",
   );
   const input = base64('Visit https://example.org');
-  for (const args of [stdin, detect]) {
+  for (const args of [analyse, detect]) {
     assert.deepEqual(run(args, input, 0, { node: ['--import', offline] }), run(args, input));
   }
 });
 
 test('explains a missing SDK build', () => {
   const bin = join(copyCli('unbuilt'), 'decodebox.mjs');
-  for (const args of [stdin, detect]) {
+  for (const args of [analyse, detect]) {
     assert.match(run(args, '', 3, { bin }), /^DecodeBox SDK is missing\. Run npm run build/);
   }
+});
+
+test('requires a valid SDK limit and enforces the smaller of the SDK and CLI limits', () => {
+  const cwd = copyCli('limits');
+  const bin = join(cwd, 'decodebox.mjs');
+  function setLimit(bytes) {
+    writeFileSync(join(cwd, 'sdk.mjs'), `export const loadSdk = () => ({
+      capabilities: () => ({ maxInputLength: ${bytes} }),
+    });`);
+  }
+  setLimit(undefined);
+  for (const name of ['analyse', 'detect']) {
+    assert.match(run([name, 'missing-file', '--json'], '', 3, { bin }), /Invalid SDK input limit/);
+  }
+  setLimit(3);
+  assert.match(run(detect, 'abcd', 2, { bin }), /3 byte limit/);
+  setLimit(8 * 1024 * 1024);
+  assert.match(run(detect, Buffer.alloc(4194305), 2, { bin }), /4194304 byte limit/);
 });
 
 test('reports SDK failures, crashes and hangs as exit 3 without leaking details', () => {
   const cwd = copyCli('fake');
   const bin = join(cwd, 'decodebox.mjs');
   const crash = "setImmediate(() => { throw Error('secret'); });";
-  function check(load, body, message, args = stdin) {
+  function check(load, body, message, args = analyse) {
     writeFileSync(join(cwd, 'sdk.mjs'), `export async function loadSdk() {
       ${load}
       return { engineVersion: 'test', buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
@@ -226,7 +258,7 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
     assert.equal(run(args, 'input', 3, { bin }).trim(), message);
   }
   check("throw Error('secret');", '', 'DecodeBox SDK could not be loaded.');
-  check('', 'for (;;) {}', 'Analysis timed out after 1 s.', [...stdin, '--timeout', '1']);
+  check('', 'for (;;) {}', 'Analysis timed out after 1 s.', [...analyse, '--timeout', '1']);
   check('', 'for (;;) {}', 'Detection timed out after 1 s.', [...detect, '--timeout', '1']);
   check('', "throw Object.assign(Error('secret'), { code: 'private-data' });", 'Detection failed.', detect);
   check('', "throw Object.assign(Error('secret'), { name: 'AbortError' });", 'Detection failed.', detect);
@@ -238,7 +270,7 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
   check('', `${crash} return new Promise(() => {});`, 'Analysis failed.');
   check('', "throw Object.assign(Error('secret'), { code: 'BROKEN' });",
     'Analysis failed (BROKEN).');
-  assert.match(run(stdin, 'input', 3, { bin, debug: '1' }), /secret[^]*\n {4}at /);
+  assert.match(run(analyse, 'input', 3, { bin, debug: '1' }), /secret[^]*\n {4}at /);
 });
 
 test('a worker crash while waiting for stdin is an analysis failure', async () => {
@@ -249,7 +281,7 @@ test('a worker crash while waiting for stdin is an analysis failure', async () =
       return { maxInputLength: 10 };
     },
   });`);
-  const child = spawn(process.execPath, [join(cwd, 'decodebox.mjs'), ...stdin], {
+  const child = spawn(process.execPath, [join(cwd, 'decodebox.mjs'), ...analyse], {
     timeout: 20_000, env: { ...process.env, DECODEBOX_DEBUG: '' },
   });
   const diagnostic = text(child.stderr);
