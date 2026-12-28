@@ -69,6 +69,20 @@ describe('text and encoding operations give the published answers', () => {
     expect(await text('abc=\r\ndef', 'from-quoted-printable')).toBe('abcdef');
   });
 
+  it('Quoted-printable refuses an escape cut short at the end of input', async () => {
+    expect(await refusal('abc=', 'from-quoted-printable')).toMatch(
+      /is not a valid quoted-printable escape/,
+    );
+    expect(await refusal('abc=4', 'from-quoted-printable')).toMatch(
+      /is not a valid quoted-printable escape/,
+    );
+    expect(await refusal('abc=4Z', 'from-quoted-printable')).toMatch(
+      /is not a valid quoted-printable escape/,
+    );
+    expect(await text('abc=41', 'from-quoted-printable')).toBe('abcA');
+    expect(await text('abc=\r\n', 'from-quoted-printable')).toBe('abc');
+  });
+
   it('UUencode writes the standard body and reads it back', async () => {
     const encoded = await text('Cat', 'to-uuencode');
     expect(encoded).toContain('#0V%T');
