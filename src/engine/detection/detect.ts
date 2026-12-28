@@ -16,6 +16,7 @@ import {
   shannonEntropy,
   tryDecodeUtf8,
 } from '../core/bytes';
+import { jsonInput } from '../core/json';
 import { printableTextRatio } from './readability';
 
 
@@ -285,13 +286,15 @@ function scoreOutput(
   return { score: Math.min(primary + bonus, 1), evidence };
 }
 
-export async function detect(input: string): Promise<Candidate[]> {
+export async function detect(input: string, inputIsText = false): Promise<Candidate[]> {
   if (input.trim().length === 0) return [];
 
-  const m = measure(input);
+  const original = measure(input);
   const candidates: Candidate[] = [];
 
   for (const op of detectableOperations()) {
+    const source = jsonInput(original.text, op.id, inputIsText);
+    const m = source === original.text ? original : measure(source);
     const criteriaEvidence = passesCriteria(op, m);
     if (!criteriaEvidence) continue;
 
@@ -324,7 +327,7 @@ export async function detect(input: string): Promise<Candidate[]> {
   candidates.sort((a, b) => b.confidence - a.confidence);
 
   if ((candidates[0]?.confidence ?? 0) < 0.55) {
-    candidates.push(...shortCandidates(m.text), ...bruteForce(m.text));
+    candidates.push(...shortCandidates(original.text), ...bruteForce(original.text));
     candidates.sort((a, b) => b.confidence - a.confidence);
   }
 
