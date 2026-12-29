@@ -109,6 +109,40 @@ describe('CBOR', () => {
     );
   });
 
+  it.each([
+    ['a text-string chunk inside a byte string', '5f6161ff'],
+    ['an integer chunk inside a byte string', '5f00ff'],
+    ['a byte-string chunk inside a text string', '7f4101ff'],
+    ['an integer chunk inside a text string', '7f01ff'],
+    ['a nested indefinite byte string chunk', '5f5f4101ffff'],
+    ['a nested indefinite text string chunk', '7f7f6161ffff'],
+    ['a truncated byte-string chunk payload', '5f4201'],
+    ['a truncated text-string chunk payload', '7f6261'],
+    ['a byte string missing its break code', '5f4101'],
+    ['a text string missing its break code', '7f6161'],
+    ['an empty byte string missing its break code', '5f'],
+    ['an empty text string missing its break code', '7f'],
+  ] as const)(
+    'rejects %s',
+    async (_description, hex) => {
+      const result = await bake(fromHex(hex), recipe('cbor-decode'));
+      expect(result.error).toBeDefined();
+    },
+  );
+
+  it.each([
+    ['a byte string with zero-length chunks', '5f40410140ff', '0x01'],
+    ['a text string with empty chunks', '7f60616160ff', 'a'],
+    ['an empty byte string', '5fff', '0x'],
+    ['an empty text string', '7fff', ''],
+  ] as const)(
+    'decodes %s',
+    async (_description, hex, expected) => {
+      const result = await run(fromHex(hex), 'cbor-decode');
+      expect(JSON.parse(result)).toBe(expected);
+    },
+  );
+
   it('round-trips a document', async () => {
     const json = '{"name":"test","nested":{"list":[1,2,3],"flag":true},"nothing":null}';
     expect(await run(json, 'cbor-encode', 'cbor-decode')).toBe(
