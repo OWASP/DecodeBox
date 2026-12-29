@@ -330,11 +330,11 @@ export const cipherOperations: Operation[] = [
     run: (input, args) => {
       const amount = Number(arg(args, 'Amount', 1));
       const left = arg(args, 'Direction', 'Left') === 'Left';
-      const mask = arg(args, 'Type', 'Logical shift') === 'Logical shift' ? 0 : 0x80;
+      const mask =          arg(args, 'Type', 'Logical shift') === 'Logical shift'            ? 0            : (0xff << (8 - amount)) & 0xff;
       const bytes = asBytes(input);
       const out = new Uint8Array(bytes.length);
       for (let i = 0; i < bytes.length; i++) {
-        out[i] = left ? (bytes[i]! << amount) & 0xff : (bytes[i]! >>> amount) ^ (bytes[i]! & mask);
+        out[i] = left ? (bytes[i]! << amount) & 0xff : (bytes[i]! >>> amount) | (bytes[i]! & 0x80 ? mask : 0);
       }
       return bytesToLatin1(out);
     },
