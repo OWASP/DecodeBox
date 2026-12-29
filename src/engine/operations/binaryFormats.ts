@@ -68,6 +68,10 @@ class Reader {
     return value;
   }
 
+  uint64(): bigint {
+    return this.view(8).getBigUint64(0, false);
+  }
+
   uintLE(width: number): number {
     let value = 0;
     const slice = this.take(width);
@@ -85,9 +89,18 @@ class Reader {
 const fromUtf8 = runtime.decoder('utf-8', { fatal: false });
 
 const MAX_DEPTH = 64;
+const MAX_SAFE_INTEGER_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE_INTEGER_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
 
 function checkDepth(depth: number): void {
   if (depth > MAX_DEPTH) throw new OperationError(`Nested more than ${MAX_DEPTH} deep.`);
+}
+
+function jsonInteger(value: bigint): number | string {
+  if (value >= MIN_SAFE_INTEGER_BIGINT && value <= MAX_SAFE_INTEGER_BIGINT) {
+    return Number(value);
+  }
+  return value.toString();
 }
 
 
@@ -149,14 +162,25 @@ function encodeCbor(value: unknown, out: Writer, depth = 0): void {
   }
 }
 
-function readCborLength(reader: Reader, info: number): number | null {
+function readCborArgument(reader: Reader, info: number): number | bigint | null {
   if (info < 24) return info;
   if (info === 24) return reader.byte();
   if (info === 25) return reader.uint(2);
   if (info === 26) return reader.uint(4);
-  if (info === 27) return reader.uint(8);
+  if (info === 27) return reader.uint64();
   if (info === 31) return null;
   throw new OperationError(`${info} is not a valid CBOR length.`);
+}
+
+function readCborLength(reader: Reader, info: number): number | null {
+  const length = readCborArgument(reader, info);
+  if (typeof length === 'bigint') {
+    if (length > MAX_SAFE_INTEGER_BIGINT) {
+      throw new OperationError(`A CBOR field claims ${length} bytes or values, which is too large.`);
+    }
+    return Number(length);
+  }
+  return length;
 }
 
 function readHalfFloat(bits: number): number {
@@ -179,11 +203,14 @@ function decodeCbor(reader: Reader, depth = 0): unknown {
   const info = initial & 0x1f;
 
   switch (major) {
-    case 0:
-      return readCborLength(reader, info);
+    case 0: {
+      const value = readCborArgument(reader, info);
+      return typeof value === 'bigint' ? jsonInteger(value) : value;
+    }
     case 1: {
-      const value = readCborLength(reader, info);
-      return value === null ? null : -value - 1;
+      const value = readCborArgument(reader, info);
+      if (value === null) return null;
+      return typeof value === 'bigint' ? jsonInteger(-value - 1n) : -value - 1;
     }
     case 2: {
       const length = readCborLength(reader, info);
@@ -231,7 +258,7 @@ function decodeCbor(reader: Reader, depth = 0): unknown {
       return map;
     }
     case 6: {
-      readCborLength(reader, info);
+      readCborArgument(reader, info);
       return decodeCbor(reader, depth + 1);
     }
     default:
@@ -389,7 +416,7 @@ function decodeMsgpack(reader: Reader, depth = 0): unknown {
     case 0xce:
       return reader.uint(4);
     case 0xcf:
-      return reader.uint(8);
+      return jsonInteger(reader.uint64());
     case 0xd0: {
       const value = reader.byte();
       return value >= 0x80 ? value - 0x100 : value;
@@ -403,7 +430,7 @@ function decodeMsgpack(reader: Reader, depth = 0): unknown {
       return value >= 0x80000000 ? value - 0x100000000 : value;
     }
     case 0xd3:
-      return Number(reader.view(8).getBigInt64(0, false));
+      return jsonInteger(reader.view(8).getBigInt64(0, false));
     case 0xd9:
       return fromUtf8.decode(reader.take(reader.byte()));
     case 0xda:
@@ -542,8 +569,10 @@ function decodeBsonDocument(reader: Reader, depth = 0): Record<string, unknown> 
         break;
       }
       case 0x11:
+        out[key] = jsonInteger(reader.view(8).getBigUint64(0, true));
+        break;
       case 0x12:
-        out[key] = Number(reader.view(8).getBigInt64(0, true));
+        out[key] = jsonInteger(reader.view(8).getBigInt64(0, true));
         break;
       default:
         throw new OperationError(`0x${type.toString(16)} is not a BSON element type.`);
