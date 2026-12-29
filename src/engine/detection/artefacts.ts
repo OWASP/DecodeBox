@@ -69,7 +69,7 @@ export const ARTEFACTS: ArtefactRule[] = [
     reason: 'PGP armour header',
   },
   {
-    test: /^ssh-(rsa|ed25519|dss) [A-Za-z0-9+/]+={0,2}( .*)?$/,
+    test: /^(?:ssh-(?:rsa|ed25519|dss)|ecdsa-sha2-(?:nistp256|nistp384|nistp521)) [A-Za-z0-9+/]+={0,2}( .*)?$/,
     name: 'SSH public key',
     confidence: 0.98,
     reason: 'An SSH key type followed by a Base64 blob',
