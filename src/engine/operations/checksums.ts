@@ -408,22 +408,25 @@ export const checksumOperations: Operation[] = [
         throw new OperationError('Radix must be a whole number between 2 and 36.');
       }
 
-      let even = false;
+      // The check digit is appended on the right, so the rightmost input digit
+      // is doubled, and the digit to append is the complement that makes the
+      // whole value pass the check.
+      let double = true;
       let total = 0;
       for (const char of Array.from(input).reverse()) {
         let value = parseInt(char, radix);
         if (Number.isNaN(value)) {
           throw new OperationError(`'${char}' is not a valid digit in radix ${radix}.`);
         }
-        if (even) {
+        if (double) {
           value *= 2;
           value = Math.floor(value / radix) + (value % radix);
         }
-        even = !even;
+        double = !double;
         total += value;
       }
 
-      const checksum = total % radix;
+      const checksum = (radix - (total % radix)) % radix;
       return `Checksum: ${checksum.toString(radix)}\nChecked data: ${input}${checksum.toString(radix)}`;
     },
   },

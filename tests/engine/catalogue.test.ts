@@ -505,6 +505,16 @@ describe('checksums', () => {
     expect(result).toContain('453914880343646' + '7');
   });
 
+  it('computes the Luhn check digit that makes the result valid, in every radix', async () => {
+    const decimal = await run('7992739871', 'luhn-checksum');
+    expect(decimal).toContain('Checksum: 3');
+    expect(decimal).toContain('79927398713');
+
+    const hex = await run('a', ['luhn-checksum', { Radix: 16 }]);
+    expect(hex).toContain('Checksum: b');
+    expect(hex).toContain('ab');
+  });
+
   it('says which character broke a Luhn radix rather than skipping it', async () => {
     const result = await bake('12z4', recipe(['luhn-checksum', { Radix: 10 }]));
     expect(result.error?.message).toContain("'z'");
