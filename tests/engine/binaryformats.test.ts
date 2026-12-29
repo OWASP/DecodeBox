@@ -90,6 +90,9 @@ describe('CBOR', () => {
     expect(JSON.parse(await run(fromHex('3b0020000000000000'), 'cbor-decode'))).toBe(
       '-9007199254740993',
     );
+    expect(JSON.parse(await run(fromHex('3b001ffffffffffffe'), 'cbor-decode'))).toBe(
+      -9007199254740991,
+    );
 
     const result = await bake(fromHex('5bffffffffffffffff'), recipe('cbor-decode'));
     expect(result.error?.message).toMatch(/too large/);
@@ -149,6 +152,12 @@ describe('MessagePack', () => {
     expect(JSON.parse(await run(fromHex('d3ffdfffffffffffff'), 'from-messagepack'))).toBe(
       '-9007199254740993',
     );
+    expect(JSON.parse(await run(fromHex('d3ffe0000000000001'), 'from-messagepack'))).toBe(
+      -9007199254740991,
+    );
+    expect(JSON.parse(await run(fromHex('cf001fffffffffffff'), 'from-messagepack'))).toBe(
+      9007199254740991,
+    );
   });
 });
 
@@ -173,6 +182,12 @@ describe('BSON', () => {
     expect(
       JSON.parse(await run(fromHex('10000000117800010000000000008000'), 'bson-deserialise')),
     ).toEqual({ x: '9223372036854775809' });
+    expect(
+      JSON.parse(await run(fromHex('10000000127800ffffffffffffdfff00'), 'bson-deserialise')),
+    ).toEqual({ x: '-9007199254740993' });
+    expect(
+      JSON.parse(await run(fromHex('10000000127800010000000000e0ff00'), 'bson-deserialise')),
+    ).toEqual({ x: -9007199254740991 });
   });
 });
 
