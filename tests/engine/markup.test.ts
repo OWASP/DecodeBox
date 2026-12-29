@@ -110,6 +110,14 @@ describe('CSS selectors', () => {
     ).toHaveLength(3);
   });
 
+  it('keeps > inside quoted attribute values as part of the same tag', async () => {
+    const markup = `<a title="1 > 0" data-note='a > b'>ok</a>`;
+    expect(await run(markup, ['xpath-expression', { XPath: '//a/text()' }])).toBe('ok');
+    expect(await run(markup, ['xpath-expression', { XPath: '//a/@title' }])).toBe('1 > 0');
+    expect(await run(markup, ['xpath-expression', { XPath: '//a/@data-note' }])).toBe('a > b');
+    expect(await run(markup, ['css-selector', { 'CSS selector': 'a', Output: 'Text' }])).toBe('ok');
+  });
+
   it('honours the child combinator', async () => {
     expect(
       (await run(HTML, ['css-selector', { 'CSS selector': 'ul > li', Output: 'Text' }])).split('\n'),

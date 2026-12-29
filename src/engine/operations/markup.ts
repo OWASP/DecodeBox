@@ -36,6 +36,21 @@ const RAW_TEXT_ELEMENTS = new Set(['script', 'style']);
 
 const MAX_MARKUP_DEPTH = 200;
 
+function findTagEnd(source: string, start: number): number {
+  let quote = '';
+  for (let i = start; i < source.length; i++) {
+    const char = source.charAt(i);
+    if (quote !== '') {
+      if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '>') {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function parseMarkup(source: string): Element {
   const root: Element = { name: '#document', attributes: {}, children: [], parent: null };
   let current = root;
@@ -71,7 +86,7 @@ function parseMarkup(source: string): Element {
       continue;
     }
 
-    const end = source.indexOf('>', next);
+    const end = findTagEnd(source, next + 1);
     if (end < 0) {
       pushText(source.slice(next));
       break;
