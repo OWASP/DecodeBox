@@ -127,17 +127,19 @@ function passesCriteria(op: Operation, m: Measurements): Evidence[] | null {
 function lookahead(output: string, excludeId: string, bytes: Uint8Array): Evidence | null {
   for (const op of detectableOperations()) {
     if (op.id === excludeId) continue;
-    const magic = op.detection?.magic;
-    if (magic && magicMatches(output, magic)) {
-      const spaced = magic.toUpperCase().replace(/(..)/g, '$1 ').trim();
-      return {
-        label: `contains ${op.detection?.formatName ?? op.name} data`,
-        detail:
-          `The decoded bytes begin with ${spaced}, the signature for ${op.name}. Finding a known ` +
-          `format inside the result is strong evidence this layer was decoded correctly.`,
-        weight: 0.95,
-      };
-    }
+    const criteria = op.detection;
+    const magic = criteria?.magic;
+    if (!magic || !magicMatches(output, magic)) continue;
+    if (criteria.minLength !== undefined && bytes.length < criteria.minLength) continue;
+    if (criteria.test !== undefined && !criteria.test(output, bytes)) continue;
+    const spaced = magic.toUpperCase().replace(/(..)/g, '$1 ').trim();
+    return {
+      label: `contains ${criteria.formatName ?? op.name} data`,
+      detail:
+        `The decoded bytes begin with ${spaced}, the signature for ${op.name}. Finding a known ` +
+        `format inside the result is strong evidence this layer was decoded correctly.`,
+      weight: 0.95,
+    };
   }
 
   const signature = matchSignature(bytes);
