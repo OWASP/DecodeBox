@@ -3,12 +3,13 @@ import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
 import { getOperation, TEXT_OPERATION_IDS } from '../operations';
-import { asBytes, byteLength, bytesToLatin1, printableRatio, toBytes } from './bytes';
+import { JSON_FORMATTERS } from './json';
+import { asBytes, byteLength, bytesToLatin1, printableRatio, renderText, toBytes } from './bytes';
 import { imageMime } from './image';
 
 
 class ReturnSignal {
-  constructor(readonly value: string) {}
+  constructor(readonly value: string, readonly formattedJson: boolean) {}
 }
 
 /*
@@ -82,13 +83,32 @@ function findMerge(steps: RecipeStep[], from: number): number {
   return steps.length;
 }
 
+function findLabel(steps: RecipeStep[], name: string): number {
+  let depth = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (!step || step.disabled) continue;
+    if (step.opId === 'fork' || step.opId === 'subsection') {
+      depth++;
+    } else if (step.opId === 'merge') {
+      if (depth > 0) depth--;
+    } else if (depth === 0 && step.opId === 'label' && String(argValue(step, 'Name', '')) === name) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 interface Machine {
   completed: Set<string>;
-  registers: string[];
-  jumps: Map<string, number>;
   deadline: number;
   failedAt: number | null;
   failure: string | null;
+}
+
+interface Scope {
+  registers: string[];
+  jumps: Map<string, number>;
 }
 
 async function runStep(
@@ -96,11 +116,12 @@ async function runStep(
   inputIsText: boolean,
   value: string,
   machine: Machine,
+  registers: string[],
 ): Promise<string> {
   const operation = getOperation(step.opId);
   if (!operation) throw new OperationError(`Unknown operation '${step.opId}'.`);
 
-  const prepared = applyRegisters(step, machine.registers);
+  const prepared = applyRegisters(step, registers);
 
   const budget = operation.budgetMs ?? STEP_TIMEOUT_MS;
   if (budget > STEP_TIMEOUT_MS) {
@@ -142,6 +163,7 @@ function collectParts(isText: boolean) {
 
 interface Piece {
   value: string;
+  formattedJson?: boolean;
   isText: boolean;
 }
 
@@ -149,11 +171,16 @@ async function runBranch(
   body: RecipeStep[],
   piece: Piece,
   machine: Machine,
+  scope: Scope,
   offset: number,
   forgiving: boolean,
 ): Promise<Piece> {
+  const branchScope: Scope = {
+    registers: [...scope.registers],
+    jumps: new Map(),
+  };
   try {
-    return await execute(body, piece.value, machine, offset, piece.isText);
+    return await execute(body, piece.value, machine, branchScope, offset, piece.isText);
   } catch (error) {
     if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
       throw error;
@@ -168,11 +195,13 @@ async function execute(
   steps: RecipeStep[],
   input: string,
   machine: Machine,
+  scope: Scope,
   offset: number,
   inputIsText: boolean,
 ): Promise<Piece> {
   let value = input;
   let pc = 0;
+  let formattedJson = false;
 
   while (pc < steps.length) {
     if (runtime.now() > machine.deadline) {
@@ -198,7 +227,7 @@ async function execute(
         }
 
         case 'return':
-          throw new ReturnSignal(value);
+          throw new ReturnSignal(value, formattedJson);
 
         case 'register': {
           const pattern = String(argValue(step, 'Pattern', ''));
@@ -208,7 +237,7 @@ async function execute(
           const found = buildRegex(pattern, argValue(step, 'Case insensitive', false) ? 'i' : '').exec(
             value,
           );
-          if (found) machine.registers = found.slice(1).map((group) => group ?? '');
+          if (found) scope.registers = found.slice(1).map((group) => group ?? '');
           pc++;
           continue;
         }
@@ -229,16 +258,14 @@ async function execute(
           }
 
           const key = `${absolute}:${name}`;
-          const taken = machine.jumps.get(key) ?? 0;
+          const taken = scope.jumps.get(key) ?? 0;
           if (taken >= limit) {
             pc++;
             continue;
           }
-          machine.jumps.set(key, taken + 1);
+          scope.jumps.set(key, taken + 1);
 
-          const target = steps.findIndex(
-            (s) => !s.disabled && s.opId === 'label' && String(argValue(s, 'Name', '')) === name,
-          );
+          const target = findLabel(steps, name);
           if (target === -1) throw new OperationError(`No label called '${name}' in this recipe.`);
           pc = target + 1;
           continue;
@@ -262,12 +289,13 @@ async function execute(
           for (const [i, branch] of branches.entries()) {
             if (i > 0) parts.append(joinWith, inputIsText);
             const result = await runBranch(
-              body, { value: branch, isText: inputIsText }, machine, offset + pc + 1, forgiving,
+              body, { value: branch, isText: inputIsText }, machine, scope, offset + pc + 1, forgiving,
             );
             parts.append(result.value, result.isText);
           }
 
           ({ value, isText: inputIsText } = parts.result());
+          formattedJson = false;
           pc = end + 1;
           continue;
         }
@@ -302,7 +330,7 @@ async function execute(
 
             parts.append(value.slice(cursor, at), inputIsText);
             const result = await runBranch(
-              body, { value: found[0], isText: inputIsText }, machine, offset + pc + 1, forgiving,
+              body, { value: found[0], isText: inputIsText }, machine, scope, offset + pc + 1, forgiving,
             );
             parts.append(result.value, result.isText);
             cursor = at + found[0].length;
@@ -310,6 +338,7 @@ async function execute(
 
           parts.append(value.slice(cursor), inputIsText);
           ({ value, isText: inputIsText } = parts.result());
+          formattedJson = false;
           pc = end + 1;
           continue;
         }
@@ -322,7 +351,8 @@ async function execute(
           ) {
             value = utf8ByteString(value);
           }
-          value = await runStep(step, inputIsText, value, machine);
+          value = await runStep(step, inputIsText, value, machine, scope.registers);
+          formattedJson = JSON_FORMATTERS.has(step.opId);
           inputIsText &&= STRING_EDITS.has(step.opId);
           pc++;
         }
@@ -342,41 +372,44 @@ async function execute(
     }
   }
 
-  return { value, isText: inputIsText };
+  return { value, isText: inputIsText, formattedJson };
 }
 
 export async function bake(input: string, recipe: Recipe, inputIsText = false): Promise<BakeResult> {
   const started = runtime.now();
   const machine: Machine = {
     completed: new Set(),
-    registers: [],
-    jumps: new Map(),
     deadline: started + RECIPE_TIMEOUT_MS,
     failedAt: null,
     failure: null,
   };
+  const scope: Scope = {
+    registers: [],
+    jumps: new Map(),
+  };
 
-  try {
-    const trackText = inputIsText &&
-      recipe.steps.some((step) => !step.disabled && step.opId === 'from-data-uri');
-    const { value: output } = await execute(recipe.steps, input, machine, 0, trackText);
+  // Keep the byte string for downstream operations and byte counts. Only the
+  // final JSON result of a text SDK call is exposed as a JavaScript string.
+  function finish(value: string, formattedJson = false): BakeResult {
+    const output = inputIsText && formattedJson ? renderText(value) : value;
     return {
       completedOperations: [...machine.completed],
       output,
       outputType: classify(output),
-      byteLength: byteLength(output),
+      byteLength: byteLength(value),
       durationMs: runtime.now() - started,
     };
+  }
+
+  try {
+    const trackText = inputIsText &&
+      recipe.steps.some((step) =>
+        !step.disabled && (step.opId === 'from-data-uri' || JSON_FORMATTERS.has(step.opId)),
+      );
+    const result = await execute(recipe.steps, input, machine, scope, 0, trackText);
+    return finish(result.value, result.formattedJson);
   } catch (error) {
-    if (error instanceof ReturnSignal) {
-      return {
-        completedOperations: [...machine.completed],
-        output: error.value,
-        outputType: classify(error.value),
-        byteLength: byteLength(error.value),
-        durationMs: runtime.now() - started,
-      };
-    }
+    if (error instanceof ReturnSignal) return finish(error.value, error.formattedJson);
 
     return {
       completedOperations: [...machine.completed],

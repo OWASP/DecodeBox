@@ -1,5 +1,6 @@
 import type { Finding, Severity } from './types';
 import { shannonEntropy, asBytes } from '../core/bytes';
+import { hasPeHeader, MAX_PE_HEADER_OFFSET } from '../core/signatures';
 
 
 interface Rule {
@@ -20,6 +21,17 @@ interface RuleContext {
 function match(text: string, pattern: RegExp): string | null {
   const found = pattern.exec(text);
   return found ? found[0].slice(0, 200) : null;
+}
+
+function matchConnectionString(text: string): string | null {
+  // Consume the password even if the token has no '@'. In that case no nested
+  // scheme can match before the next whitespace, so skip the entire failed
+  // candidate instead of rescanning its suffix for every scheme.
+  const candidates = /\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|amqp):\/\/[^\s:@]+:[^\s@]+@?/gi;
+  for (const [candidate] of text.matchAll(candidates)) {
+    if (candidate.endsWith('@')) return candidate.slice(0, 200);
+  }
+  return null;
 }
 
 const NESTING_ALARM = 4;
@@ -64,8 +76,7 @@ const RULES: Rule[] = [
     title: 'Database connection string with a password',
     detail: 'A connection string carrying a password was found in the decoded content.',
     reference: 'CWE-798',
-    test: (text) =>
-      match(text, /\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|amqp):\/\/[^\s:@]+:[^\s@]+@/i),
+    test: matchConnectionString,
   },
 
   {
@@ -110,11 +121,14 @@ const RULES: Rule[] = [
     reference: 'CWE-506',
     test: (text, context) => {
       if (!context.decoded) return null;
-      const bytes = asBytes(text.slice(0, 8));
-      const isMz = bytes[0] === 0x4d && bytes[1] === 0x5a;
-      const isElf = bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46;
-      const isMacho = bytes[0] === 0xcf || bytes[0] === 0xce ? bytes[1] === 0xfa : false;
-      return isMz ? 'MZ (Windows PE)' : isElf ? '\\x7fELF' : isMacho ? 'Mach-O' : null;
+      const head = asBytes(text.slice(0, 8));
+      if (head[0] === 0x4d && head[1] === 0x5a) {
+        const header = asBytes(text.slice(0, MAX_PE_HEADER_OFFSET + 24));
+        return hasPeHeader(header) ? 'MZ (Windows PE)' : null;
+      }
+      const isElf = head[0] === 0x7f && head[1] === 0x45 && head[2] === 0x4c && head[3] === 0x46;
+      const isMacho = head[0] === 0xcf || head[0] === 0xce ? head[1] === 0xfa : false;
+      return isElf ? '\\x7fELF' : isMacho ? 'Mach-O' : null;
     },
   },
   {
@@ -385,3 +399,12 @@ export function mergeFindings(all: Finding[]): Finding[] {
 }
 
 export const RULE_COUNT = RULES.length;
+
+const CREDENTIAL_RULE_IDS = ['private-key', 'cloud-credential', 'basic-auth-url', 'connection-string'];
+const CREDENTIAL_RULES = RULES.filter((rule) => CREDENTIAL_RULE_IDS.includes(rule.id));
+
+/** Check the entire shared argument without returning the matched text. */
+export function looksLikeCredential(text: string): boolean {
+  const context: RuleContext = { depth: 0, format: 'text', decoded: false };
+  return CREDENTIAL_RULES.some((rule) => rule.test(text, context) !== null);
+}

@@ -1,4 +1,4 @@
-import { expandIPv6, IPV6_CANDIDATE, isIPv6, parseIPv4 } from '../core/ip';
+import { compressIPv6, expandIPv6, IPV6_CANDIDATE, isIPv6, parseIPv4 } from '../core/ip';
 import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { arg, type Operation } from './types';
@@ -62,34 +62,6 @@ function parseIPv4Any(text: string): number {
 
 function formatIPv4(value: number): string {
   return [24, 16, 8, 0].map((shift) => (value >>> shift) & 0xff).join('.');
-}
-
-function compressIPv6(text: string): string {
-  const groups = expandIPv6(text).split(':').map((g) => g.replace(/^0+(?=.)/, ''));
-
-  let bestStart = -1;
-  let bestLength = 0;
-  let start = -1;
-  let length = 0;
-
-  for (let i = 0; i <= groups.length; i++) {
-    if (i < groups.length && groups[i] === '0') {
-      if (start === -1) start = i;
-      length++;
-    } else {
-      if (length > bestLength) {
-        bestLength = length;
-        bestStart = start;
-      }
-      start = -1;
-      length = 0;
-    }
-  }
-
-  if (bestLength < 2) return groups.join(':');
-  const head = groups.slice(0, bestStart).join(':');
-  const tail = groups.slice(bestStart + bestLength).join(':');
-  return `${head}::${tail}`;
 }
 
 // Repeated names (a=1&a=2) become an array, so the JSON form keeps every value.

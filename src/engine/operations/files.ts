@@ -2,6 +2,7 @@ import { runtime } from '../runtime';
 import { checkSize } from '../runtime/limits';
 import { OperationError } from '../types';
 import { asBytes, bytesToLatin1, toBytes } from '../core/bytes';
+import { hasPeHeader } from '../core/signatures';
 import { arg, type Operation } from './types';
 
 
@@ -24,6 +25,14 @@ function u32(bytes: Uint8Array, offset: number, little = true): number {
   const c = bytes[offset + 2] ?? 0;
   const d = bytes[offset + 3] ?? 0;
   return (little ? a | (b << 8) | (c << 16) | (d << 24) : (a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+}
+
+function u64(bytes: Uint8Array, offset: number, little = true): bigint {
+  const first = u32(bytes, offset, little);
+  const second = u32(bytes, offset + 4, little);
+  return little
+    ? (BigInt(second) << 32n) | BigInt(first)
+    : (BigInt(first) << 32n) | BigInt(second);
 }
 
 function ascii(bytes: Uint8Array, offset: number, length: number): string {
@@ -548,6 +557,13 @@ export const fileOperations: Operation[] = [
       formatName: 'PE executable',
       magic: '4d5a',
       minLength: 64,
+      test: (_text, bytes) =>
+        hasPeHeader(bytes)
+          ? {
+              label: 'valid PE header',
+              detail: 'The DOS header points to a valid PE\\0\\0 signature and COFF header.',
+            }
+          : null,
     },
   },
   {
@@ -565,9 +581,12 @@ export const fileOperations: Operation[] = [
 
       const is64 = bytes[4] === 2;
       const little = bytes[5] === 1;
+      if (bytes.length < (is64 ? 32 : 28)) {
+        throw new OperationError('Truncated ELF header: entry point field is incomplete.');
+      }
       const type = u16(bytes, 16, little);
       const machine = u16(bytes, 18, little);
-      const entry = is64 ? u32(bytes, 24, little) : u32(bytes, 24, little);
+      const entry = is64 ? u64(bytes, 24, little) : BigInt(u32(bytes, 24, little));
 
       const abis: Record<number, string> = {
         0: 'System V',

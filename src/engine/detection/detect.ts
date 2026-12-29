@@ -16,10 +16,12 @@ import {
   shannonEntropy,
   tryDecodeUtf8,
 } from '../core/bytes';
+import { jsonInput } from '../core/json';
 import { printableTextRatio } from './readability';
 
 
 const MAX_DETECT_BYTES = 512 * 1024;
+const B64_URL_ALPHABET = 'A-Za-z0-9-_';
 
 interface Measurements {
   text: string;
@@ -125,17 +127,19 @@ function passesCriteria(op: Operation, m: Measurements): Evidence[] | null {
 function lookahead(output: string, excludeId: string, bytes: Uint8Array): Evidence | null {
   for (const op of detectableOperations()) {
     if (op.id === excludeId) continue;
-    const magic = op.detection?.magic;
-    if (magic && magicMatches(output, magic)) {
-      const spaced = magic.toUpperCase().replace(/(..)/g, '$1 ').trim();
-      return {
-        label: `contains ${op.detection?.formatName ?? op.name} data`,
-        detail:
-          `The decoded bytes begin with ${spaced}, the signature for ${op.name}. Finding a known ` +
-          `format inside the result is strong evidence this layer was decoded correctly.`,
-        weight: 0.95,
-      };
-    }
+    const criteria = op.detection;
+    const magic = criteria?.magic;
+    if (!magic || !magicMatches(output, magic)) continue;
+    if (criteria.minLength !== undefined && bytes.length < criteria.minLength) continue;
+    if (criteria.test !== undefined && !criteria.test(output, bytes)) continue;
+    const spaced = magic.toUpperCase().replace(/(..)/g, '$1 ').trim();
+    return {
+      label: `contains ${criteria.formatName ?? op.name} data`,
+      detail:
+        `The decoded bytes begin with ${spaced}, the signature for ${op.name}. Finding a known ` +
+        `format inside the result is strong evidence this layer was decoded correctly.`,
+      weight: 0.95,
+    };
   }
 
   const signature = matchSignature(bytes);
@@ -285,19 +289,34 @@ function scoreOutput(
   return { score: Math.min(primary + bonus, 1), evidence };
 }
 
-export async function detect(input: string): Promise<Candidate[]> {
+export async function detect(input: string, inputIsText = false): Promise<Candidate[]> {
   if (input.trim().length === 0) return [];
 
-  const m = measure(input);
+  const original = measure(input);
   const candidates: Candidate[] = [];
 
   for (const op of detectableOperations()) {
+    const source = jsonInput(original.text, op.id, inputIsText);
+    const m = source === original.text ? original : measure(source);
     const criteriaEvidence = passesCriteria(op, m);
     if (!criteriaEvidence) continue;
 
+    let step = stepFor(op);
+    let format = op.detection?.formatName ?? op.name.replace(/^From /, '');
+
+    if (op.id === 'from-base64') {
+      const hasStd = /[+/]/.test(m.text);
+      const hasUrl = /[-_]/.test(m.text);
+      if (hasStd && hasUrl) continue;
+      if (hasUrl) {
+        step = stepFor(op, { Alphabet: B64_URL_ALPHABET });
+        format = 'Base64url';
+      }
+    }
+
     let output: string;
     try {
-      output = await Promise.resolve(op.run(m.text, op.args));
+      output = await Promise.resolve(op.run(m.text, step.args));
     } catch {
       continue;
     }
@@ -312,11 +331,11 @@ export async function detect(input: string): Promise<Candidate[]> {
 
     candidates.push({
       id: op.id,
-      format: op.detection?.formatName ?? op.name.replace(/^From /, ''),
+      format,
       confidence,
       evidence: [...criteriaEvidence, ...outputEvidence],
       preview: previewText(output),
-      steps: [stepFor(op)],
+      steps: [step],
     });
   }
 
@@ -324,7 +343,7 @@ export async function detect(input: string): Promise<Candidate[]> {
   candidates.sort((a, b) => b.confidence - a.confidence);
 
   if ((candidates[0]?.confidence ?? 0) < 0.55) {
-    candidates.push(...shortCandidates(m.text), ...bruteForce(m.text));
+    candidates.push(...shortCandidates(original.text), ...bruteForce(original.text));
     candidates.sort((a, b) => b.confidence - a.confidence);
   }
 

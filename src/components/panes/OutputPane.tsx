@@ -1,23 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { asBytes, bytesToLatin1, bytesToText, formatBytes, hexdumpOf, imageMime, matchSignature } from '../../engine';
+import { asBytes, bytesToLatin1, bytesToText, formatBytes, formatJson, hexdumpOf, imageMime, matchSignature } from '../../engine';
 import { Watermark } from '../layout/Watermark';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
 import { IconButton } from '../ui/primitives';
-import { JsonView } from '../result/JsonView';
+import { JsonView, MAX_HIGHLIGHT_CHARS } from '../result/JsonView';
 import { DetectionStrip } from './DetectionStrip';
 import { HashBand } from './HashBand';
 import { Pane } from './Pane';
 
-function formatJson(text: string): { json: boolean; pretty: string } {
+function jsonPreview(text: string): { json: boolean; pretty: string } {
   const trimmed = text.trim();
   if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
     return { json: false, pretty: text };
   }
   try {
-    return { json: true, pretty: JSON.stringify(JSON.parse(trimmed), null, 2) };
+    // Large previews already skip highlighting. Keep their original layout too.
+    if (text.length > MAX_HIGHLIGHT_CHARS) {
+      JSON.parse(trimmed);
+      return { json: true, pretty: text };
+    }
+    return { json: true, pretty: formatJson(trimmed, 2) };
   } catch {
     return { json: false, pretty: text };
   }
@@ -76,7 +81,7 @@ export function OutputPane() {
   }, [bytes, shown]);
 
   const { json, pretty } = useMemo(
-    () => (isImage ? { json: false, pretty: shown } : formatJson(shown)),
+    () => (isImage ? { json: false, pretty: shown } : jsonPreview(shown)),
     [isImage, shown],
   );
 

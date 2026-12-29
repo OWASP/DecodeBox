@@ -77,8 +77,10 @@ import { gostOperations } from './gost';
 import { provideRegistry } from './registryAccess';
 import type { Operation } from './types';
 import { asBytes, bytesToLatin1, toBytes, tryDecodeUtf8 } from '../core/bytes';
+import { JSON_FORMATTERS } from '../core/json';
 
 const READS_TEXT = new Set<string>([
+  ...JSON_FORMATTERS,
   'to-upper-case',
   'to-lower-case',
   'swap-case',
@@ -162,6 +164,8 @@ function asTextOperation(op: Operation): Operation {
       const keepBom = preserveBom && text !== null &&
         bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
       const encode = (value: string): string => {
+        // Re-encoding unchanged JSON would make detection report an extra layer after JWT Decode.
+        if (value === input && JSON_FORMATTERS.has(op.id)) return input;
         if (decodeInput && text === null && fitsInBytes(value)) return value;
         return asUtf8(keepBom ? '\ufeff' + value : value);
       };

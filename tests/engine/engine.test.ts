@@ -6,6 +6,7 @@ import {
   detect,
   listOperations,
   renderText,
+  terminusOf,
   toChain,
 } from '../../src/engine/index';
 import { identify } from '../../src/engine/detection/identify';
@@ -351,5 +352,39 @@ describe('brute force', () => {
   it('does not invent a key for input that is already explained', async () => {
     const candidates = await detect('The deployment failed twice last night and nobody noticed.');
     expect(candidates.find((c) => c.id === 'brute-xor')).toBeUndefined();
+  });
+
+  it('does not flag readable space-free text as XOR or enter a decode cycle', async () => {
+    const samples = [
+      'the-deployment-failed-twice-last-night-and-nobody-was-paged',
+      'TheDeploymentFailedTwiceLastNightAndNobodyWasPaged',
+      'certificate\ndeployment\nmonitoring\nproduction\neverything\nauthentication',
+    ];
+
+    for (const input of samples) {
+      const candidates = await detect(input);
+      expect(candidates.find((c) => c.id === 'brute-xor'), input).toBeUndefined();
+
+      const root = await autoDecode(input);
+      const chain = toChain(root);
+      expect(chain, input).toHaveLength(1);
+      expect(chain[0]?.output, input).toBe(input);
+      expect(terminusOf(root)?.reason, input).not.toBe('cycle');
+    }
+  });
+
+  it('still detects genuine single-byte XOR with key 0x20', async () => {
+    const plain = 'The quick brown fox jumps over the lazy dog, and the admin user logs in.';
+    const encoded = Array.from(plain)
+      .map((c) => String.fromCharCode(c.charCodeAt(0) ^ 0x20))
+      .join('');
+
+    const candidates = await detect(encoded);
+    const xor = candidates.find((c) => c.id === 'brute-xor');
+    expect(xor).toBeDefined();
+    expect(xor?.format).toContain('0x20');
+
+    const chain = toChain(await autoDecode(encoded));
+    expect(chain[chain.length - 1]?.output).toBe(plain);
   });
 });

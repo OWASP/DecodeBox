@@ -344,6 +344,9 @@ export function capabilities() {
  *
  * @returns Detached definitions with `id`, display `name`, `category`, `description`, `aliases`,
  * and argument definitions in `args`. Flow-control operations can also have `isFlowControl`.
+ * Codec operations can include an optional `codec` object with `directions` (`'encode'` and/or
+ * `'decode'`) and, when an argument selects the direction, an optional `directionArgument`
+ * (some codecs omit `directionArgument`).
  * Pass the selected `id` to {@link getOperation}, {@link executeOperation}, or a recipe step.
  * @example
  * ```js
@@ -361,7 +364,9 @@ export function listOperations() {
  * @param id - Exact, case-sensitive operation ID, such as `to-base`. For an alias or display
  * name, search the definitions from {@link listOperations} first.
  * @returns A detached definition, or `null` for an unknown ID. Each argument has a `name`, `type`,
- * and default `value`. It can also specify options, numeric bounds, or toggle formats.
+ * and default `value`. It can also specify options, numeric bounds, or toggle formats. Codec
+ * operations can include an optional `codec` object with `directions` and an optional
+ * `directionArgument` (omitted by single-mode codecs).
  * @example
  * ```js
  * const op = DecodeBox.getOperation("to-base");
@@ -455,7 +460,7 @@ export async function executeOperation(
  * @category Detection and analysis
  */
 export async function detect(input: Input) {
-  return engine.detect(inputOf(input));
+  return engine.detect(inputOf(input), typeof input === 'string');
 }
 /**
  * Follow likely encodings automatically. Use the returned layers to trace how a value was decoded.
@@ -476,7 +481,7 @@ export async function detect(input: Input) {
  * @category Detection and analysis
  */
 export async function autoDecode(input: Input, opts?: Partial<AutoDecodeOptions>) {
-  return engine.autoDecode(inputOf(input), options(opts, decodeBounds));
+  return engine.autoDecode(inputOf(input), options(opts, decodeBounds), typeof input === 'string');
 }
 /**
  * Recognize hash patterns, structured artefacts, or file signatures. Use this when you need

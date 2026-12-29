@@ -69,6 +69,20 @@ describe('text and encoding operations give the published answers', () => {
     expect(await text('abc=\r\ndef', 'from-quoted-printable')).toBe('abcdef');
   });
 
+  it('Quoted-printable refuses an escape cut short at the end of input', async () => {
+    expect(await refusal('abc=', 'from-quoted-printable')).toMatch(
+      /is not a valid quoted-printable escape/,
+    );
+    expect(await refusal('abc=4', 'from-quoted-printable')).toMatch(
+      /is not a valid quoted-printable escape/,
+    );
+    expect(await refusal('abc=4Z', 'from-quoted-printable')).toMatch(
+      /is not a valid quoted-printable escape/,
+    );
+    expect(await text('abc=41', 'from-quoted-printable')).toBe('abcA');
+    expect(await text('abc=\r\n', 'from-quoted-printable')).toBe('abc');
+  });
+
   it('UUencode writes the standard body and reads it back', async () => {
     const encoded = await text('Cat', 'to-uuencode');
     expect(encoded).toContain('#0V%T');
@@ -165,6 +179,30 @@ describe('text and encoding operations give the published answers', () => {
   it('text encodings round-trip non-ASCII text', async () => {
     expect(await roundTrip('Grüße ✓', 'encode-text', 'decode-text')).toBe('Grüße ✓');
     expect(await roundTrip('Grüße', ['encode-text', { Encoding: 'UTF-16LE' }], ['decode-text', { Encoding: 'UTF-16LE' }])).toBe('Grüße');
+  });
+
+  describe.each([
+    ['Little-endian', '41 00', '41', '41'],
+    ['Little-endian', 'ff fe 41 00', 'ef bb bf 41', '41'],
+    ['Little-endian', 'ff fe ff fe 41 00', 'ef bb bf ef bb bf 41', 'ef bb bf 41'],
+    ['Big-endian', '00 41', '41', '41'],
+    ['Big-endian', 'fe ff 00 41', 'ef bb bf 41', '41'],
+    ['Big-endian', 'fe ff fe ff 00 41', 'ef bb bf ef bb bf 41', 'ef bb bf 41'],
+  ])('%s UTF-16 input %s', (order, input, kept, removed) => {
+    it.each([
+      [false, kept],
+      [true, removed],
+    ])('decodes with BOM removal set to %s', async (remove, expected) => {
+      const args = { 'Byte order': order, 'Remove the byte order mark': remove };
+      expect(await bytesOut(input, 'from-hex', ['from-utf16le', args], 'to-hex')).toBe(expected);
+    });
+  });
+
+  it('From UTF-16LE drops a trailing byte and rejects empty decoded text', async () => {
+    expect(await bytesOut('ff fe 41 00 42', 'from-hex', 'from-utf16le', 'to-hex')).toBe('41');
+    for (const input of ['', '41', 'ff fe']) {
+      expect(await refusal(input, 'from-hex', 'from-utf16le')).toBe('No UTF-16 text found.');
+    }
   });
 
   it('Braille and case-insensitive regex do their conversions', async () => {
@@ -289,6 +327,21 @@ describe('bitwise operations change exactly the bits they should', () => {
     expect(toHex(await bytesOut(fromHex('41'), 'not', 'not'))).toBe('41');
     expect(toHex(await bytesOut(fromHex('80'), ['bit-rotate', { Amount: 1, Direction: 'Left' }]))).toBe('01');
     expect(toHex(await bytesOut(fromHex('01'), ['bit-rotate', { Amount: 1, Direction: 'Right' }]))).toBe('80');
+  });
+});
+
+describe('TCP/IP checksum folds every end-around carry', () => {
+  it('folds a carry produced by the first fold', async () => {
+    expect(await text('ffffffff0001', 'from-hex', 'tcp-ip-checksum')).toBe('fffe');
+  });
+
+  it('pads an odd final byte and complements an all-ones sum', async () => {
+    expect(await text('010203', 'from-hex', 'tcp-ip-checksum')).toBe('fbfd');
+    expect(await text('ffff', 'from-hex', 'tcp-ip-checksum')).toBe('0000');
+  });
+
+  it('keeps folding sums above 2^31 without signed truncation', async () => {
+    expect(await text('ff'.repeat(130563), 'from-hex', 'tcp-ip-checksum')).toBe('00ff');
   });
 });
 
@@ -580,6 +633,17 @@ describe('file-format parsers read real structures', () => {
       '00000000 4000 3800 0000 4000 0000 0000',
   );
 
+  const elfHeader = (is64: boolean, little: boolean, entry: bigint): string => {
+    const bytes = new Uint8Array(is64 ? 64 : 52);
+    bytes.set([0x7f, 0x45, 0x4c, 0x46, is64 ? 2 : 1, little ? 1 : 2, 1], 0);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(16, 2, little);
+    view.setUint16(18, 0x3e, little);
+    if (is64) view.setBigUint64(24, entry, little);
+    else view.setUint32(24, Number(entry), little);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  };
+
   const dosHeader = Array.from({ length: 0x40 }, (_, i) =>
     i === 0 ? '4d' : i === 1 ? '5a' : i === 0x3c ? '40' : '00',
   ).join('');
@@ -606,6 +670,39 @@ describe('file-format parsers read real structures', () => {
     const report = renderText(await bytesOut(elf, 'parse-elf'));
     for (const fact of ['64-bit', 'little', 'executable', 'x86-64', '0x401000']) {
       expect(report).toContain(fact);
+    }
+  });
+
+  it('Parse ELF header keeps the full 64-bit entry point in both byte orders', async () => {
+    for (const little of [true, false]) {
+      for (const entry of [0x140001234n, 0x20000000000001n]) {
+        const report = renderText(
+          await bytesOut(fromHex(elfHeader(true, little, entry)), 'parse-elf'),
+        );
+        expect(report).toContain(`Entry point:  0x${entry.toString(16)}`);
+      }
+    }
+  });
+
+  it('Parse ELF header keeps the 32-bit entry point unchanged', async () => {
+    for (const little of [true, false]) {
+      const report = renderText(
+        await bytesOut(fromHex(elfHeader(false, little, 0x08048000n)), 'parse-elf'),
+      );
+      expect(report).toContain('Class:        32-bit');
+      expect(report).toContain(`Endianness:   ${little ? 'little' : 'big'}`);
+      expect(report).toContain('Entry point:  0x8048000');
+    }
+  });
+
+  it('Parse ELF header refuses a truncated entry point field', async () => {
+    for (const is64 of [true, false]) {
+      const truncated = elfHeader(is64, true, is64 ? 0x140001234n : 0x08048000n).slice(
+        0,
+        (is64 ? 31 : 27) * 2,
+      );
+      const result = await bake(fromHex(truncated), recipe(['parse-elf']));
+      expect(result.error?.message).toMatch(/Truncated ELF header.*entry point/i);
     }
   });
 

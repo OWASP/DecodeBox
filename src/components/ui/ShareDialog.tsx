@@ -3,6 +3,7 @@ import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
 import { encodeShare, reviewShare, ShareTooLargeError, shareUrl } from '../../lib/share';
+import { findUnmarkedSecrets } from '../../lib/shareFindings';
 import { Button } from './primitives';
 import { Dialog } from './Dialog';
 
@@ -11,6 +12,7 @@ const LONG_URL = 2000;
 export function ShareDialog() {
   const steps = useStore((s) => s.steps);
   const input = useStore((s) => s.input);
+  const encoding = useStore((s) => s.inputEncoding);
   const operations = useStore((s) => s.operations);
   const setDialog = useStore((s) => s.setDialog);
 
@@ -31,12 +33,15 @@ export function ShareDialog() {
     };
   }, []);
 
-  const review = useMemo(() => reviewShare(steps, operations), [steps, operations]);
+  const review = useMemo(
+    () => reviewShare(steps, operations, findUnmarkedSecrets(steps)),
+    [steps, operations],
+  );
   const [approved, setApproved] = useState<typeof review>();
   const needsReview = review.size > 0 && approved !== review;
   const request = useMemo(
-    () => ({ steps, operations, input: includeInput ? input : undefined }),
-    [steps, operations, input, includeInput],
+    () => ({ steps, operations, input: includeInput ? { value: input, encoding } : undefined }),
+    [steps, operations, input, encoding, includeInput],
   );
   const [result, setResult] = useState<{ request: typeof request; url: string; error: string }>();
   // A result for an earlier request is stale: show and copy nothing until the new one arrives.
@@ -132,7 +137,6 @@ export function ShareDialog() {
           type="checkbox"
           checked={includeInput}
           onChange={(e) => setIncludeInput(e.target.checked)}
-          disabled={input.length === 0}
           className="mt-0.5 h-3.5 w-3.5 accent-(--accent)"
         />
         <span>
