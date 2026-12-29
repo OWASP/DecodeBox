@@ -6,19 +6,28 @@ import { Worker } from 'node:worker_threads';
 import pkg from './package.json' with { type: 'json' };
 import pin from './sdk.json' with { type: 'json' };
 
-const usage = 'Usage: decodebox analyse <file|-> --json [--timeout <seconds>]';
+const inputLimitMiB = 4;
+// The SDK does not expose this limit. The CLI tests probe it on each SDK update.
+const detectionLimitKiB = 512;
+
+const usage = `Usage: decodebox analyse <file|-> --json [--timeout <seconds>]
+       decodebox detect <file|-> --json [--timeout <seconds>]`;
 const help = `${usage}
 
-Analyse a file, or stdin with "-", and write one JSON report to stdout.
+Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report to stdout.
+  analyse  Report findings and indicator counts.
+  detect   Rank possible formats by confidence. Main measurements use up to
+           ${detectionLimitKiB} KiB from the start. Larger inputs set sampling.inputExceedsLimit.
+           Some checks use smaller samples or inspect the original input.
 
 Options:
   --json               Write the report as JSON (required).
-  --timeout <seconds>  Stop analysis after 1 to 99999 seconds (default 60).
+  --timeout <seconds>  Stop processing after 1 to 99999 seconds (default 60).
   --help               Show this help.
   --version            Show the CLI and SDK versions.
 
 Exit codes: 0 report written, 2 usage or input error,
-3 SDK, analysis, timeout or output failure, 4 report written but truncated.
+3 SDK, execution, timeout or output failure, 4 truncated report (analyse only).
 `;
 
 const sdkErrors = {
@@ -39,9 +48,10 @@ function command() {
   if (values.help) return { help: true };
   if (values.version) return { version: true };
   const seconds = values.timeout ?? '60';
-  if (positionals.length === 2 && positionals[0] === 'analyse' && values.json
+  const [name, source] = positionals;
+  if (positionals.length === 2 && (name === 'analyse' || name === 'detect') && values.json
     && /^[1-9][0-9]{0,4}$/.test(seconds)) {
-    return { source: positionals[1], seconds: Number(seconds) };
+    return { name, source, seconds: Number(seconds) };
   }
 }
 
@@ -79,20 +89,22 @@ async function main() {
   }
   if (!args) return fail(usage, 2);
 
-  const worker = new Worker(new URL('./analyse-worker.mjs', import.meta.url));
+  const worker = new Worker(new URL('./worker.mjs', import.meta.url));
   // once rejects on worker errors, including crashes while stdin is still open.
   const stopped = once(worker, 'exit').then(() => {
     throw Object.assign(new Error('Worker exited without a report'), { code: 'WORKER_EXIT' });
   });
-  let stream;
+  let stream, signal;
   try {
-    const [limit] = await Promise.race([stopped, once(worker, 'message')]);
+    const [sdkLimit] = await Promise.race([stopped, once(worker, 'message')]);
+    if (!Number.isSafeInteger(sdkLimit) || sdkLimit < 1) return fail('Invalid SDK input limit.', 3);
+    const limit = Math.min(sdkLimit, inputLimitMiB * 1024 * 1024);
     stream = args.source === '-' ? process.stdin : createReadStream(args.source);
     const input = await Promise.race([stopped, readInput(stream, limit)]);
     if (!input) return fail(`Input exceeds the ${limit} byte limit.`, 2);
 
-    const signal = AbortSignal.timeout(args.seconds * 1000);
-    worker.postMessage(input);
+    signal = AbortSignal.timeout(args.seconds * 1000);
+    worker.postMessage({ command: args.name, input, detectionLimitBytes: detectionLimitKiB * 1024 });
     const [report] = await Promise.race([stopped, once(worker, 'message', { signal })]);
     try {
       await write(JSON.stringify(report) + '\n');
@@ -105,8 +117,11 @@ async function main() {
       return fail(sdkErrors[error?.code] ?? 'DecodeBox SDK could not be loaded.', 3, error?.stack);
     }
     if (stream.errored) return fail(`Cannot read input (${stream.errored.code ?? 'unknown error'}).`, 2);
-    if (error?.name === 'AbortError') return fail(`Analysis timed out after ${args.seconds} s.`, 3);
-    return fail(`Analysis failed${error?.code ? ` (${error.code})` : ''}.`, 3, error?.stack);
+    const operation = args.name === 'detect' ? 'Detection' : 'Analysis';
+    if (signal?.aborted) return fail(`${operation} timed out after ${args.seconds} s.`, 3);
+    // Keep existing analysis diagnostics. Detection only reports the CLI's own worker code.
+    const code = args.name === 'analyse' || error?.code === 'WORKER_EXIT' ? error?.code : null;
+    return fail(`${operation} failed${code ? ` (${code})` : ''}.`, 3, error?.stack);
   } finally {
     stream?.destroy();
     await worker.terminate();

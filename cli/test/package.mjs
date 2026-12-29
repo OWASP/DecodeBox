@@ -27,19 +27,22 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
 
   const bin = join('node_modules', '.bin', 'decodebox');
   const [command, ...args] = process.platform === 'win32' ? ['cmd.exe', '/d', '/c', bin] : [bin];
-  const input = 'https://example.org';
-  writeFileSync(join(cwd, 'sample'), input);
   const env = { ...process.env, DECODEBOX_DEBUG: '' };
-  const analyse = (source, stdin = input) => spawnSync(
-    command, [...args, 'analyse', source, '--json'],
-    { cwd, env, input: stdin, encoding: 'utf8', timeout: 20_000 },
+  const invoke = (name, source, input = '') => spawnSync(
+    command, [...args, name, source, '--json'],
+    { cwd, env, input, encoding: 'utf8', timeout: 20_000 },
   );
-  const fromFile = analyse('sample');
-  assert.equal(fromFile.status, 0, fromFile.stderr);
-  assert.equal(JSON.parse(fromFile.stdout).indicatorCounts.url, 1);
-  const piped = analyse('-');
-  assert.equal(piped.status, 0, piped.stderr);
-  assert.equal(piped.stdout, fromFile.stdout);
+  function checkInputs(name, input) {
+    writeFileSync(join(cwd, 'sample'), input);
+    const file = invoke(name, 'sample');
+    const piped = invoke(name, '-', input);
+    assert.equal(file.status, 0, file.stderr);
+    assert.equal(piped.status, 0, piped.stderr);
+    assert.equal(file.stderr + piped.stderr, '');
+    assert.equal(piped.stdout, file.stdout);
+    return JSON.parse(file.stdout);
+  }
+  assert.equal(checkInputs('analyse', 'https://example.org').indicatorCounts.url, 1);
 
   const pkg = join(cwd, 'node_modules/decodebox-cli');
   for (const file of ['LICENSE', 'NOTICE', 'sdk.json']) {
@@ -52,6 +55,11 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
   assert.ok(sdk.capabilities().maxInputLength > 0);
   assert.deepEqual((await sdk.analyse('')).findings, []);
 
+  const encoded = 'SGVsbG8=';
+  const candidates = await sdk.detect(Buffer.from(encoded));
+  assert.deepEqual(checkInputs('detect', encoded).candidates,
+    candidates.map(({ id, confidence }) => ({ id, confidence })));
+
   // Exhaust the SDK node budget and check that the installed command keeps the partial report.
   let id = 0;
   function nested(depth) {
@@ -60,7 +68,7 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
     return Buffer.from(value).toString('base64');
   }
   const large = nested(4);
-  const partial = analyse('-', large);
+  const partial = invoke('analyse', '-', large);
   assert.equal(partial.status, 4, partial.stderr);
   const report = JSON.parse(partial.stdout);
   assert.equal(report.truncated, true);
@@ -69,8 +77,10 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
 
   appendFileSync(join(pkg, 'dist/decodebox.mjs'), '\n');
   await assert.rejects(loadSdk(), /SHA-256/);
-  const corrupt = analyse('-');
-  assert.equal(corrupt.status, 3);
-  assert.equal(corrupt.stdout, '');
-  assert.match(corrupt.stderr, /^DecodeBox SDK failed its integrity check\.\s*$/);
+  for (const name of ['analyse', 'detect']) {
+    const corrupt = invoke(name, '-');
+    assert.equal(corrupt.status, 3);
+    assert.equal(corrupt.stdout, '');
+    assert.match(corrupt.stderr, /^DecodeBox SDK failed its integrity check\.\s*$/);
+  }
 });

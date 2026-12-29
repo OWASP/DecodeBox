@@ -1,6 +1,6 @@
 # DecodeBox CLI
 
-Analyse one file or stdin locally with the public DecodeBox SDK. Requires Node 22.14+.
+Analyse data or detect possible formats locally with the public DecodeBox SDK. Requires Node 22.14+.
 The CLI has no npm dependencies, makes no network requests and does not use the web
 application's build.
 
@@ -12,12 +12,52 @@ Examples use a POSIX shell:
 decodebox analyse sample.b64 --json
 decodebox analyse - --json < sample.b64
 decodebox analyse sample.b64 --json --timeout 30
+decodebox detect sample.b64 --json
+decodebox detect - --json < sample.b64
+decodebox detect sample.b64 --json --timeout 30
 ```
 
 Use `-` for stdin. The CLI accepts files and stdin up to and including 4 MiB.
 Larger inputs exit with code 2.
 Empty input is valid. The command writes one JSON document to stdout and diagnostics
-to stderr. Example for a file containing `https://example.org`:
+to stderr. Each command versions its JSON schema independently.
+
+### Detection
+
+`detect` ranks possible formats. For a file containing `SGVsbG8=` without a trailing
+newline, the bundled SDK produces this report through the CLI:
+
+```json
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.4.0",
+  "buildId": "44cd2128bccb",
+  "sampling": {
+    "limitBytes": 524288,
+    "inputExceedsLimit": false
+  },
+  "candidates": [
+    { "id": "from-base64", "confidence": 0.6875 }
+  ]
+}
+```
+
+The CLI preserves the SDK's ordering and numeric confidence scores. Each candidate
+contains only its ID and confidence. Format labels can include recovered parameters,
+so the CLI omits them along with input, previews, decoded content, evidence and recipe
+steps. No matches (including empty input) produce `"candidates": []` and exit 0.
+
+The CLI passes all accepted bytes to the SDK. Its main detection measurements use
+up to the first 512 KiB (`sampling.limitBytes`). `sampling.inputExceedsLimit` is true
+only when the input is larger than that prefix. This comparison does not tell you
+which checks ran or guarantee full coverage. Some checks use smaller samples, others
+inspect the original input, and whitespace-only input can return before measurement.
+Exceeding the measurement limit still exits 0 on success.
+
+### Analysis
+
+`analyse` reports security findings and indicator counts. Example for a file containing
+`https://example.org`:
 
 ```json
 {
@@ -40,19 +80,21 @@ while reporting `truncated: false`. Newer SDK builds on `main` flag a layer
 that exceeds this scan limit. When `truncated` is true, the CLI still writes
 valid JSON to stdout and exits with code 4.
 
+### Exit codes and diagnostics
+
 | Exit | Meaning |
 | --- | --- |
-| 0 | Complete report, including any findings |
+| 0 | Successful report, including detection with no matches |
 | 2 | Invalid arguments, unreadable input or input over the size limit |
-| 3 | SDK verification, analysis, timeout or output failure |
-| 4 | The SDK truncated analysis. Read the partial JSON report on stdout |
+| 3 | SDK verification, execution, timeout or output failure |
+| 4 | The SDK truncated analysis (`analyse` only). Read the partial JSON report on stdout |
 
 `--timeout` accepts 1 to 99999 whole seconds (default 60). The timer starts after
-the CLI reads the input. Analysis runs in a worker so the CLI can stop even a
+the CLI reads the input. Both commands run in a worker so the CLI can stop even a
 synchronous SDK call. A timeout leaves stdout empty.
 
 By default, diagnostics omit arguments, input and decoded data. Set
-`DECODEBOX_DEBUG=1` for SDK and analysis stack traces, which may contain sensitive
+`DECODEBOX_DEBUG=1` for SDK and execution stack traces, which may contain sensitive
 details.
 
 When piping from another command, use `set -o pipefail`. If the producer fails,
@@ -109,7 +151,13 @@ if prompted. If checks are still missing, close and reopen the PR.
 3. From `cli/`, run `npm run snapshot` to fetch the archive, or
    `npm run snapshot -- --from /path/to/dist/sdk/decodebox.mjs` to use the trusted build.
    Both paths enforce an 8 MiB limit and verify the bytes before replacing the snapshot.
-4. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.
+4. The public SDK does not expose its detection measurement limit. The CLI tests
+   place an invalid Base64 byte just inside and outside the reported prefix to
+   catch changes. If the boundary moves, verify the tagged SDK's `MAX_DETECT_BYTES`
+   in `src/engine/detection/detect.ts` and update `detectionLimitKiB` in
+   `decodebox.mjs`, the tests and this README. Check that candidate IDs still
+   omit input fragments and recovered arguments.
+5. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.
 
 The weekly `npm run check:upstream` job emits a GitHub Actions warning with the
 pinned and observed SHA-256 digests if the archive changes. Fetch errors and

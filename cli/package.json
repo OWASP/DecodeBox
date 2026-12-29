@@ -2,7 +2,7 @@
   "name": "decodebox-cli",
   "private": true,
   "version": "0.1.0",
-  "description": "Local file and stdin analysis with the public OWASP DecodeBox SDK",
+  "description": "Local file and stdin analysis and format detection with the public OWASP DecodeBox SDK",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -18,7 +18,7 @@
   },
   "files": [
     "NOTICE",
-    "analyse-worker.mjs",
+    "worker.mjs",
     "decodebox.mjs",
     "sdk.json",
     "sdk.mjs",
