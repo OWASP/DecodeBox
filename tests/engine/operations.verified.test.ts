@@ -181,6 +181,30 @@ describe('text and encoding operations give the published answers', () => {
     expect(await roundTrip('Grüße', ['encode-text', { Encoding: 'UTF-16LE' }], ['decode-text', { Encoding: 'UTF-16LE' }])).toBe('Grüße');
   });
 
+  describe.each([
+    ['Little-endian', '41 00', '41', '41'],
+    ['Little-endian', 'ff fe 41 00', 'ef bb bf 41', '41'],
+    ['Little-endian', 'ff fe ff fe 41 00', 'ef bb bf ef bb bf 41', 'ef bb bf 41'],
+    ['Big-endian', '00 41', '41', '41'],
+    ['Big-endian', 'fe ff 00 41', 'ef bb bf 41', '41'],
+    ['Big-endian', 'fe ff fe ff 00 41', 'ef bb bf ef bb bf 41', 'ef bb bf 41'],
+  ])('%s UTF-16 input %s', (order, input, kept, removed) => {
+    it.each([
+      [false, kept],
+      [true, removed],
+    ])('decodes with BOM removal set to %s', async (remove, expected) => {
+      const args = { 'Byte order': order, 'Remove the byte order mark': remove };
+      expect(await bytesOut(input, 'from-hex', ['from-utf16le', args], 'to-hex')).toBe(expected);
+    });
+  });
+
+  it('From UTF-16LE drops a trailing byte and rejects empty decoded text', async () => {
+    expect(await bytesOut('ff fe 41 00 42', 'from-hex', 'from-utf16le', 'to-hex')).toBe('41');
+    for (const input of ['', '41', 'ff fe']) {
+      expect(await refusal(input, 'from-hex', 'from-utf16le')).toBe('No UTF-16 text found.');
+    }
+  });
+
   it('Braille and case-insensitive regex do their conversions', async () => {
     const braille = await text('hello', 'to-braille');
     expect(braille).not.toBe('hello');
