@@ -306,6 +306,21 @@ describe('bitwise operations change exactly the bits they should', () => {
   });
 });
 
+describe('TCP/IP checksum folds every end-around carry', () => {
+  it('folds a carry produced by the first fold', async () => {
+    expect(await text('ffffffff0001', 'from-hex', 'tcp-ip-checksum')).toBe('fffe');
+  });
+
+  it('pads an odd final byte and complements an all-ones sum', async () => {
+    expect(await text('010203', 'from-hex', 'tcp-ip-checksum')).toBe('fbfd');
+    expect(await text('ffff', 'from-hex', 'tcp-ip-checksum')).toBe('0000');
+  });
+
+  it('keeps folding sums above 2^31 without signed truncation', async () => {
+    expect(await text('ff'.repeat(130563), 'from-hex', 'tcp-ip-checksum')).toBe('00ff');
+  });
+});
+
 describe('compression follows the zlib and deflate formats', () => {
   it('inflates known streams', async () => {
     expect(renderText(await bytesOut(fromHex('789ccb48cdc9c90700062c0215'), 'zlib-inflate'))).toBe('hello');

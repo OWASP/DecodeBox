@@ -460,8 +460,10 @@ export const checksumOperations: Operation[] = [
       for (let i = 0; i < bytes.length; i++) {
         sum += i % 2 === 0 ? bytes[i]! << 8 : bytes[i]!;
       }
-      sum = (sum >> 16) + (sum & 0xffff);
-      return ((0xffff - sum) & 0xffff).toString(16).padStart(4, '0');
+      while (sum > 0xffff) {
+        sum = (sum % 0x10000) + Math.floor(sum / 0x10000);
+      }
+      return ((~sum) & 0xffff).toString(16).padStart(4, '0');
     },
   },
   {
