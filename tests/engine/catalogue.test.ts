@@ -510,6 +510,14 @@ describe('checksums', () => {
     expect(decimal).toContain('Checksum: 3');
     expect(decimal).toContain('79927398713');
 
+    const single = await run('1', 'luhn-checksum');
+    expect(single).toContain('Checksum: 8');
+    expect(single).toContain('Checked data: 18');
+
+    const zero = await run('0', 'luhn-checksum');
+    expect(zero).toContain('Checksum: 0');
+    expect(zero).toContain('Checked data: 00');
+
     const hex = await run('a', ['luhn-checksum', { Radix: 16 }]);
     expect(hex).toContain('Checksum: b');
     expect(hex).toContain('ab');
