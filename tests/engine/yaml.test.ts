@@ -110,7 +110,7 @@ describe('YAML to JSON', () => {
   });
 
   it('reads literal and folded block scalars', async () => {
-    const yaml = ['literal: |', '  line one', '  line two', 'folded: >', '  one', '  two'].join(
+    const yaml = ['literal: |', '  line one', '  line two', 'folded: >', '  one', '  two', ''].join(
       '\n',
     );
     expect(await toJson(yaml)).toEqual({ literal: 'line one\nline two\n', folded: 'one two\n' });
@@ -153,6 +153,21 @@ describe('YAML to JSON', () => {
     const block = [`k: ${header}`, '  a', '  b', '', ''].join('\n');
     expect(await toJson(`${block}\nnext: 1`)).toEqual({ k: text, next: 1 });
     expect(await toJson(`${block}\n`)).toEqual({ k: text });
+  });
+
+  it.each([
+    ['|', '  hi', 'hi'],
+    ['|', '  hi\n', 'hi\n'],
+    ['|', '  hi\n  ', 'hi\n'],
+    ['|-', '  hi\n', 'hi'],
+    ['|+', '  hi', 'hi'],
+    ['|+', '  hi\n', 'hi\n'],
+    ['|+', '  hi\n  ', 'hi\n'],
+    ['|+', '  hi\n  \n', 'hi\n\n'],
+    ['>', '  hi\n  you', 'hi you'],
+    ['>+', '  hi\n  you\n  ', 'hi you\n'],
+  ])('reads a %s block at the end of the file: %j', async (header, body, text) => {
+    expect(await toJson(`a: ${header}\n${body}`)).toEqual({ a: text });
   });
 
   it('ends a block at the next key, list item or document', async () => {

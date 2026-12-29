@@ -9,7 +9,7 @@ interface Line {
   text: string;
   number: number;
   /** The text of the block scalar this line opens, without its indentation. */
-  block: string[];
+  block: string;
 }
 
 function stripComment(text: string): string {
@@ -51,14 +51,17 @@ function readBlock(raws: string[], from: number, text: string, outer: number): s
 
 function readLines(source: string): Line[] {
   const lines: Line[] = [];
-  const raws = source.replace(/\r?\n$/, '').split(/\r?\n/);
+  const raws = source.split(/\r?\n/);
   for (let i = 0; i < raws.length; i++) {
     const text = stripComment(raws[i]!).trimEnd();
     if (text.length === 0) continue;
     const indent = text.length - text.trimStart().length;
-    const block = readBlock(raws, i + 1, text.trim(), indent);
-    lines.push({ indent, text, number: i + 1, block });
-    i += block.length;
+    const number = i + 1;
+    const body = readBlock(raws, number, text.trim(), indent);
+    i += body.length;
+    // Every line ends in a line break, except the last one in the file.
+    const block = body.join('\n') + (body.length > 0 && i + 1 < raws.length ? '\n' : '');
+    lines.push({ indent, text, number, block });
   }
   return lines;
 }
@@ -192,19 +195,19 @@ function parseFlow(text: string, line: number): Json {
   return result;
 }
 
-function blockScalar(body: string[], header: string): string {
-  let end = body.length;
-  while (end > 0 && body[end - 1] === '') end--;
+function blockScalar(block: string, header: string): string {
+  let end = block.length;
+  while (block[end - 1] === '\n') end--;
 
-  let text = body.slice(0, end).join('\n');
+  let text = block.slice(0, end);
   if (header.startsWith('>')) {
     // A single line break folds to a space and a longer run loses one, except beside indented lines.
     text = text.replace(/\n(?<=^\S.*\n)(\n*)(?=\S)/gm, (_, blank: string) => blank || ' ');
   }
 
   if (header.includes('-')) return text;
-  const last = end > 0 ? '\n' : '';
-  return text + last + (header.includes('+') ? '\n'.repeat(body.length - end) : '');
+  if (header.includes('+')) return text + block.slice(end);
+  return end > 0 ? text + block.slice(end, end + 1) : '';
 }
 
 function splitKey(text: string): [string, string] | null {
