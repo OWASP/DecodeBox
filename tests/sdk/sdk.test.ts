@@ -150,6 +150,17 @@ describe('public SDK v1', () => {
     expect(JSON.parse(renderText(await sdk.executeOperation('php-deserialize', 's:4:"😀";')))).toBe(
       '😀',
     );
+    for (const [json, expected] of [
+      ['"é"', 's:2:"é";'],
+      ['"😀"', 's:4:"😀";'],
+      ['{"clé":"😀"}', 'a:1:{s:4:"clé";s:4:"😀";}'],
+    ] as const) {
+      const bytes = new TextEncoder().encode(json);
+      expect(renderText(await sdk.executeOperation('php-serialize', bytes))).toBe(expected);
+    }
+    await expect(sdk.executeOperation('php-deserialize', 's:1:"é";')).rejects.toThrow(
+      /Expected '"'/,
+    );
   });
 
   it('replays detected JSON exactly for both text and byte inputs', async () => {
