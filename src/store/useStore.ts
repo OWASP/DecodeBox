@@ -51,6 +51,8 @@ export interface RecipeDraft {
   base: string;
 }
 
+type RewrapPrompt = 'stale' | 'pending' | 'paused';
+
 interface State {
   input: string;
   inputFileName: string | null;
@@ -121,7 +123,7 @@ interface State {
   setSteps: (steps: RecipeStep[]) => void;
   clearRecipe: () => void;
   rewrapRecipe: () => void;
-  rewrapBlockers: RewrapBlocker[] | 'stale' | null;
+  rewrapBlockers: RewrapBlocker[] | RewrapPrompt | null;
   dismissRewrapBlockers: () => void;
   toggleFavourite: (opId: string) => void;
   setFolderExpanded: (name: string, open: boolean) => void;
@@ -241,6 +243,13 @@ function newStep(op: OperationDef): RecipeStep {
     args: op.args.map((a) => ({ ...a })),
     disabled: false,
   };
+}
+
+function rewrapPrompt({ bakeResult, baking, stale, pausedAt }: State): RewrapPrompt | null {
+  if (!bakeResult || bakeResult.error) return null;
+  if (baking) return 'pending';
+  if (stale) return 'stale';
+  return pausedAt !== null ? 'paused' : null;
 }
 
 let bakeToken = 0;
@@ -529,7 +538,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   rewrapRecipe: () => {
-    const { steps, bakeResult, operations, input, stale } = get();
+    const { steps, bakeResult, operations, input } = get();
     if (steps.length === 0) return;
 
     const result = rewrap(steps, operations, () =>
@@ -540,13 +549,13 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
 
-    const preview = bakeResult?.error ? null : bakeResult;
-    if (preview && stale) {
-      set({ rewrapBlockers: 'stale' });
+    const prompt = rewrapPrompt(get());
+    if (prompt) {
+      set({ rewrapBlockers: prompt });
       return;
     }
 
-    const payload = preview?.output ?? input;
+    const payload = bakeResult && !bakeResult.error ? bakeResult.output : input;
     const encoding = encodingFor(payload, get().inputEncoding);
     if (encoding !== get().inputEncoding) {
       write(ENCODING_KEY, encoding);
@@ -879,8 +888,9 @@ useStore.subscribe((state, previous) => {
     state.input !== previous.input || state.inputEncoding !== previous.inputEncoding;
   if (inputChanged) analysisToken += 1;
 
-  if (state.rewrapBlockers === 'stale' && state.bakeResult !== previous.bakeResult) {
-    state.dismissRewrapBlockers();
+  if (typeof state.rewrapBlockers === 'string') {
+    const prompt = rewrapPrompt(state);
+    if (prompt !== state.rewrapBlockers) useStore.setState({ rewrapBlockers: prompt });
   }
 
   if (!runsInvalidatedBy(state, previous)) return;

@@ -161,6 +161,38 @@ describe('Re-wrap', () => {
     await run('NDg2OQ==');
   });
 
+  it('updates the wait prompt at a breakpoint and clears it after the last step', async () => {
+    await act(async () => {
+      useStore.getState().setAutoBake(true);
+      await vi.waitFor(() => expect(useStore.getState().bakeResult?.output).toBe('4869'));
+    });
+    act(() => useStore.getState().addStep('to-hex'));
+    act(wrap);
+    expect(alert()?.textContent).toBe('Wait for the recipe to finish before using Re-wrap.');
+
+    const pausedPrompt = 'Use “Run one more step” until the recipe finishes, then Re-wrap.';
+    const waitForPause = async (index: number | null) => {
+      await act(async () => {
+        await vi.waitFor(() => expect(useStore.getState().pausedAt).toBe(index));
+      });
+    };
+    const step = () => container.querySelector<HTMLButtonElement>('button[aria-label="Run one more step"]')!.click();
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Pause before this step"]')!.click());
+    await waitForPause(0);
+    expect(alert()?.textContent).toBe(pausedPrompt);
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click());
+    expect(alert()).toBeNull();
+    act(wrap);
+    expect(alert()?.textContent).toBe(pausedPrompt);
+    act(step);
+    await waitForPause(1);
+    expect(alert()?.textContent).toBe(pausedPrompt);
+    act(step);
+    await waitForPause(null);
+    expect(useStore.getState().bakeResult?.output).toBe('34 38 36 39');
+    expect(alert()).toBeNull();
+  });
+
   it('inverts a recipe with no preview and keeps the input', () => {
     expect(useStore.getState()).toMatchObject({ bakeResult: null, stale: true });
     act(wrap);

@@ -534,9 +534,9 @@ export function Pipeline() {
             <Undo2 size={11} aria-hidden="true" className="mt-[3px] shrink-0" style={{ color: 'var(--amber)' }} />
             <div className="min-w-0 flex-1">
               <p dir="auto" className="text-micro font-medium text-text">
-                {rewrapBlockers === 'stale' ? t.recipe.rewrapStale : t.recipe.rewrapBlocked}
+                {Array.isArray(rewrapBlockers) ? t.recipe.rewrapBlocked : t.recipe.rewrapPrompt[rewrapBlockers]}
               </p>
-              {rewrapBlockers !== 'stale' && (
+              {Array.isArray(rewrapBlockers) && (
                 <ul className="mt-1 grid gap-0.5">
                   {rewrapBlockers.map((blocker) => (
                     <li key={`${blocker.position}-${blocker.opId}`} className="text-micro text-muted">

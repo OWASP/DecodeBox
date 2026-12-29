@@ -376,33 +376,69 @@ describe('Re-wrap', () => {
     useStore.setState({ steps: [], rewrapBlockers: null });
   });
 
-  it('preserves a stale preview and the edited recipe until the next run', async () => {
+  it.each(['stale', 'pending', 'paused'])('preserves a %s preview until completion', async (reason) => {
     const { addStep, setInput, runRecipe, rewrapRecipe } = useStore.getState();
     addStep('from-base64');
     setInput('NDg2OQ==', 'UTF-8', 'sample.txt');
-    await runRecipe();
+    const pending = reason === 'pending';
+    const paused = reason === 'paused';
+    if (pending) {
+      useStore.getState().setAutoBake(true);
+      await vi.waitFor(() => expect(useStore.getState().baking).toBe(false));
+    } else {
+      await runRecipe();
+    }
+    expect(useStore.getState().bakeResult?.output).toBe('4869');
     addStep('to-hex');
+    if (paused) {
+      useStore.getState().toggleBreakpoint(useStore.getState().steps[1]!.uid);
+      await runRecipe();
+    }
     const before = useStore.getState();
-    expect(before).toMatchObject({ stale: true, bakeResult: { output: '4869' } });
+    expect(before).toMatchObject({
+      stale: reason === 'stale', baking: pending, pausedAt: paused ? 1 : null, bakeResult: { output: '4869' },
+    });
 
     rewrapRecipe();
+    expect(useStore.getState().input).toBe('NDg2OQ==');
     rewrapRecipe();
     const blocked = useStore.getState();
     expect(blocked.input).toBe('NDg2OQ==');
     expect(blocked.steps).toBe(before.steps);
     expect(blocked.bakeResult).toBe(before.bakeResult);
-    expect(blocked).toEqual({ ...before, rewrapBlockers: 'stale' });
-    expect(engine.bake).toHaveBeenCalledTimes(1);
+    expect(blocked).toEqual({ ...before, rewrapBlockers: reason });
+    expect(engine.bake).toHaveBeenCalledTimes(reason === 'stale' ? 1 : 2);
 
-    await runRecipe();
+    if (pending) {
+      await vi.waitFor(() => expect(useStore.getState().baking).toBe(false));
+      useStore.getState().setAutoBake(false);
+    } else if (paused) {
+      await before.stepOnce();
+    } else {
+      await runRecipe();
+    }
+    expect(engine.bake).toHaveBeenCalledTimes(paused ? 3 : 2);
     expect(useStore.getState()).toMatchObject({
-      bakeResult: { output: '34 38 36 39' }, stale: false, rewrapBlockers: null,
+      bakeResult: { output: '34 38 36 39' }, stale: false, pausedAt: null, rewrapBlockers: null,
     });
     rewrapRecipe();
     expect(useStore.getState().input).toBe('34 38 36 39');
     expect(useStore.getState().steps.map((s) => s.opId)).toEqual(['from-hex', 'to-base64']);
     await runRecipe();
     expect(useStore.getState().bakeResult?.output).toBe('NDg2OQ==');
+  });
+
+  it('uses the input while the first run has no preview', async () => {
+    const { addStep, runRecipe, rewrapRecipe } = useStore.getState();
+    addStep('from-base64');
+    const finish = holdNextRun();
+    const run = runRecipe();
+    rewrapRecipe();
+    finish('OLD');
+    await run;
+    expect(useStore.getState()).toMatchObject({
+      input: 'hello', steps: [{ opId: 'to-base64' }], bakeResult: null, rewrapBlockers: null,
+    });
   });
 
   it('inverts a never-run recipe using the current input even when marked stale', () => {
