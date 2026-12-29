@@ -215,6 +215,17 @@ describe('analysis', () => {
     expect(result.root.children).toEqual([]);
   });
 
+  it('reports embedded-scan truncation only beyond 64 KiB and warns in the report', async () => {
+    const atLimit = await analyse('x'.repeat(64 * 1024), { maxDepth: 1 });
+    expect(atLimit.truncated).toBe(false);
+
+    const beyondLimit = await analyse('x'.repeat(64 * 1024 + 1), { maxDepth: 1 });
+    expect(beyondLimit.truncated).toBe(true);
+    expect(toMarkdown(beyondLimit)).toContain(
+      '> **Warning:** Analysis reached a limit; findings and indicators may be incomplete.',
+    );
+  });
+
   it('finds embedded payloads within the scan limit without reporting truncation', async () => {
     const result = await analyse('prefix!testbTRzaA==', { maxDepth: 1 });
 
