@@ -91,8 +91,13 @@ export {
   lastLayer,
 } from './detection/chain';
 export { toMarkdown, flatten } from './analysis/report';
-export { findInLayers, isValidQuery, DEFAULT_FIND_OPTIONS } from './analysis/find';
-export type { LayerMatch, FindOptions } from './analysis/find';
+export {
+  findInLayers,
+  findInLayersWithStatus,
+  isValidQuery,
+  DEFAULT_FIND_OPTIONS,
+} from './analysis/find';
+export type { LayerMatch, LayerSearchResult, FindOptions } from './analysis/find';
 export { explain } from './analysis/explain';
 export {
   entropyProfile,

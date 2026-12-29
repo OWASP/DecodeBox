@@ -334,6 +334,7 @@ export const t = {
     caseSensitive: 'Match case',
     caseHint: 'Match upper and lower case exactly',
     clear: 'Clear the search',
+    truncated: 'Some layers exceeded the 512 KiB search limit; matches beyond it may be missing.',
     badPattern: 'That is not a pattern this can compile.',
     none: 'Not found at any layer.',
     count: (hits: number, layers: number) =>

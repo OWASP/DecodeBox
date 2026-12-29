@@ -16,6 +16,11 @@ export interface LayerMatch {
   steps: RecipeStep[];
 }
 
+export interface LayerSearchResult {
+  matches: LayerMatch[];
+  truncated: boolean;
+}
+
 export interface FindOptions {
   caseSensitive: boolean;
   regex: boolean;
@@ -52,9 +57,10 @@ function searchNode(
   pattern: RegExp,
   options: FindOptions,
   remaining: number,
-): LayerMatch[] {
+): LayerSearchResult {
   const rendered = renderText(node.output);
-  const text = rendered.length > MAX_SCAN ? rendered.slice(0, MAX_SCAN) : rendered;
+  const truncated = rendered.length > MAX_SCAN;
+  const text = truncated ? rendered.slice(0, MAX_SCAN) : rendered;
   const found: LayerMatch[] = [];
 
   pattern.lastIndex = 0;
@@ -78,7 +84,30 @@ function searchNode(
     if (match[0].length === 0) pattern.lastIndex += 1;
   }
 
-  return found;
+  return { matches: found, truncated };
+}
+
+export function findInLayersWithStatus(
+  root: AnalysisNode,
+  query: string,
+  options: Partial<FindOptions> = {},
+): LayerSearchResult {
+  const opts = { ...DEFAULT_FIND_OPTIONS, ...options };
+  if (query.length === 0) return { matches: [], truncated: false };
+
+  const pattern = matcher(query, opts);
+  if (!pattern) return { matches: [], truncated: false };
+
+  const matches: LayerMatch[] = [];
+  let truncated = false;
+  for (const node of flatten(root).sort((a, b) => a.depth - b.depth)) {
+    if (matches.length >= opts.maxTotal) break;
+    const result = searchNode(node, pattern, opts, opts.maxTotal - matches.length);
+    matches.push(...result.matches);
+    truncated = truncated || result.truncated;
+  }
+
+  return { matches, truncated };
 }
 
 export function findInLayers(
@@ -86,19 +115,7 @@ export function findInLayers(
   query: string,
   options: Partial<FindOptions> = {},
 ): LayerMatch[] {
-  const opts = { ...DEFAULT_FIND_OPTIONS, ...options };
-  if (query.length === 0) return [];
-
-  const pattern = matcher(query, opts);
-  if (!pattern) return [];
-
-  const matches: LayerMatch[] = [];
-  for (const node of flatten(root).sort((a, b) => a.depth - b.depth)) {
-    if (matches.length >= opts.maxTotal) break;
-    matches.push(...searchNode(node, pattern, opts, opts.maxTotal - matches.length));
-  }
-
-  return matches;
+  return findInLayersWithStatus(root, query, options).matches;
 }
 
 export function isValidQuery(query: string, regex: boolean): boolean {
