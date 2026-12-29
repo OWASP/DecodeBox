@@ -227,10 +227,17 @@ describe('analysis', () => {
   });
 
   it('finds embedded payloads within the scan limit without reporting truncation', async () => {
-    const result = await analyse('prefix!testbTRzaA==', { maxDepth: 1 });
+    const embeddedSpy = vi.spyOn(embedded, 'findEmbeddedWithStatus');
 
-    expect(result.truncated).toBe(false);
-    expect(result.root.children[0]?.output).toBe('m4sh');
+    try {
+      const result = await analyse('prefix!testbTRzaA==', { maxDepth: 1 });
+
+      expect(result.truncated).toBe(false);
+      expect(result.root.children[0]?.output).toBe('m4sh');
+      expect(embeddedSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      embeddedSpy.mockRestore();
+    }
   });
 
   it('reports finding-scan truncation while still scanning indicators', async () => {
@@ -268,7 +275,7 @@ describe('analysis', () => {
 
   it('does not decode or scan embedded content at depth zero', async () => {
     const detectSpy = vi.spyOn(detection, 'detect');
-    const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
+    const embeddedSpy = vi.spyOn(embedded, 'findEmbeddedWithStatus');
 
     try {
       const result = await analyse('A'.repeat(64_000), { maxDepth: 0 });
@@ -307,7 +314,7 @@ describe('analysis', () => {
 
   it('does not decode or scan when the node budget is already exhausted', async () => {
     const detectSpy = vi.spyOn(detection, 'detect');
-    const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
+    const embeddedSpy = vi.spyOn(embedded, 'findEmbeddedWithStatus');
 
     try {
       const result = await analyse('A'.repeat(64_000), { maxNodes: 1 });
@@ -323,7 +330,7 @@ describe('analysis', () => {
   });
 
   it('does not scan embedded content after whole-payload decoding exhausts the node budget', async () => {
-    const embeddedSpy = vi.spyOn(embedded, 'findEmbedded');
+    const embeddedSpy = vi.spyOn(embedded, 'findEmbeddedWithStatus');
 
     try {
       const payload = Buffer.from('plain text').toString('base64');
