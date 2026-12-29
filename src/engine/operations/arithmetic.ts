@@ -519,8 +519,11 @@ export const arithmeticOperations: Operation[] = [
         input,
         ['Value a', 'Value b'],
       );
-      const [g, x, y] = egcd(parseBigInt(a, 'Value a'), parseBigInt(b, 'Value b'));
-      const gcd = g < 0n ? -g : g;
+      const [rawGcd, rawX, rawY] = egcd(parseBigInt(a, 'Value a'), parseBigInt(b, 'Value b'));
+      const negative = rawGcd < 0n;
+      const gcd = negative ? -rawGcd : rawGcd;
+      const x = negative ? -rawX : rawX;
+      const y = negative ? -rawY : rawY;
       return `gcd: ${gcd}\n\nBézout coefficients:\nx = ${x}\ny = ${y}`;
     },
   },
