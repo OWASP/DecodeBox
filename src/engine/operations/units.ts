@@ -17,7 +17,7 @@ const DISTANCE: Record<string, number> = {
   'Furlongs (fur)': 201.168,
   'Miles (mi)': 1609.344,
   'Leagues (lea)': 4828.032,
-  'Fathoms (ftm)': 1.853184,
+  'Fathoms (ftm)': 1.8288,
   Cables: 185.3184,
   'Nautical miles': 1853.184,
   'Cars (4m)': 4,

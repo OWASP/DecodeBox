@@ -266,6 +266,12 @@ describe('units and identifiers', () => {
       await run('1', ['convert-distance', { 'Input units': 'Miles (mi)', 'Output units': 'Metres (m)' }]),
     ).toBe('1609.344');
     expect(
+      await run('1', ['convert-distance', { 'Input units': 'Fathoms (ftm)', 'Output units': 'Feet (ft)' }]),
+    ).toBe('6');
+    expect(
+      await run('1', ['convert-distance', { 'Input units': 'Fathoms (ftm)', 'Output units': 'Metres (m)' }]),
+    ).toBe('1.8288');
+    expect(
       await run('1024', [
         'convert-data-units',
         { 'Input units': 'Bytes (B)', 'Output units': 'Kibibytes (KiB)' },
