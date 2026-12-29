@@ -319,7 +319,7 @@ function readElf(bytes: Uint8Array, wanted: string): string {
   const addr = (at: number): number =>
     is64 ? Number(view.getBigUint64(at, little)) : view.getUint32(at, little);
 
-  const entry = addr(is64 ? 24 : 24);
+  const entry = is64 ? view.getBigUint64(24, little) : BigInt(view.getUint32(24, little));
   const phoff = addr(is64 ? 32 : 28);
   const shoff = addr(is64 ? 40 : 32);
   const phentsize = u16(is64 ? 54 : 42);

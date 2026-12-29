@@ -633,6 +633,17 @@ describe('file-format parsers read real structures', () => {
       '00000000 4000 3800 0000 4000 0000 0000',
   );
 
+  const elfHeader = (is64: boolean, little: boolean, entry: bigint): string => {
+    const bytes = new Uint8Array(is64 ? 64 : 52);
+    bytes.set([0x7f, 0x45, 0x4c, 0x46, is64 ? 2 : 1, little ? 1 : 2, 1], 0);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(16, 2, little);
+    view.setUint16(18, 0x3e, little);
+    if (is64) view.setBigUint64(24, entry, little);
+    else view.setUint32(24, Number(entry), little);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  };
+
   const dosHeader = Array.from({ length: 0x40 }, (_, i) =>
     i === 0 ? '4d' : i === 1 ? '5a' : i === 0x3c ? '40' : '00',
   ).join('');
@@ -659,6 +670,39 @@ describe('file-format parsers read real structures', () => {
     const report = renderText(await bytesOut(elf, 'parse-elf'));
     for (const fact of ['64-bit', 'little', 'executable', 'x86-64', '0x401000']) {
       expect(report).toContain(fact);
+    }
+  });
+
+  it('Parse ELF header keeps the full 64-bit entry point in both byte orders', async () => {
+    for (const little of [true, false]) {
+      for (const entry of [0x140001234n, 0x20000000000001n]) {
+        const report = renderText(
+          await bytesOut(fromHex(elfHeader(true, little, entry)), 'parse-elf'),
+        );
+        expect(report).toContain(`Entry point:  0x${entry.toString(16)}`);
+      }
+    }
+  });
+
+  it('Parse ELF header keeps the 32-bit entry point unchanged', async () => {
+    for (const little of [true, false]) {
+      const report = renderText(
+        await bytesOut(fromHex(elfHeader(false, little, 0x08048000n)), 'parse-elf'),
+      );
+      expect(report).toContain('Class:        32-bit');
+      expect(report).toContain(`Endianness:   ${little ? 'little' : 'big'}`);
+      expect(report).toContain('Entry point:  0x8048000');
+    }
+  });
+
+  it('Parse ELF header refuses a truncated entry point field', async () => {
+    for (const is64 of [true, false]) {
+      const truncated = elfHeader(is64, true, is64 ? 0x140001234n : 0x08048000n).slice(
+        0,
+        (is64 ? 31 : 27) * 2,
+      );
+      const result = await bake(fromHex(truncated), recipe(['parse-elf']));
+      expect(result.error?.message).toMatch(/Truncated ELF header.*entry point/i);
     }
   });
 
