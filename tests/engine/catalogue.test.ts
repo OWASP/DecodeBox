@@ -476,6 +476,41 @@ describe('checksums', () => {
     ).toBe('cbf43926');
   });
 
+describe('arithmetic right shift', () => {
+  it('sign-extends every vacated bit', async () => {
+    const negative = [0xc0, 0xe0, 0xf0, 0xf8, 0xfc, 0xfe, 0xff];
+    const positive = [0x20, 0x10, 0x08, 0x04, 0x02, 0x01, 0x00];
+    for (let amount = 1; amount <= 7; amount++) {
+      const args = {
+        Amount: amount,
+        Direction: 'Right',
+        Type: 'Arithmetic shift',
+      };
+      expect(await run(byte(0x80), ['bit-shift', args])).toBe(
+        byte(negative[amount - 1]!),
+      );
+      expect(await run(byte(0x40), ['bit-shift', args])).toBe(
+        byte(positive[amount - 1]!),
+      );
+    }
+  });
+
+  it('keeps logical and left shifts unchanged', async () => {
+    expect(
+      await run(byte(0x80), [
+        'bit-shift',
+        { Amount: 2, Direction: 'Right', Type: 'Logical shift' },
+      ]),
+    ).toBe(byte(0x20));
+    expect(
+      await run(byte(0x41), [
+        'bit-shift',
+        { Amount: 1, Direction: 'Left', Type: 'Arithmetic shift' },
+      ]),
+    ).toBe(byte(0x82));
+  });
+});
+
   it('rejects a custom polynomial that is not hexadecimal', async () => {
     const result = await bake(
       CHECK,
