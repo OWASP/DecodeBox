@@ -56,6 +56,22 @@ describe('PHP serialization', () => {
       JSON.parse(value),
     );
   });
+
+  it('counts UTF-8 bytes rather than UTF-16 code units', async () => {
+    expect(await run('"é"', 'php-serialize')).toBe('s:2:"é";');
+    expect(await run('"😀"', 'php-serialize')).toBe('s:4:"😀";');
+    expect(await run('{"name":"café","emoji":"😀"}', 'php-serialize')).toBe(
+      'a:2:{s:4:"name";s:5:"café";s:5:"emoji";s:4:"😀";}',
+    );
+  });
+
+  it('reads UTF-8 byte lengths and round-trips non-ASCII text', async () => {
+    expect(JSON.parse(await run('s:2:"é";', 'php-deserialize'))).toBe('é');
+    expect(await run('s:4:"😀";', 'php-deserialize')).toBe('"😀"');
+    expect(
+      JSON.parse(await run('{"name":"café","emoji":"😀"}', 'php-serialize', 'php-deserialize')),
+    ).toEqual({ name: 'café', emoji: '😀' });
+  });
 });
 
 describe('Microsoft encoded script', () => {

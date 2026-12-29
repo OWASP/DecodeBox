@@ -144,6 +144,14 @@ describe('public SDK v1', () => {
     });
   });
 
+  it('measures PHP serialized text in UTF-8 bytes', async () => {
+    expect(renderText(await sdk.executeOperation('php-serialize', '"é"'))).toBe('s:2:"é";');
+    expect(renderText(await sdk.executeOperation('php-serialize', '"😀"'))).toBe('s:4:"😀";');
+    expect(JSON.parse(renderText(await sdk.executeOperation('php-deserialize', 's:4:"😀";')))).toBe(
+      '😀',
+    );
+  });
+
   it('replays detected JSON exactly for both text and byte inputs', async () => {
     for (const name of ['café', 'تهران', 'Ã©']) {
       const json = JSON.stringify({ name });
