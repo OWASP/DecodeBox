@@ -11,16 +11,18 @@ formats, `identify` recognizes signatures, and `autoDecode` follows a decoding c
 
 ## Working with result types
 
-TypeScript infers the result of each call. If your application needs a name for a result or
-an array element, derive it from the exported method. For example, with the module and its
-declarations saved in `sdk/`, you can define these application-local types.
+TypeScript infers the result of each call. Import exported types like `Analysis` directly from
+the module, or derive an application-local type from an exported method when a type is not
+exported separately. For example, with the module and its declarations saved in `sdk/`:
 
 ```ts
-import DecodeBox from "./sdk/decodebox.mjs";
+import DecodeBox, { type Analysis } from "./sdk/decodebox.mjs";
 
 type DetectionCandidate = Awaited<ReturnType<typeof DecodeBox.detect>>[number];
-type AnalysisReport = Awaited<ReturnType<typeof DecodeBox.analyse>>;
+
+const report: Analysis = await DecodeBox.analyse("SGVsbG8=");
 ```
 
 The method pages describe the fields you can read. The ES module also exports the types
-`Input`, `Arguments`, and `Step`, and the error class `DecodeBoxError`.
+`Input`, `Arguments`, `Step`, `Analysis`, `BakeResult`, `OperationDef`, `CodecDirection`, and
+`CodecMetadata`, and the error class `DecodeBoxError`.
