@@ -80,6 +80,24 @@ describe('CBOR', () => {
     expect(JSON.parse(await run(fromHex('fb3ff199999999999a'), 'cbor-decode'))).toBe(1.1);
   });
 
+  it('preserves 64-bit integers and rejects lengths that cannot be represented safely', async () => {
+    expect(JSON.parse(await run(fromHex('1b0020000000000001'), 'cbor-decode'))).toBe(
+      '9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('1b001fffffffffffff'), 'cbor-decode'))).toBe(
+      9007199254740991,
+    );
+    expect(JSON.parse(await run(fromHex('3b0020000000000000'), 'cbor-decode'))).toBe(
+      '-9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('3b001ffffffffffffe'), 'cbor-decode'))).toBe(
+      -9007199254740991,
+    );
+
+    const result = await bake(fromHex('5bffffffffffffffff'), recipe('cbor-decode'));
+    expect(result.error?.message).toMatch(/too large/);
+  });
+
   it('reads indefinite-length arrays and strings', async () => {
     expect(JSON.parse(await run(fromHex('9f018202039f0405ffff'), 'cbor-decode'))).toEqual([
       1,
@@ -126,6 +144,21 @@ describe('MessagePack', () => {
       JSON.stringify(JSON.parse(json), null, 2),
     );
   });
+
+  it('preserves unsafe signed and unsigned 64-bit integers', async () => {
+    expect(JSON.parse(await run(fromHex('cf0020000000000001'), 'from-messagepack'))).toBe(
+      '9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('d3ffdfffffffffffff'), 'from-messagepack'))).toBe(
+      '-9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('d3ffe0000000000001'), 'from-messagepack'))).toBe(
+      -9007199254740991,
+    );
+    expect(JSON.parse(await run(fromHex('cf001fffffffffffff'), 'from-messagepack'))).toBe(
+      9007199254740991,
+    );
+  });
 });
 
 describe('BSON', () => {
@@ -140,6 +173,21 @@ describe('BSON', () => {
     expect(await run(json, 'bson-serialise', 'bson-deserialise')).toBe(
       JSON.stringify(JSON.parse(json), null, 2),
     );
+  });
+
+  it('preserves signed int64 and unsigned timestamp values beyond the safe range', async () => {
+    expect(
+      JSON.parse(await run(fromHex('10000000127800010000000000200000'), 'bson-deserialise')),
+    ).toEqual({ x: '9007199254740993' });
+    expect(
+      JSON.parse(await run(fromHex('10000000117800010000000000008000'), 'bson-deserialise')),
+    ).toEqual({ x: '9223372036854775809' });
+    expect(
+      JSON.parse(await run(fromHex('10000000127800ffffffffffffdfff00'), 'bson-deserialise')),
+    ).toEqual({ x: '-9007199254740993' });
+    expect(
+      JSON.parse(await run(fromHex('10000000127800010000000000e0ff00'), 'bson-deserialise')),
+    ).toEqual({ x: -9007199254740991 });
   });
 });
 
