@@ -338,7 +338,55 @@ describe('haversine', () => {
   });
 });
 
-describe('JSON number precision', () => {
+
+  describe('defang mid-line urls', () => { it('defangs http and https in the middle of a line', () => {
+    expect(run('defang', 'Visit https://evil.example/payload')).toBe(
+      'Visit hxxps[://]evil[.]example/payload',
+    );
+    expect(
+      run('defang', 'See http://a.example and https://b.example now'),
+    ).toBe('See hxxp[://]a[.]example and hxxps[://]b[.]example now');
+    expect(run('defang', 'url=https://evil.example')).toBe(
+      'url=hxxps[://]evil[.]example',
+    );
+  });
+
+  it('does not change httpbin or plain http words', () => {
+    expect(run('defang', 'httpbin uses http and https words')).toBe(
+      'httpbin uses http and https words',
+    );
+  });
+
+  it('defangs mid-line urls with every bracket style', () => {
+    for (const [style, open, close] of [
+      ['Square', '[', ']'],
+      ['Round', '(', ')'],
+      ['Curly', '{', '}'],
+    ] as const) {
+      expect(
+        run('defang', 'Visit https://evil.example', {
+          'Bracket style': style,
+        }),
+      ).toBe(`Visit hxxps${open}://${close}evil${open}.${close}example`);
+    }
+    expect(run('defang', 'Visit https[://]evil.example')).toBe(
+      'Visit hxxps[://]evil[.]example',
+    );
+  });
+
+  it('keeps the http and separator toggles independent mid-line', () => {
+    expect(
+      run('defang', 'Visit https://evil.example', {
+        'Scheme separators': false,
+      }),
+    ).toBe('Visit hxxps://evil[.]example');
+    expect(
+      run('defang', 'Visit https://evil.example', {
+        'http and https': false,
+      }),
+    ).toBe('Visit https[://]evil[.]example');
+  });
+});describe('JSON number precision', () => {
   const ids = '[9223372036854775807,[-9223372036854775809,"9223372036854775807"]]';
   const input = `{"z": ${ids}, "a": 1.2300e+40}`;
 
