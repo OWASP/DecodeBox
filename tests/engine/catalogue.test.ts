@@ -392,6 +392,20 @@ describe('arithmetic and logic', () => {
     expect(gcd).toContain('y = 47');
   });
 
+  it('keeps the Bezout coefficients consistent with the gcd for negative inputs', async () => {
+    const cases: Array<[string, string, string, string, string]> = [
+      ['-2', '4', 'gcd: 2', 'x = -1', 'y = 0'],
+      ['-12', '-8', 'gcd: 4', 'x = -1', 'y = 1'],
+      ['0', '-4', 'gcd: 4', 'x = 0', 'y = -1'],
+    ];
+    for (const [a, b, gcd, x, y] of cases) {
+      const out = await run('', ['extended-gcd', { 'Value a': a, 'Value b': b }]);
+      expect(out).toContain(gcd);
+      expect(out).toContain(x);
+      expect(out).toContain(y);
+    }
+  });
+
   it('refuses a modular inverse that does not exist', async () => {
     const result = await bake(
       '',
