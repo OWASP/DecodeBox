@@ -4,7 +4,7 @@ import { getOperation } from '../operations';
 import { byteLength, previewText } from '../core/bytes';
 import { randomId } from '../core/uid';
 import { detect } from '../detection/detect';
-import { findEmbedded } from '../detection/embedded';
+import { findEmbeddedWithStatus } from '../detection/embedded';
 import type { AnalysisNode, AnalyseOptions } from './types';
 
 
@@ -184,10 +184,11 @@ async function walk(
    * while it works: the deadline is handed in, and checked again once the scan
    * has run, which also covers the empty result the loop body would skip (#99).
    */
-  const embedded = findEmbedded(node.output, 4, () => exhausted(budget));
+  const embeddedScan = findEmbeddedWithStatus(node.output, 4, () => exhausted(budget));
+  budget.truncated = budget.truncated || embeddedScan.truncated;
   if (exhausted(budget)) return;
 
-  for (const find of embedded) {
+  for (const find of embeddedScan.embedded) {
     if (exhausted(budget)) return;
     if (budget.seen.has(find.decoded)) continue;
 

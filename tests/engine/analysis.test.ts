@@ -208,6 +208,20 @@ describe('analysis', () => {
     );
   });
 
+  it('reports truncation when embedded scanning reaches its input limit', async () => {
+    const result = await analyse('x'.repeat(65533) + '!testbTRzaA==', { maxDepth: 1 });
+
+    expect(result.truncated).toBe(true);
+    expect(result.root.children).toEqual([]);
+  });
+
+  it('finds embedded payloads within the scan limit without reporting truncation', async () => {
+    const result = await analyse('prefix!testbTRzaA==', { maxDepth: 1 });
+
+    expect(result.truncated).toBe(false);
+    expect(result.root.children[0]?.output).toBe('m4sh');
+  });
+
   it('reports finding-scan truncation while still scanning indicators', async () => {
     const secret = 'AKIA1234567890123456';
     const result = await analyse('x'.repeat(128 * 1024) + `\n${secret}`);
