@@ -252,6 +252,28 @@ describe('byte and line sequences', () => {
     expect(values.every((v) => v >= 1 && v <= 6)).toBe(true);
   });
 
+  it('samples integer ranges wider than 2^32', async () => {
+    const wide = await run('', [
+      'pseudo-random-integer-generator',
+      { 'Number of integers': 20, 'Min value': 0, 'Max value': 5000000000 },
+    ]);
+    const values = wide.split(' ').map(Number);
+    expect(values).toHaveLength(20);
+    expect(values.every((v) => Number.isInteger(v) && v >= 0 && v <= 5000000000)).toBe(true);
+
+    const fullSafe = await run('', [
+      'pseudo-random-integer-generator',
+      {
+        'Number of integers': 10,
+        'Min value': -Number.MAX_SAFE_INTEGER,
+        'Max value': Number.MAX_SAFE_INTEGER,
+      },
+    ]);
+    const safeValues = fullSafe.split(' ').map(Number);
+    expect(safeValues).toHaveLength(10);
+    expect(safeValues.every((v) => Number.isSafeInteger(v))).toBe(true);
+  });
+
   it('generates the same filler text twice', async () => {
     const first = await run('', ['generate-lorem-ipsum', { Length: 2 }]);
     const second = await run('', ['generate-lorem-ipsum', { Length: 2 }]);
