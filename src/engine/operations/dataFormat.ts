@@ -641,7 +641,7 @@ export const dataFormatOperations: Operation[] = [
       const trimmed = bytes.length % 2 === 0 ? bytes : bytes.subarray(0, bytes.length - 1);
       const encoding =
         arg(args, 'Byte order', 'Little-endian') === 'Big-endian' ? 'utf-16be' : 'utf-16le';
-      let decoded = runtime.decoder(encoding).decode(trimmed);
+      let decoded = runtime.decoder(encoding, { ignoreBOM: true }).decode(trimmed);
       if (arg(args, 'Remove the byte order mark', true) && decoded.charCodeAt(0) === 0xfeff) {
         decoded = decoded.slice(1);
       }
