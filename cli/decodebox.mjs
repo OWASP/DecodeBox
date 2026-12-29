@@ -10,8 +10,15 @@ const inputLimitMiB = 4;
 // The SDK does not expose this limit. The CLI tests probe it on each SDK update.
 const detectionLimitKiB = 512;
 
+const operations = new Map([
+  ['analyse', 'Analysis'],
+  ['detect', 'Detection'],
+  ['identify', 'Identification'],
+]);
+
 const usage = `Usage: decodebox analyse <file|-> --json [--timeout <seconds>]
-       decodebox detect <file|-> --json [--timeout <seconds>]`;
+       decodebox detect <file|-> --json [--timeout <seconds>]
+       decodebox identify <file|-> --json [--timeout <seconds>]`;
 const help = `${usage}
 
 Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report to stdout.
@@ -19,6 +26,7 @@ Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report 
   detect   Rank possible formats by confidence. Main measurements use up to
            ${detectionLimitKiB} KiB from the start. Larger inputs set sampling.inputExceedsLimit.
            Some checks use smaller samples or inspect the original input.
+  identify Report possible file signatures, hash formats and structured artefacts.
 
 Options:
   --json               Write the report as JSON (required).
@@ -49,7 +57,7 @@ function command() {
   if (values.version) return { version: true };
   const seconds = values.timeout ?? '60';
   const [name, source] = positionals;
-  if (positionals.length === 2 && (name === 'analyse' || name === 'detect') && values.json
+  if (positionals.length === 2 && operations.has(name) && values.json
     && /^[1-9][0-9]{0,4}$/.test(seconds)) {
     return { name, source, seconds: Number(seconds) };
   }
@@ -111,15 +119,15 @@ async function main() {
     } catch {
       return fail('Cannot write report.', 3);
     }
-    return report.truncated ? 4 : 0;
+    return args.name === 'analyse' && report.truncated ? 4 : 0;
   } catch (error) {
     if (!stream) {
       return fail(sdkErrors[error?.code] ?? 'DecodeBox SDK could not be loaded.', 3, error?.stack);
     }
     if (stream.errored) return fail(`Cannot read input (${stream.errored.code ?? 'unknown error'}).`, 2);
-    const operation = args.name === 'detect' ? 'Detection' : 'Analysis';
+    const operation = operations.get(args.name);
     if (signal?.aborted) return fail(`${operation} timed out after ${args.seconds} s.`, 3);
-    // Keep existing analysis diagnostics. Detection only reports the CLI's own worker code.
+    // Preserve analysis diagnostics. Newer commands report only the worker exit code.
     const code = args.name === 'analyse' || error?.code === 'WORKER_EXIT' ? error?.code : null;
     return fail(`${operation} failed${code ? ` (${code})` : ''}.`, 3, error?.stack);
   } finally {
