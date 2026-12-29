@@ -30,6 +30,7 @@ const sdk = await loadSdk();
 const cli = join(built, 'decodebox.mjs');
 const analyse = ['analyse', '-', '--json'];
 const detect = ['detect', '-', '--json'];
+const identify = ['identify', '-', '--json'];
 const detectionLimit = 512 * 1024;
 const base64 = value => Buffer.from(value).toString('base64');
 
@@ -150,17 +151,85 @@ test('detect passes the full input to the SDK beyond the measurement prefix', ()
   assert.ok(report.candidates.some(c => c.id === 'ipv4-hexadecimal'));
 });
 
+test('identify matches the bundled SDK on files and stdin without exposing input or salts', async () => {
+  const file = join(temp, 'private-identify-file');
+  const hex = '0123456789abcdef0123456789abcdef';
+  const salt = 'PRIVATE_IDENTIFY_SALT';
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  for (const [value, firstMatch, minMatches = 1] of [
+    [png, 'PNG image'],
+    [hex, 'MD5', 2],
+    ['550e8400-e29b-41d4-a716-446655440000', 'UUID'],
+    [hex + ':' + salt, 'MD5 with a salt', 2],
+    [salt + ':' + hex, 'MD5 with a salt', 2],
+    [Buffer.from([0xff, 0x00, 0xfe]), undefined, 0],
+    ['', undefined, 0],
+    [' \t\n', undefined, 0],
+    ['abc', undefined, 0],
+  ]) {
+    const bytes = Buffer.from(value);
+    const result = await sdk.identify(bytes);
+    const matches = result?.matches.map(({ name, confidence }) => ({ name, confidence })) ?? [];
+    assert.equal(matches[0]?.name, firstMatch);
+    assert.ok(matches.length >= minMatches);
+    if (typeof value === 'string' && value.includes(salt)) {
+      assert.equal(result.matches[0].salt.value, salt);
+      assert.ok(result.matches[0].salt.note.includes(salt));
+    }
+    const expected = {
+      schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId, matches,
+    };
+    writeFileSync(file, bytes);
+    for (const run of [spawnCli(identify, bytes), spawnCli(['identify', file, '--json'])]) {
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.stderr, '');
+      assert.doesNotMatch(run.stdout, /PRIVATE_IDENTIFY_SALT|private-identify-file/);
+      assert.match(run.stdout, /^[^\n]+\n$/);
+      assert.deepEqual(JSON.parse(run.stdout), expected);
+    }
+  }
+});
+
+test('identify preserves ties, duplicates and low scores while projecting only public fields', () => {
+  const cwd = copyCli('identify-matches');
+  writeFileSync(join(cwd, 'sdk.mjs'), `export const loadSdk = () => ({
+    engineVersion: 'test', buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
+    identify: () => ({
+      summary: 'private summary', terminal: true, oneWay: true, truncated: true,
+      matches: [
+        { name: 'First', confidence: 0.8, reason: 'secret', context: 'private',
+          salt: { value: 'secret' }, preview: 'secret', decoded: 'secret' },
+        { name: 'Second', confidence: 0.8 },
+        { name: 'First', confidence: 0.8 },
+        { name: 'Third', confidence: 0 },
+      ],
+    }),
+  });`);
+  assert.deepEqual(run(identify, '', 0, { bin: join(cwd, 'decodebox.mjs') }), {
+    schemaVersion: 1, engineVersion: 'test', buildId: 'test',
+    matches: [
+      { name: 'First', confidence: 0.8 },
+      { name: 'Second', confidence: 0.8 },
+      { name: 'First', confidence: 0.8 },
+      { name: 'Third', confidence: 0 },
+    ],
+  });
+});
+
 test('rejects malformed commands and unreadable input without exposing arguments', () => {
   const dir = join(temp, 'private-dir');
   mkdirSync(dir);
   for (const args of [[], ['analyse', '-'], ['decode', '-', '--json'], [...analyse, 'extra'],
     ['detect', '-'], ['detect', '--json'], [...detect, '--timeout', '0'], [...detect, 'extra'],
+    ['identify', '-'], ['identify', '--json'], [...identify, '--timeout', '0'], [...identify, 'extra'],
     [...analyse, '--unknown'], [...analyse, '--timeout'], [...analyse, '--timeout', '0'],
     [...analyse, '--timeout', '1.5'], [...analyse, '--timeout', '100000'],
     ['analyse', dir, '--json']]) {
     assert.doesNotMatch(run(args, '', 2), /private-|Error:|\n {4}at /);
   }
   assert.match(run(['analyse', 'missing/private-file', '--json'], '', 2),
+    /^Cannot read input \(ENOENT\)\.\s*$/);
+  assert.match(run(['identify', 'missing/private-file', '--json'], '', 2),
     /^Cannot read input \(ENOENT\)\.\s*$/);
 });
 
@@ -169,6 +238,7 @@ test('prints help and version on stdout', () => {
   assert.equal(help.status, 0);
   assert.match(help.stdout, /^Usage: decodebox analyse/);
   assert.match(help.stdout, /decodebox detect/);
+  assert.match(help.stdout, /decodebox identify/);
   assert.ok(help.stdout.includes(`${detectionLimit / 1024} KiB`));
   assert.equal(help.stderr, '');
   const version = spawnCli(['--version']);
@@ -194,9 +264,23 @@ test('the byte limit applies to files and stdin and includes the exact boundary'
   assert.match(run(['analyse', file, '--json'], '', 2), /limit/i);
   assert.match(run(detect, oversized, 2), /limit/i);
   assert.match(run(['detect', file, '--json'], '', 2), /limit/i);
+  assert.match(run(identify, oversized, 2), /limit/i);
+  assert.match(run(['identify', file, '--json'], '', 2), /limit/i);
 });
 
-for (const args of [analyse, detect]) {
+test('identify passes the full input at the byte limit for both input sources', () => {
+  const limit = 4 * 1024 * 1024;
+  const uuid = '550e8400-e29b-41d4-a716-446655440000';
+  const input = Buffer.alloc(limit, ' ');
+  input.write(uuid, limit - uuid.length);
+  const file = join(temp, 'identify-at-limit');
+  writeFileSync(file, input);
+  const piped = run(identify, input);
+  assert.deepEqual(piped.matches, [{ name: 'UUID', confidence: 0.97 }]);
+  assert.deepEqual(run(['identify', file, '--json']), piped);
+});
+
+for (const args of [analyse, detect, identify]) {
   test(`${args[0]} reports a closed output pipe without a stack trace`, async () => {
     const child = spawn(process.execPath, [cli, ...args], { timeout: 10_000 });
     const diagnostic = text(child.stderr);
@@ -215,14 +299,14 @@ test('makes no network requests', () => {
     "net.Socket.prototype.connect = () => { throw Error('network'); };",
   );
   const input = base64('Visit https://example.org');
-  for (const args of [analyse, detect]) {
+  for (const args of [analyse, detect, identify]) {
     assert.deepEqual(run(args, input, 0, { node: ['--import', offline] }), run(args, input));
   }
 });
 
 test('explains a missing SDK build', () => {
   const bin = join(copyCli('unbuilt'), 'decodebox.mjs');
-  for (const args of [analyse, detect]) {
+  for (const args of [analyse, detect, identify]) {
     assert.match(run(args, '', 3, { bin }), /^DecodeBox SDK is missing\. Run npm run build/);
   }
 });
@@ -236,11 +320,12 @@ test('requires a valid SDK limit and enforces the smaller of the SDK and CLI lim
     });`);
   }
   setLimit(undefined);
-  for (const name of ['analyse', 'detect']) {
+  for (const name of ['analyse', 'detect', 'identify']) {
     assert.match(run([name, 'missing-file', '--json'], '', 3, { bin }), /Invalid SDK input limit/);
   }
   setLimit(3);
   assert.match(run(detect, 'abcd', 2, { bin }), /3 byte limit/);
+  assert.match(run(identify, 'abcd', 2, { bin }), /3 byte limit/);
   setLimit(8 * 1024 * 1024);
   assert.match(run(detect, Buffer.alloc(4194305), 2, { bin }), /4194304 byte limit/);
 });
@@ -249,10 +334,10 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
   const cwd = copyCli('fake');
   const bin = join(cwd, 'decodebox.mjs');
   const crash = "setImmediate(() => { throw Error('secret'); });";
-  function check(load, body, message, args = analyse) {
+  function check(load, body, message, args = analyse, engineVersion = 'test') {
     writeFileSync(join(cwd, 'sdk.mjs'), `export async function loadSdk() {
       ${load}
-      return { engineVersion: 'test', buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
+      return { engineVersion: ${JSON.stringify(engineVersion)}, buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
         ${args[0]}() { ${body} } };
     }`);
     assert.equal(run(args, 'input', 3, { bin }).trim(), message);
@@ -265,6 +350,23 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
   check('', "return [{ id: 'test', confidence: NaN }];", 'Detection failed.', detect);
   check('', "return [{ id: { secret: true }, confidence: 1 }];", 'Detection failed.', detect);
   check('', 'process.exit();', 'Detection failed (WORKER_EXIT).', detect);
+  check('', 'for (;;) {}', 'Identification timed out after 1 s.', [...identify, '--timeout', '1']);
+  check('', 'process.exit();', 'Identification failed (WORKER_EXIT).', identify);
+  for (const body of [
+    "throw Object.assign(Error('secret'), { code: 'private-data' });",
+    "throw Object.assign(Error('secret'), { name: 'AbortError' });",
+    'return undefined;',
+    'return { matches: [] };',
+    'return { matches: Array(1) };',
+    'return { matches: [null] };',
+    "return { matches: [{ name: ' ', confidence: 1 }] };",
+    "return { matches: [{ name: { secret: true }, confidence: 1 }] };",
+    ...['NaN', 'Infinity', '-0.1', '1.1', "'0.5'"].map(confidence =>
+      `return { matches: [{ name: 'Label', confidence: ${confidence} }] };`),
+  ]) {
+    check('', body, 'Identification failed.', identify);
+  }
+  check('', 'return null;', 'Identification failed.', identify, null);
   check('', 'process.exit();', 'Analysis failed (WORKER_EXIT).');
   check('', 'return new Promise(() => {});', 'Analysis failed (WORKER_EXIT).');
   check('', `${crash} return new Promise(() => {});`, 'Analysis failed.');

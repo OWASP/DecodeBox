@@ -1,6 +1,7 @@
 # DecodeBox CLI
 
-Analyse data or detect possible formats locally with the public DecodeBox SDK. Requires Node 22.14+.
+Analyse data, detect possible encodings or identify formats locally with the public DecodeBox SDK.
+Requires Node 22.14+.
 The CLI has no npm dependencies, makes no network requests and does not use the web
 application's build.
 
@@ -15,6 +16,8 @@ decodebox analyse sample.b64 --json --timeout 30
 decodebox detect sample.b64 --json
 decodebox detect - --json < sample.b64
 decodebox detect sample.b64 --json --timeout 30
+decodebox identify sample.png --json
+decodebox identify - --json < sample.png
 ```
 
 Use `-` for stdin. The CLI accepts files and stdin up to and including 4 MiB.
@@ -54,6 +57,34 @@ which checks ran or guarantee full coverage. Some checks use smaller samples, ot
 inspect the original input, and whitespace-only input can return before measurement.
 Exceeding the measurement limit still exits 0 on success.
 
+### Identification
+
+`identify` reports possible file signatures, hash formats and structured artefacts
+using the complete input bytes. For a PNG signature, the bundled SDK produces this
+report through the CLI.
+
+```json
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.4.0",
+  "buildId": "44cd2128bccb",
+  "matches": [
+    { "name": "PNG image", "confidence": 0.97 }
+  ]
+}
+```
+
+The CLI preserves SDK order and confidence values, including ambiguous matches.
+For example, `0123456789abcdef0123456789abcdef` is consistent with several hash
+formats. Names are SDK display labels. Each match includes only the name and
+confidence. The report omits input, previews, decoded content, salts and the SDK's
+explanatory fields. Format names can still reveal information about the input.
+
+No matches, including empty input, produce `"matches": []` and exit 0. The pinned SDK
+returns up to five matches and skips structured artefact checks for trimmed text
+longer than 8,192 JavaScript code units. File signature and hash checks use their
+own recognition rules. A match is a format hypothesis.
+
 ### Analysis
 
 `analyse` reports security findings and indicator counts. Example for a file containing
@@ -84,13 +115,13 @@ valid JSON to stdout and exits with code 4.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Successful report, including detection with no matches |
+| 0 | Successful report, including detection or identification with no matches |
 | 2 | Invalid arguments, unreadable input or input over the size limit |
 | 3 | SDK verification, execution, timeout or output failure |
 | 4 | The SDK truncated analysis (`analyse` only). Read the partial JSON report on stdout |
 
 `--timeout` accepts 1 to 99999 whole seconds (default 60). The timer starts after
-the CLI reads the input. Both commands run in a worker so the CLI can stop even a
+the CLI reads the input. All commands run in a worker so the CLI can stop even a
 synchronous SDK call. A timeout leaves stdout empty.
 
 By default, diagnostics omit arguments, input and decoded data. Set
@@ -157,7 +188,9 @@ if prompted. If checks are still missing, close and reopen the PR.
    in `src/engine/detection/detect.ts` and update `detectionLimitKiB` in
    `decodebox.mjs`, the tests and this README. Check that candidate IDs still
    omit input fragments and recovered arguments.
-5. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.
+5. Check that identification names still come from the SDK's format catalogue
+   and omit input fragments and recovered values.
+6. Run `npm test` and `npm pack`. Review the snapshot and pin in the same change.
 
 The weekly `npm run check:upstream` job emits a GitHub Actions warning with the
 pinned and observed SHA-256 digests if the archive changes. Fetch errors and

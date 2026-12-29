@@ -60,6 +60,14 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
   assert.deepEqual(checkInputs('detect', encoded).candidates,
     candidates.map(({ id, confidence }) => ({ id, confidence })));
 
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  const identification = await sdk.identify(png);
+  assert.equal(identification.matches[0].name, 'PNG image');
+  assert.deepEqual(checkInputs('identify', png), {
+    schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
+    matches: identification.matches.map(({ name, confidence }) => ({ name, confidence })),
+  });
+
   // Exhaust the SDK node budget and check that the installed command keeps the partial report.
   let id = 0;
   function nested(depth) {
@@ -77,7 +85,7 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
 
   appendFileSync(join(pkg, 'dist/decodebox.mjs'), '\n');
   await assert.rejects(loadSdk(), /SHA-256/);
-  for (const name of ['analyse', 'detect']) {
+  for (const name of ['analyse', 'detect', 'identify']) {
     const corrupt = invoke(name, '-');
     assert.equal(corrupt.status, 3);
     assert.equal(corrupt.stdout, '');
