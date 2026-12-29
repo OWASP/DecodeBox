@@ -524,6 +524,17 @@ describe('checksums', () => {
     expect(result.error?.message).toContain("'z'");
   });
 
+  it('computes Luhn check digits for decimal and radix-16 payloads', async () => {
+    expect(await run('7992739871', 'luhn-checksum')).toBe(
+      'Checksum: 3\nChecked data: 79927398713',
+    );
+    expect(await run('1', 'luhn-checksum')).toBe('Checksum: 8\nChecked data: 18');
+    expect(await run('0', 'luhn-checksum')).toBe('Checksum: 0\nChecked data: 00');
+    expect(await run('a', ['luhn-checksum', { Radix: 16 }])).toBe(
+      'Checksum: b\nChecked data: ab',
+    );
+  });
+
   it('XORs blocks together and round-trips a parity bit', async () => {
     expect(await run(byte(0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08), ['xor-checksum', { 'Block size': 4 }])).toBe(
       '0404040c',
