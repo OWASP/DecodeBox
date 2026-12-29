@@ -408,7 +408,7 @@ export const checksumOperations: Operation[] = [
         throw new OperationError('Radix must be a whole number between 2 and 36.');
       }
 
-      let even = false;
+      let even = true;
       let total = 0;
       for (const char of Array.from(input).reverse()) {
         let value = parseInt(char, radix);
@@ -423,7 +423,7 @@ export const checksumOperations: Operation[] = [
         total += value;
       }
 
-      const checksum = total % radix;
+      const checksum = (radix - (total % radix)) % radix;
       return `Checksum: ${checksum.toString(radix)}\nChecked data: ${input}${checksum.toString(radix)}`;
     },
   },
