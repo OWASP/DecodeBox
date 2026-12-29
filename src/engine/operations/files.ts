@@ -2,6 +2,7 @@ import { runtime } from '../runtime';
 import { checkSize } from '../runtime/limits';
 import { OperationError } from '../types';
 import { asBytes, bytesToLatin1, toBytes } from '../core/bytes';
+import { hasPeHeader } from '../core/signatures';
 import { arg, type Operation } from './types';
 
 
@@ -548,6 +549,13 @@ export const fileOperations: Operation[] = [
       formatName: 'PE executable',
       magic: '4d5a',
       minLength: 64,
+      test: (_text, bytes) =>
+        hasPeHeader(bytes)
+          ? {
+              label: 'valid PE header',
+              detail: 'The DOS header points to a valid PE\\0\\0 signature and COFF header.',
+            }
+          : null,
     },
   },
   {
