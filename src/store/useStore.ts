@@ -55,6 +55,7 @@ interface State {
   input: string;
   inputFileName: string | null;
   inputEncoding: string;
+  inputEpoch: number;
   steps: RecipeStep[];
   operations: OperationDef[];
   favourites: string[];
@@ -278,6 +279,7 @@ export const useStore = create<State>((set, get) => ({
   input: '',
   inputFileName: null,
   inputEncoding: read(ENCODING_KEY, 'UTF-8'),
+  inputEpoch: 0,
   steps: [],
   operations: [],
   favourites: read<string[]>(FAVOURITES_KEY, []),
@@ -332,6 +334,7 @@ export const useStore = create<State>((set, get) => ({
     set({
       input: value,
       inputFileName: fileName ?? null,
+      inputEpoch: get().inputEpoch + 1,
       suggestionDismissed: false,
       decodeDepth: DEFAULT_DECODE_DEPTH,
     });
@@ -367,6 +370,7 @@ export const useStore = create<State>((set, get) => ({
     set({
       input: '',
       inputFileName: null,
+      inputEpoch: get().inputEpoch + 1,
       decodeDepth: DEFAULT_DECODE_DEPTH,
       root: null,
       chain: [],
@@ -398,7 +402,7 @@ export const useStore = create<State>((set, get) => ({
     if (!shared) return;
 
     set({ steps: shared.steps, skippedShareSteps: shared.skipped });
-    if (shared.input !== undefined) set({ input: shared.input, inputFileName: null });
+    if (shared.input !== undefined) set({ input: shared.input, inputFileName: null, inputEpoch: get().inputEpoch + 1 });
     void get().runRecipe();
   },
 
@@ -547,6 +551,7 @@ export const useStore = create<State>((set, get) => ({
     set({
       input: payload,
       inputFileName: payload === input ? get().inputFileName : null,
+      inputEpoch: get().inputEpoch + 1,
       inputEncoding: encoding,
       steps: result.steps,
       skippedShareSteps: [],

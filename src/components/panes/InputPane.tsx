@@ -14,11 +14,13 @@ export function InputPane() {
   const input = useStore((s) => s.input);
   const fileName = useStore((s) => s.inputFileName);
   const inputEncoding = useStore((s) => s.inputEncoding);
+  const inputEpoch = useStore((s) => s.inputEpoch);
   const setInput = useStore((s) => s.setInput);
   const setInputEncoding = useStore((s) => s.setInputEncoding);
   const clearInput = useStore((s) => s.clearInput);
   const [dragging, setDragging] = useState(false);
-  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<{ message: string; epoch: number } | null>(null);
+  const visibleFileError = fileError && fileError.epoch === inputEpoch ? fileError.message : null;
   const fileInput = useRef<HTMLInputElement>(null);
   const loadRequestId = useRef(0);
 
@@ -41,15 +43,18 @@ export function InputPane() {
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
     const requestId = ++loadRequestId.current;
+    const startEpoch = useStore.getState().inputEpoch;
     setFileError(null);
     if (file.size > MAX_FILE_BYTES) {
-      setFileError(t.input.fileTooLarge(formatBytes(MAX_FILE_BYTES)));
+      setFileError({ message: t.input.fileTooLarge(formatBytes(MAX_FILE_BYTES)), epoch: startEpoch });
       if (fileInput.current) fileInput.current.value = '';
       return;
     }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (requestId !== loadRequestId.current) return;
+      if (requestId !== loadRequestId.current || useStore.getState().inputEpoch !== startEpoch) {
+        return;
+      }
       let text = '';
       const chunk = 8192;
       for (let i = 0; i < bytes.length; i += chunk) {
@@ -57,8 +62,10 @@ export function InputPane() {
       }
       setInput(text, 'Raw bytes', file.name);
     } catch {
-      if (requestId !== loadRequestId.current) return;
-      setFileError(t.input.fileReadError);
+      if (requestId !== loadRequestId.current || useStore.getState().inputEpoch !== startEpoch) {
+        return;
+      }
+      setFileError({ message: t.input.fileReadError, epoch: startEpoch });
     } finally {
       if (fileInput.current) fileInput.current.value = '';
     }
@@ -113,13 +120,13 @@ export function InputPane() {
         }}
         className="relative flex min-h-0 flex-1 flex-col"
       >
-        {fileError && (
+        {visibleFileError && (
           <p
             role="alert"
             className="shrink-0 border-b border-line px-3 py-1.5 text-micro"
             style={{ color: 'var(--amber)' }}
           >
-            {fileError}
+            {visibleFileError}
           </p>
         )}
         {fileName && (

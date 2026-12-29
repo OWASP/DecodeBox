@@ -7,6 +7,7 @@ import { formatBytes } from '../../../src/engine';
 import { t } from '../../../src/i18n/en';
 import { useStore } from '../../../src/store/useStore';
 import { InputPane, MAX_FILE_BYTES } from '../../../src/components/panes/InputPane';
+import { OutputPane } from '../../../src/components/panes/OutputPane';
 import { StatusBar } from '../../../src/components/layout/StatusBar';
 
 function mountInputPane() {
@@ -337,6 +338,116 @@ describe('InputPane resilience and memoization', () => {
       expect(container.querySelector('[role="alert"]')).toBeNull();
     } finally {
       cleanup(initial);
+    }
+  });
+
+  it('ignores pending file reads and clears obsolete alerts when To Input replaces input', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const initial = useStore.getState();
+
+    const deferred = <T,>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    try {
+      useStore.setState({
+        steps: [{ uid: 'step-1', opId: 'to-hex', args: [], disabled: false }],
+        bakeResult: {
+          output: 'hello',
+          outputType: 'text',
+          byteLength: 5,
+          durationMs: 1,
+          completedOperations: [],
+        },
+        inputEncoding: 'UTF-8',
+        inputFileName: 'initial.bin',
+      });
+
+      await act(() =>
+        root.render(
+          <>
+            <InputPane />
+            <OutputPane />
+          </>,
+        ),
+      );
+
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const toInputButton = container.querySelector<HTMLButtonElement>(
+        `[aria-label="${t.output.toInput}"]`,
+      )!;
+
+      // 1. Start a deferred read, then click To Input; late resolution must not overwrite output.
+      const pendingResolve = deferred<ArrayBuffer>();
+      const fileA = makeMockFile('slow.bin', 2, () => pendingResolve.promise);
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileA] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      act(() => {
+        toInputButton.click();
+      });
+      expect(useStore.getState()).toMatchObject({
+        input: 'hello',
+        inputEncoding: 'UTF-8',
+        inputFileName: null,
+      });
+
+      await act(async () => {
+        pendingResolve.resolve(new Uint8Array([0x5a, 0x5a]).buffer);
+        await pendingResolve.promise;
+      });
+      expect(useStore.getState()).toMatchObject({
+        input: 'hello',
+        inputEncoding: 'UTF-8',
+        inputFileName: null,
+      });
+
+      // 2. Show a file error alert, start another deferred read, click To Input, and reject late.
+      const oversized = makeMockFile('huge.bin', MAX_FILE_BYTES + 1, vi.fn());
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [oversized] });
+      await act(async () => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect(container.querySelector('[role="alert"]')).not.toBeNull();
+
+      const pendingReject = deferred<ArrayBuffer>();
+      const fileB = makeMockFile('broken.bin', 2, () => pendingReject.promise);
+      Object.defineProperty(fileInput, 'files', { configurable: true, value: [fileB] });
+      act(() => {
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      act(() => {
+        toInputButton.click();
+      });
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+
+      await act(async () => {
+        pendingReject.reject(new Error('late error'));
+        await pendingReject.promise.catch(() => {});
+      });
+
+      expect(useStore.getState()).toMatchObject({
+        input: 'hello',
+        inputEncoding: 'UTF-8',
+        inputFileName: null,
+      });
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      act(() => root.unmount());
+      useStore.setState(initial, true);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     }
   });
 });
