@@ -368,3 +368,78 @@ describe('Auto-run switched off while an automatic run is waiting', () => {
     expect(useStore.getState()).toMatchObject({ bakeResult: { output: 'NEW' }, stale: true });
   });
 });
+
+describe('Re-wrap', () => {
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof engine>('../../src/engine');
+    vi.mocked(engine.bake).mockImplementation(actual.bake);
+    useStore.setState({ steps: [], rewrapBlockers: null });
+  });
+
+  it('preserves a stale preview and the edited recipe until the next run', async () => {
+    const { addStep, setInput, runRecipe, rewrapRecipe } = useStore.getState();
+    addStep('from-base64');
+    setInput('NDg2OQ==', 'UTF-8', 'sample.txt');
+    await runRecipe();
+    addStep('to-hex');
+    const before = useStore.getState();
+    expect(before).toMatchObject({ stale: true, bakeResult: { output: '4869' } });
+
+    rewrapRecipe();
+    rewrapRecipe();
+    const blocked = useStore.getState();
+    expect(blocked.input).toBe('NDg2OQ==');
+    expect(blocked.steps).toBe(before.steps);
+    expect(blocked.bakeResult).toBe(before.bakeResult);
+    expect(blocked).toEqual({ ...before, rewrapBlockers: 'stale' });
+    expect(engine.bake).toHaveBeenCalledTimes(1);
+
+    await runRecipe();
+    expect(useStore.getState()).toMatchObject({
+      bakeResult: { output: '34 38 36 39' }, stale: false, rewrapBlockers: null,
+    });
+    rewrapRecipe();
+    expect(useStore.getState().input).toBe('34 38 36 39');
+    expect(useStore.getState().steps.map((s) => s.opId)).toEqual(['from-hex', 'to-base64']);
+    await runRecipe();
+    expect(useStore.getState().bakeResult?.output).toBe('NDg2OQ==');
+  });
+
+  it('inverts a never-run recipe using the current input even when marked stale', () => {
+    const { addStep, setInput, rewrapRecipe } = useStore.getState();
+    addStep('from-base64');
+    setInput('Hi');
+    expect(useStore.getState()).toMatchObject({ stale: true, bakeResult: null });
+
+    rewrapRecipe();
+    expect(useStore.getState()).toMatchObject({
+      input: 'Hi', steps: [{ opId: 'to-base64' }], rewrapBlockers: null,
+    });
+  });
+
+  it('guards an empty successful output after an input-only edit', async () => {
+    const { addStep, setInput, runRecipe, rewrapRecipe } = useStore.getState();
+    addStep('from-hex');
+    setInput('');
+    await runRecipe();
+    setInput('41');
+    rewrapRecipe();
+    expect(useStore.getState()).toMatchObject({
+      input: '41', stale: true, bakeResult: { output: '' }, rewrapBlockers: 'stale',
+    });
+  });
+
+  it('uses the input when the last run failed', async () => {
+    const { addStep, setInput, runRecipe, rewrapRecipe } = useStore.getState();
+    addStep('from-hex');
+    setInput('zz');
+    await runRecipe();
+    expect(useStore.getState().bakeResult?.error).toBeDefined();
+    useStore.setState({ stale: true });
+
+    rewrapRecipe();
+    expect(useStore.getState()).toMatchObject({
+      input: 'zz', steps: [{ opId: 'to-hex' }], rewrapBlockers: null,
+    });
+  });
+});

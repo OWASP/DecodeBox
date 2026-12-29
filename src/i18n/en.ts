@@ -109,6 +109,7 @@ export const t = {
     rewrapHint:
       'Runs the recipe backwards: the output becomes the input and every step is replaced by the one that undoes it. Edit a decoded payload, then put it back inside the layers it came from.',
     rewrapBlocked: 'This recipe cannot be run backwards.',
+    rewrapStale: 'Run the updated recipe before using Re-wrap.',
     dismiss: 'Dismiss',
     clearShort: 'clear',
     add: 'Add',

@@ -122,3 +122,64 @@ describe('leaving and returning', () => {
     expect(drag()).toBe(false);
   });
 });
+
+describe('Re-wrap', () => {
+  const wrap = () => container.querySelector<HTMLButtonElement>('button[aria-label="Re-wrap"]')!.click();
+  const alert = () => container.querySelector('[role="alert"]');
+  const run = async (output: string) => {
+    await act(async () => {
+      [...container.querySelectorAll('button')].find((b) => b.textContent === 'Run')!.click();
+      await vi.waitFor(() => expect(useStore.getState().bakeResult?.output).toBe(output));
+    });
+  };
+
+  beforeEach(() => {
+    act(() => {
+      useStore.getState().clearRecipe();
+      useStore.getState().addStep('from-base64');
+      useStore.getState().setInput('NDg2OQ==');
+    });
+  });
+
+  it('asks for a new run without changing the preview, then allows the round trip', async () => {
+    await run('4869');
+    act(() => useStore.getState().addStep('to-hex'));
+    const before = useStore.getState();
+
+    act(wrap);
+    expect(alert()?.textContent).toBe('Run the updated recipe before using Re-wrap.');
+    act(wrap);
+    expect(useStore.getState()).toMatchObject({ input: 'NDg2OQ==', stale: true });
+    expect(useStore.getState().steps).toBe(before.steps);
+    expect(useStore.getState().bakeResult).toBe(before.bakeResult);
+
+    await run('34 38 36 39');
+    expect(alert()).toBeNull();
+    act(wrap);
+    expect(useStore.getState().input).toBe('34 38 36 39');
+    expect(useStore.getState().steps.map((s) => s.opId)).toEqual(['from-hex', 'to-base64']);
+    await run('NDg2OQ==');
+  });
+
+  it('inverts a recipe with no preview and keeps the input', () => {
+    expect(useStore.getState()).toMatchObject({ bakeResult: null, stale: true });
+    act(wrap);
+    expect(alert()).toBeNull();
+    expect(useStore.getState()).toMatchObject({ input: 'NDg2OQ==', steps: [{ opId: 'to-base64' }] });
+  });
+
+  it('explains noninvertible steps first and ignores them once disabled', async () => {
+    await run('4869');
+    act(() => useStore.getState().addStep('sha-256'));
+    act(wrap);
+    expect(alert()?.textContent).toContain('This recipe cannot be run backwards.');
+    expect(alert()?.querySelector('li')?.textContent).toMatch(/^2\. SHA-256.*one-way by design/);
+
+    act(() => useStore.getState().toggleStep(useStore.getState().steps[1]!.uid));
+    expect(alert()).toBeNull();
+    act(wrap);
+    expect(alert()?.textContent).toContain('Run the updated recipe');
+    act(() => useStore.getState().clearInput());
+    expect(alert()).toBeNull();
+  });
+});

@@ -121,7 +121,7 @@ interface State {
   setSteps: (steps: RecipeStep[]) => void;
   clearRecipe: () => void;
   rewrapRecipe: () => void;
-  rewrapBlockers: RewrapBlocker[] | null;
+  rewrapBlockers: RewrapBlocker[] | 'stale' | null;
   dismissRewrapBlockers: () => void;
   toggleFavourite: (opId: string) => void;
   setFolderExpanded: (name: string, open: boolean) => void;
@@ -529,7 +529,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   rewrapRecipe: () => {
-    const { steps, bakeResult, operations, input } = get();
+    const { steps, bakeResult, operations, input, stale } = get();
     if (steps.length === 0) return;
 
     const result = rewrap(steps, operations, () =>
@@ -540,7 +540,13 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
 
-    const payload = bakeResult && !bakeResult.error ? bakeResult.output : input;
+    const preview = bakeResult?.error ? null : bakeResult;
+    if (preview && stale) {
+      set({ rewrapBlockers: 'stale' });
+      return;
+    }
+
+    const payload = preview?.output ?? input;
     const encoding = encodingFor(payload, get().inputEncoding);
     if (encoding !== get().inputEncoding) {
       write(ENCODING_KEY, encoding);
@@ -873,6 +879,10 @@ useStore.subscribe((state, previous) => {
     state.input !== previous.input || state.inputEncoding !== previous.inputEncoding;
   if (inputChanged) analysisToken += 1;
 
+  if (state.rewrapBlockers === 'stale' && state.bakeResult !== previous.bakeResult) {
+    state.dismissRewrapBlockers();
+  }
+
   if (!runsInvalidatedBy(state, previous)) return;
   bakeToken += 1;
 
@@ -886,6 +896,7 @@ useStore.subscribe((state, previous) => {
     ...(inputChanged ? { analysing: false } : {}),
     ...(empty || previousFailure ? { bakeResult: null, pausedAt: null } : {}),
     ...(empty ? { stale: false } : {}),
+    ...(state.steps !== previous.steps ? { rewrapBlockers: null } : {}),
     ...(settled ? { recipeDraft: null } : {}),
   });
 });
