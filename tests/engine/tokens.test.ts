@@ -36,6 +36,24 @@ const FERNET_TOKEN =
 const FERNET_TOKEN_2 =
   'gAAAAABlU_EAEBESExQVFhcYGRobHB0eH8b3-7dk_wd6alhM8bTK-h5zolvXrmkJ48yx0xmFMqeSH_wr-HqD7OXbQWCju6hDYgGHAO_T38lqUImu1PE8CKE=';
 
+describe('JWT claim rendering', () => {
+  const payload =
+    '{"id":9007199254740993,"nested":[{"id":-9223372036854775808}],"text":"9007199254740993",' +
+    '"iat":0,"exp":1700000000,"nbf":"1700000000"}';
+  const token = `eyJhbGciOiJIUzI1NiJ9.${btoa(payload).replace(/=+$/, '')}.sig`;
+
+  it.each(['jwt-decode', 'jwt-verify-shape'])('preserves exact claim digits in %s', async (op) => {
+    const output = await run(token, op);
+    expect(output).toContain('"id": 9007199254740993');
+    expect(output).toContain('"id": -9223372036854775808');
+    expect(output).toContain('"text": "9007199254740993"');
+    expect(output).toContain('1970-01-01T00:00:00.000Z');
+    expect(output).toContain('2023-11-14T22:13:20.000Z');
+    expect(output).not.toMatch(/nbf_readable|Not before/);
+    expect(output).toContain(op === 'jwt-decode' ? 'sig… (not verified)' : 'NOT verified');
+  });
+});
+
 describe('Fernet', () => {
   it('decrypts a token the reference library made', async () => {
     expect(await run(FERNET_TOKEN, ['fernet-decrypt', { Key: FERNET_KEY }])).toBe('hello world');

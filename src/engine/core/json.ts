@@ -42,12 +42,19 @@ export function parseJsonForCsv(input: string): unknown {
   );
 }
 
-export function formatJson(input: string, indent = 0, sort?: (value: unknown) => unknown): string {
-  // Numeric indexes follow their values through sorting without colliding with quoted IDs.
-  const numbers: string[] = [];
-  const value = parseWithNumbers(input, (token) => String(numbers.push(token) - 1));
-  const formatted = JSON.stringify(sort ? sort(value) : value, null, indent);
-  return formatted.replace(STRING_OR_NUMBER, (token) =>
+// Keep the same number table through parsing, annotation and rendering.
+export function parseIndexedJson(input: string, numbers: string[]): unknown {
+  return parseWithNumbers(input, (token) => String(numbers.push(token) - 1));
+}
+
+export function stringifyIndexedJson(value: unknown, numbers: readonly string[], indent: number): string {
+  return JSON.stringify(value, null, indent).replace(STRING_OR_NUMBER, (token) =>
     token.startsWith('"') ? token : numbers[Number(token)]!,
   );
+}
+
+export function formatJson(input: string, indent = 0, sort?: (value: unknown) => unknown): string {
+  const numbers: string[] = [];
+  const value = parseIndexedJson(input, numbers);
+  return stringifyIndexedJson(sort ? sort(value) : value, numbers, indent);
 }

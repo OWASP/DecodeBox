@@ -1,4 +1,4 @@
-import { formatJson } from '../core/json';
+import { formatJson, parseIndexedJson, stringifyIndexedJson } from '../core/json';
 import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { latin1ToBytes } from '../core/bytes';
@@ -90,9 +90,10 @@ export const utilOperations: Operation[] = [
       if (parts.length < 2) {
         throw new OperationError('A JWT has at least two dot-separated segments.');
       }
+      const numbers: string[] = [];
       const asJson = (segment: string, which: string): Record<string, unknown> => {
         try {
-          return JSON.parse(decodeJwtSegment(segment)) as Record<string, unknown>;
+          return parseIndexedJson(decodeJwtSegment(segment), numbers) as Record<string, unknown>;
         } catch {
           throw new OperationError(`The ${which} is not JSON. This is not a JWT.`);
         }
@@ -102,19 +103,19 @@ export const utilOperations: Operation[] = [
 
       const annotated: Record<string, unknown> = { ...payload };
       for (const claim of ['exp', 'iat', 'nbf'] as const) {
-        const value = payload[claim];
-        if (typeof value === 'number') {
-          annotated[`${claim}_readable`] = new Date(value * 1000).toISOString();
+        const index = payload[claim];
+        if (typeof index === 'number') {
+          annotated[`${claim}_readable`] = new Date(Number(numbers[index]) * 1000).toISOString();
         }
       }
 
-      return JSON.stringify(
+      return stringifyIndexedJson(
         {
           header,
           payload: annotated,
           signature: parts[2] ? `${parts[2].slice(0, 24)}… (not verified)` : '(none)',
         },
-        null,
+        numbers,
         2,
       );
     },
