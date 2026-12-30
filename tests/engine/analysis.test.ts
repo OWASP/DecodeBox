@@ -183,6 +183,22 @@ describe('analysis', () => {
     }
   });
 
+  it('flags a decoded Mach-O executable in either byte order', async () => {
+    for (const magic of [
+      [0xfe, 0xed, 0xfa, 0xce],
+      [0xfe, 0xed, 0xfa, 0xcf],
+      [0xce, 0xfa, 0xed, 0xfe],
+      [0xcf, 0xfa, 0xed, 0xfe],
+    ]) {
+      const input = Buffer.from([...magic, 0, 0, 0, 0]).toString('base64');
+      const result = await analyse(input);
+      expect(
+        result.findings.find((f) => f.id === 'embedded-executable')?.evidence,
+        Buffer.from(magic).toString('hex'),
+      ).toBe('Mach-O');
+    }
+  });
+
   it('flags a JWT that asks not to be verified', async () => {
     const token =
       'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwiYWRtaW4iOnRydWV9.';
