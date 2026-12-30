@@ -10,7 +10,7 @@ export interface SdkSnippetOptions {
 
 const DEFAULT_IMPORT_PATH = './sdk/decodebox.mjs';
 
-function isArgVisible(
+export function isArgVisible(
   definitionArg: OperationArg,
   stepArgs: readonly OperationArg[],
   definitionArgs: readonly OperationArg[],
