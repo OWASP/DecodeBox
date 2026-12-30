@@ -159,8 +159,10 @@ export const SIGNATURES: Signature[] = [
   { magic: '4d5a', extension: 'exe', description: 'Windows executable (PE/MZ)', validate: hasPeHeader },
   { magic: '7f454c46', extension: 'elf', description: 'ELF executable' },
   { magic: 'cafebabe', extension: 'class', description: 'Java class file' },
-  { magic: 'feedface', extension: 'macho', description: 'Mach-O binary (32-bit)' },
-  { magic: 'feedfacf', extension: 'macho', description: 'Mach-O binary (64-bit)' },
+  { magic: 'feedface', extension: 'macho', description: 'Mach-O binary (32-bit, big-endian)' },
+  { magic: 'feedfacf', extension: 'macho', description: 'Mach-O binary (64-bit, big-endian)' },
+  { magic: 'cefaedfe', extension: 'macho', description: 'Mach-O binary (32-bit, little-endian)' },
+  { magic: 'cffaedfe', extension: 'macho', description: 'Mach-O binary (64-bit, little-endian)' },
   { magic: 'd0cf11e0a1b11ae1', extension: 'ole', description: 'Microsoft OLE2 (legacy doc, xls, msi)' },
   { magic: '53514c69746520666f726d6174', extension: 'sqlite', description: 'SQLite database' },
   { magic: 'aced0005', extension: 'ser', description: 'Java serialized object' },
@@ -177,6 +179,18 @@ export const SIGNATURES: Signature[] = [
   { magic: '4f54544f', extension: 'otf', description: 'OpenType font' },
   { magic: '7573746172', extension: 'tar', description: 'TAR archive', offset: 257 },
 ];
+
+export function isMachO(bytes: Uint8Array): boolean {
+  if (bytes.length < 4) return false;
+  const first = bytes[0];
+  const second = bytes[1];
+  const third = bytes[2];
+  const fourth = bytes[3];
+  return (
+    (first === 0xfe && second === 0xed && third === 0xfa && (fourth === 0xce || fourth === 0xcf)) ||
+    ((first === 0xce || first === 0xcf) && second === 0xfa && third === 0xed && fourth === 0xfe)
+  );
+}
 
 export function fileSignatureOf(byteString: string): Signature | null {
   if (byteString.length < 4) return null;

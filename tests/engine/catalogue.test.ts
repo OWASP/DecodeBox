@@ -240,6 +240,13 @@ describe('known answers', () => {
       'PNG image',
     );
     expect(await run('PK\x03\x04 and the rest', 'detect-file-type')).toContain('ZIP archive');
+    expect(await run('\xcf\xfa\xed\xfe rest', ['detect-file-type', { Output: 'Extension only' }])).toBe(
+      'macho',
+    );
+    expect(await run('\xce\xfa\xed\xfe rest', ['detect-file-type', { Output: 'Extension only' }])).toBe(
+      'macho',
+    );
+    expect(await run('\xfe\xed\xfa\xce rest', 'detect-file-type')).toContain('Mach-O binary (32-bit');
     expect(await run('nothing recognisable here at all', 'detect-file-type')).toContain(
       'No known file signature',
     );
