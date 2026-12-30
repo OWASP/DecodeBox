@@ -89,6 +89,25 @@ describe('IP headers', () => {
   });
 });
 
+describe('Packet padding', () => {
+  it('skips IPv4 options and stops at Total Length, preserving a final zero', async () => {
+    const header = '4600001a0000000040118c9bc0000201c633640201010000';
+    expect(toHex(await raw(header + '4100aabb', 'strip-ipv4-header'))).toBe('4100');
+  });
+
+  it('uses UDP Length even when the payload ends in zero or is empty', async () => {
+    expect(toHex(await raw('00350035000a00004100aabb', 'strip-udp-header'))).toBe('4100');
+    expect(await raw('00350035000800000000', 'strip-udp-header')).toBe('');
+  });
+
+  it('excludes frame padding from the IPv4 to UDP recipe', async () => {
+    const packet = '4500001d0000000040118e99c0000201c6336402003500350009000041' + '00'.repeat(17);
+    expect(
+      await run(packet, 'strip-ipv4-header', ['strip-udp-header', { 'Input format': 'Raw' }], 'to-hex'),
+    ).toBe('41');
+  });
+});
+
 describe('TCP and UDP', () => {
   const TCP = '0050c738000000010000000250122000000000 00'.replace(/ /g, '');
 
