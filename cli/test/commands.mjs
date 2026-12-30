@@ -31,6 +31,7 @@ const cli = join(built, 'decodebox.mjs');
 const analyse = ['analyse', '-', '--json'];
 const detect = ['detect', '-', '--json'];
 const identify = ['identify', '-', '--json'];
+const autoDecode = ['auto-decode', '-', '--json'];
 const detectionLimit = 512 * 1024;
 const base64 = value => Buffer.from(value).toString('base64');
 
@@ -216,12 +217,89 @@ test('identify preserves ties, duplicates and low scores while projecting only p
   });
 });
 
+test('auto-decode reports the SDK path and termination for files and stdin', async () => {
+  const file = join(temp, 'private-auto-decode-file');
+  const secret = 'PRIVATE_AUTO_DECODE_TEXT!';
+  const nested = base64(base64(secret));
+  const mixed = encodeURIComponent(base64('Hello, world!'));
+  for (const [value, reason, ids, depth] of [
+    [nested, 'plain', ['from-base64', 'from-base64']],
+    [mixed, 'plain', ['url-decode', 'from-base64']],
+    [nested, 'depth', ['from-base64'], 1],
+    [nested, 'depth', ['from-base64'], 0],
+    [Buffer.from('89504e470d0a1a0a', 'hex'), 'identified', []],
+    [Buffer.from([0xff, 0x00, 0xfe]), 'tooShort', []],
+    ['', 'plain', []],
+    [' \t\n', 'plain', []],
+  ]) {
+    const input = Buffer.from(value);
+    const options = depth === undefined ? {} : { maxDepth: depth };
+    const flags = depth === undefined ? [] : ['--max-depth', String(depth)];
+    let layer = await sdk.autoDecode(input, options);
+    const layers = [];
+    while (layer.children.length) {
+      layer = layer.children[0];
+      layers.push({ id: layer.steps.at(-1).opId, confidence: layer.confidence });
+    }
+    assert.deepEqual(layers.map(({ id }) => id), ids);
+    assert.equal(layer.terminus.reason, reason);
+    const report = {
+      schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
+      layers, termination: { reason, complete: layer.terminus.complete },
+    };
+    writeFileSync(file, input);
+    for (const result of [
+      spawnCli([...autoDecode, ...flags], input),
+      spawnCli(['auto-decode', file, '--json', ...flags]),
+    ]) {
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stderr, '');
+      assert.equal(result.stdout, JSON.stringify(report) + '\n');
+    }
+  }
+});
+
+test('auto-decode validates command-specific limits and handles SDK budget exhaustion', () => {
+  const cwd = copyCli('auto-decode-options');
+  const bin = join(cwd, 'decodebox.mjs');
+  writeFileSync(join(cwd, 'sdk.mjs'), `export const loadSdk = () => ({
+    engineVersion: 'test', buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
+    autoDecode(input, { maxDepth, budgetMs }) {
+      if (maxDepth !== 64 || budgetMs !== Number(Buffer.from(input).toString())) {
+        throw new Error('Invalid options');
+      }
+      return { depth: 0, children: [], embedded: [{ output: 'private' }],
+        alternatives: [{ format: 'private' }], output: 'private',
+        terminus: { reason: 'budget', complete: false, note: 'private' } };
+    },
+  });`);
+  for (const [flags, budget] of [[[], '10000'], [['--budget-ms', '0'], '0'],
+    [['--max-depth', '64', '--budget-ms', '60000'], '60000']]) {
+    assert.deepEqual(run([...autoDecode, ...flags], budget, 0, { bin }), {
+      schemaVersion: 1, engineVersion: 'test', buildId: 'test',
+      layers: [], termination: { reason: 'budget', complete: false },
+    });
+  }
+  for (const [flag, value] of [
+    ['--max-depth', '65'], ['--max-depth', '-1'], ['--max-depth', '1.5'],
+    ['--budget-ms', '60001'], ['--budget-ms', '-1'], ['--budget-ms', '1e3'],
+    ['--budget-ms', 'private-limit'],
+  ]) {
+    assert.doesNotMatch(run([...autoDecode, `${flag}=${value}`], '', 2), /private-limit/);
+  }
+  for (const args of [analyse, detect, identify]) {
+    assert.match(run([...args, '--max-depth', '1'], '', 2), /^Usage:/);
+    assert.match(run([...args, '--budget-ms', '0'], '', 2), /^Usage:/);
+  }
+});
+
 test('rejects malformed commands and unreadable input without exposing arguments', () => {
   const dir = join(temp, 'private-dir');
   mkdirSync(dir);
   for (const args of [[], ['analyse', '-'], ['decode', '-', '--json'], [...analyse, 'extra'],
     ['detect', '-'], ['detect', '--json'], [...detect, '--timeout', '0'], [...detect, 'extra'],
     ['identify', '-'], ['identify', '--json'], [...identify, '--timeout', '0'], [...identify, 'extra'],
+    ['auto-decode', '-'], ['auto-decode', '--json'], [...autoDecode, '--max-depth'],
     [...analyse, '--unknown'], [...analyse, '--timeout'], [...analyse, '--timeout', '0'],
     [...analyse, '--timeout', '1.5'], [...analyse, '--timeout', '100000'],
     ['analyse', dir, '--json']]) {
@@ -231,6 +309,8 @@ test('rejects malformed commands and unreadable input without exposing arguments
     /^Cannot read input \(ENOENT\)\.\s*$/);
   assert.match(run(['identify', 'missing/private-file', '--json'], '', 2),
     /^Cannot read input \(ENOENT\)\.\s*$/);
+  assert.match(run(['auto-decode', 'missing/private-file', '--json'], '', 2),
+    /^Cannot read input \(ENOENT\)\.\s*$/);
 });
 
 test('prints help and version on stdout', () => {
@@ -239,6 +319,7 @@ test('prints help and version on stdout', () => {
   assert.match(help.stdout, /^Usage: decodebox analyse/);
   assert.match(help.stdout, /decodebox detect/);
   assert.match(help.stdout, /decodebox identify/);
+  assert.match(help.stdout, /decodebox auto-decode/);
   assert.ok(help.stdout.includes(`${detectionLimit / 1024} KiB`));
   assert.equal(help.stderr, '');
   const version = spawnCli(['--version']);
@@ -256,16 +337,25 @@ test('the byte limit applies to files and stdin and includes the exact boundary'
   assert.equal(result.status, truncated ? 4 : 0);
 
   // Whitespace can exceed the measurement limit even when the SDK returns early.
-  assert.equal(run(detect, Buffer.alloc(limit, ' ')).sampling.inputExceedsLimit, true);
+  const exact = Buffer.alloc(limit, ' ');
+  assert.equal(run(detect, exact).sampling.inputExceedsLimit, true);
+  const full = run(autoDecode, exact);
+  assert.deepEqual(full.layers, []);
+  assert.deepEqual(full.termination, { reason: 'plain', complete: true });
+  const file = join(temp, 'input-limit');
+  writeFileSync(file, exact);
+  assert.deepEqual(run(['auto-decode', file, '--json']), full);
+
   const oversized = Buffer.alloc(limit + 1);
   assert.match(run(analyse, oversized, 2), /limit/i);
-  const file = join(temp, 'oversized');
   writeFileSync(file, oversized);
   assert.match(run(['analyse', file, '--json'], '', 2), /limit/i);
   assert.match(run(detect, oversized, 2), /limit/i);
   assert.match(run(['detect', file, '--json'], '', 2), /limit/i);
   assert.match(run(identify, oversized, 2), /limit/i);
   assert.match(run(['identify', file, '--json'], '', 2), /limit/i);
+  assert.match(run(autoDecode, oversized, 2), /limit/i);
+  assert.match(run(['auto-decode', file, '--json'], '', 2), /limit/i);
 });
 
 test('identify passes the full input at the byte limit for both input sources', () => {
@@ -280,7 +370,7 @@ test('identify passes the full input at the byte limit for both input sources', 
   assert.deepEqual(run(['identify', file, '--json']), piped);
 });
 
-for (const args of [analyse, detect, identify]) {
+for (const args of [analyse, detect, identify, autoDecode]) {
   test(`${args[0]} reports a closed output pipe without a stack trace`, async () => {
     const child = spawn(process.execPath, [cli, ...args], { timeout: 10_000 });
     const diagnostic = text(child.stderr);
@@ -299,14 +389,14 @@ test('makes no network requests', () => {
     "net.Socket.prototype.connect = () => { throw Error('network'); };",
   );
   const input = base64('Visit https://example.org');
-  for (const args of [analyse, detect, identify]) {
+  for (const args of [analyse, detect, identify, autoDecode]) {
     assert.deepEqual(run(args, input, 0, { node: ['--import', offline] }), run(args, input));
   }
 });
 
 test('explains a missing SDK build', () => {
   const bin = join(copyCli('unbuilt'), 'decodebox.mjs');
-  for (const args of [analyse, detect, identify]) {
+  for (const args of [analyse, detect, identify, autoDecode]) {
     assert.match(run(args, '', 3, { bin }), /^DecodeBox SDK is missing\. Run npm run build/);
   }
 });
@@ -320,12 +410,13 @@ test('requires a valid SDK limit and enforces the smaller of the SDK and CLI lim
     });`);
   }
   setLimit(undefined);
-  for (const name of ['analyse', 'detect', 'identify']) {
+  for (const name of ['analyse', 'detect', 'identify', 'auto-decode']) {
     assert.match(run([name, 'missing-file', '--json'], '', 3, { bin }), /Invalid SDK input limit/);
   }
   setLimit(3);
   assert.match(run(detect, 'abcd', 2, { bin }), /3 byte limit/);
   assert.match(run(identify, 'abcd', 2, { bin }), /3 byte limit/);
+  assert.match(run(autoDecode, 'abcd', 2, { bin }), /3 byte limit/);
   setLimit(8 * 1024 * 1024);
   assert.match(run(detect, Buffer.alloc(4194305), 2, { bin }), /4194304 byte limit/);
 });
@@ -335,10 +426,11 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
   const bin = join(cwd, 'decodebox.mjs');
   const crash = "setImmediate(() => { throw Error('secret'); });";
   function check(load, body, message, args = analyse, engineVersion = 'test') {
+    const method = args[0] === 'auto-decode' ? 'autoDecode' : args[0];
     writeFileSync(join(cwd, 'sdk.mjs'), `export async function loadSdk() {
       ${load}
       return { engineVersion: ${JSON.stringify(engineVersion)}, buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
-        ${args[0]}() { ${body} } };
+        ${method}() { ${body} } };
     }`);
     assert.equal(run(args, 'input', 3, { bin }).trim(), message);
   }
@@ -367,6 +459,19 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
     check('', body, 'Identification failed.', identify);
   }
   check('', 'return null;', 'Identification failed.', identify, null);
+  check('', 'for (;;) {}', 'Automatic decoding timed out after 1 s.', [...autoDecode, '--timeout', '1']);
+  check('', 'process.exit();', 'Automatic decoding failed (WORKER_EXIT).', autoDecode);
+  for (const body of [
+    "throw Object.assign(Error('secret'), { code: 'private-data' });",
+    'return null;',
+    'return { depth: 0, children: [null, null] };',
+    'return { depth: 0, children: [] };',
+    "return { depth: 0, children: [], terminus: { reason: 'private-data', complete: false } };",
+    "return { depth: 0, children: [{ depth: 1, children: [], steps: [{ opId: 'test' }], confidence: NaN }] };",
+    'const root = { depth: 0, children: [] }; root.children.push(root); return root;',
+  ]) {
+    check('', body, 'Automatic decoding failed.', autoDecode);
+  }
   check('', 'process.exit();', 'Analysis failed (WORKER_EXIT).');
   check('', 'return new Promise(() => {});', 'Analysis failed (WORKER_EXIT).');
   check('', `${crash} return new Promise(() => {});`, 'Analysis failed.');

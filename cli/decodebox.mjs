@@ -14,11 +14,13 @@ const operations = new Map([
   ['analyse', 'Analysis'],
   ['detect', 'Detection'],
   ['identify', 'Identification'],
+  ['auto-decode', 'Automatic decoding'],
 ]);
 
 const usage = `Usage: decodebox analyse <file|-> --json [--timeout <seconds>]
        decodebox detect <file|-> --json [--timeout <seconds>]
-       decodebox identify <file|-> --json [--timeout <seconds>]`;
+       decodebox identify <file|-> --json [--timeout <seconds>]
+       decodebox auto-decode <file|-> --json [--max-depth <steps>] [--budget-ms <ms>] [--timeout <seconds>]`;
 const help = `${usage}
 
 Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report to stdout.
@@ -27,10 +29,13 @@ Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report 
            ${detectionLimitKiB} KiB from the start. Larger inputs set sampling.inputExceedsLimit.
            Some checks use smaller samples or inspect the original input.
   identify Report possible file signatures, hash formats and structured artefacts.
+  auto-decode Report decoding steps and why decoding stopped.
 
 Options:
   --json               Write the report as JSON (required).
   --timeout <seconds>  Stop processing after 1 to 99999 seconds (default 60).
+  --max-depth <steps>  Auto-decode depth, 0 to 64 (default 64, 0 permits one step).
+  --budget-ms <ms>     Auto-decode SDK time budget, 0 to 60000 ms (default 10000).
   --help               Show this help.
   --version            Show the CLI and SDK versions.
 
@@ -49,6 +54,8 @@ function command() {
     options: {
       json: { type: 'boolean' },
       timeout: { type: 'string' },
+      'max-depth': { type: 'string' },
+      'budget-ms': { type: 'string' },
       help: { type: 'boolean' },
       version: { type: 'boolean' },
     },
@@ -57,10 +64,22 @@ function command() {
   if (values.version) return { version: true };
   const seconds = values.timeout ?? '60';
   const [name, source] = positionals;
-  if (positionals.length === 2 && operations.has(name) && values.json
-    && /^[1-9][0-9]{0,4}$/.test(seconds)) {
-    return { name, source, seconds: Number(seconds) };
+  if (positionals.length !== 2 || !operations.has(name) || !values.json
+    || !/^[1-9][0-9]{0,4}$/.test(seconds)) return;
+
+  const args = { name, source, seconds: Number(seconds) };
+  const { 'max-depth': depth, 'budget-ms': budget } = values;
+  if (name !== 'auto-decode') {
+    if (depth === undefined && budget === undefined) return args;
+    return;
   }
+
+  const maxDepth = depth ?? '64';
+  const budgetMs = budget ?? '10000';
+  const whole = /^(?:0|[1-9][0-9]{0,4})$/;
+  if (!whole.test(maxDepth) || Number(maxDepth) > 64
+    || !whole.test(budgetMs) || Number(budgetMs) > 60000) return;
+  return { ...args, decodeOptions: { maxDepth: Number(maxDepth), budgetMs: Number(budgetMs) } };
 }
 
 async function readInput(stream, limit) {
@@ -112,7 +131,10 @@ async function main() {
     if (!input) return fail(`Input exceeds the ${limit} byte limit.`, 2);
 
     signal = AbortSignal.timeout(args.seconds * 1000);
-    worker.postMessage({ command: args.name, input, detectionLimitBytes: detectionLimitKiB * 1024 });
+    worker.postMessage({
+      command: args.name, input, detectionLimitBytes: detectionLimitKiB * 1024,
+      decodeOptions: args.decodeOptions,
+    });
     const [report] = await Promise.race([stopped, once(worker, 'message', { signal })]);
     try {
       await write(JSON.stringify(report) + '\n');
