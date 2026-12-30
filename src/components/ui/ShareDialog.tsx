@@ -194,124 +194,140 @@ export function ShareDialog() {
         ))}
       </div>
 
-      {tab === 'link' ? (
-        <div role="tabpanel" id="share-panel-link" aria-labelledby="share-tab-link">
-          <label className="flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              checked={includeInput}
-              onChange={(e) => setIncludeInput(e.target.checked)}
-              className="mt-0.5 h-3.5 w-3.5 accent-(--accent)"
-            />
-            <span>
-              <span className="text-xs2">{t.share.includeInput}</span>
-              <span className="mt-0.5 block text-micro text-faint">{t.share.includeInputHint}</span>
-            </span>
-          </label>
-
-          {includeInput && (
-            <p
-              className="mt-3 flex items-start gap-2 rounded-control border px-2.5 py-2 text-micro"
-              style={{ borderColor: 'var(--amber)', color: 'var(--amber)' }}
-            >
-              <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
-              {t.share.inputWarning}
-            </p>
-          )}
-
-          {error && (
-            <p role="alert" className="mt-3 text-micro" style={{ color: 'var(--amber)' }}>
-              {error}
-            </p>
-          )}
-
-          <div className="mt-4">
-            <label htmlFor="share-url" className="mb-1 block text-micro text-faint">
-              {t.share.link}
+      <div
+        role="tabpanel"
+        id="share-panel-link"
+        aria-labelledby="share-tab-link"
+        hidden={tab !== 'link'}
+      >
+        {tab === 'link' && (
+          <>
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={includeInput}
+                onChange={(e) => setIncludeInput(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 accent-(--accent)"
+              />
+              <span>
+                <span className="text-xs2">{t.share.includeInput}</span>
+                <span className="mt-0.5 block text-micro text-faint">{t.share.includeInputHint}</span>
+              </span>
             </label>
-            <textarea
-              id="share-url"
-              readOnly
-              value={url}
-              rows={3}
-              onFocus={(e) => e.currentTarget.select()}
-              className="w-full resize-none rounded-control border border-line bg-surface-2 p-2.5 font-mono text-micro leading-relaxed outline-hidden focus:border-accent-line"
-            />
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <span
-                className="font-mono text-micro"
-                style={{ color: url.length > LONG_URL ? 'var(--amber)' : 'var(--text-faint)' }}
+
+            {includeInput && (
+              <p
+                className="mt-3 flex items-start gap-2 rounded-control border px-2.5 py-2 text-micro"
+                style={{ borderColor: 'var(--amber)', color: 'var(--amber)' }}
               >
-                {url &&
-                  (url.length > LONG_URL ? t.share.tooLong(url.length) : t.share.length(url.length))}
-              </span>
-              <Button variant="primary" onClick={() => void copy(url)} disabled={url.length === 0}>
-                {copied ? (
-                  <>
-                    <Check size={13} aria-hidden="true" />
-                    {t.share.copied}
-                  </>
-                ) : (
-                  <>
-                    <Copy size={13} aria-hidden="true" />
-                    {t.share.copy}
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div role="tabpanel" id="share-panel-code" aria-labelledby="share-tab-code">
-          <p dir="auto" className="text-micro text-muted">
-            {t.share.codeHint}
-          </p>
+                <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
+                {t.share.inputWarning}
+              </p>
+            )}
 
-          {review.size > 0 && (
-            <p
-              dir="auto"
-              className="mt-3 flex items-start gap-2 rounded-control border px-2.5 py-2 text-micro"
-              style={{ borderColor: 'var(--amber)', color: 'var(--amber)' }}
-            >
-              <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
-              <span>{t.share.codeSanitizedNote}</span>
+            {error && (
+              <p role="alert" className="mt-3 text-micro" style={{ color: 'var(--amber)' }}>
+                {error}
+              </p>
+            )}
+
+            <div className="mt-4">
+              <label htmlFor="share-url" className="mb-1 block text-micro text-faint">
+                {t.share.link}
+              </label>
+              <textarea
+                id="share-url"
+                readOnly
+                value={url}
+                rows={3}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-full resize-none rounded-control border border-line bg-surface-2 p-2.5 font-mono text-micro leading-relaxed outline-hidden focus:border-accent-line"
+              />
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <span
+                  className="font-mono text-micro"
+                  style={{ color: url.length > LONG_URL ? 'var(--amber)' : 'var(--text-faint)' }}
+                >
+                  {url &&
+                    (url.length > LONG_URL ? t.share.tooLong(url.length) : t.share.length(url.length))}
+                </span>
+                <Button variant="primary" onClick={() => void copy(url)} disabled={url.length === 0}>
+                  {copied ? (
+                    <>
+                      <Check size={13} aria-hidden="true" />
+                      {t.share.copied}
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} aria-hidden="true" />
+                      {t.share.copy}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div
+        role="tabpanel"
+        id="share-panel-code"
+        aria-labelledby="share-tab-code"
+        hidden={tab !== 'code'}
+      >
+        {tab === 'code' && (
+          <>
+            <p dir="auto" className="text-micro text-muted">
+              {t.share.codeHint}
             </p>
-          )}
 
-          <div className="mt-3">
-            <label htmlFor="share-sdk-code" className="mb-1 block text-micro text-faint">
-              {t.share.code}
-            </label>
-            <textarea
-              id="share-sdk-code"
-              dir="ltr"
-              readOnly
-              value={snippet}
-              rows={10}
-              onFocus={(e) => e.currentTarget.select()}
-              className="w-full resize-none overflow-x-auto whitespace-pre rounded-control border border-line bg-surface-2 p-2.5 font-mono text-micro leading-relaxed outline-hidden focus:border-accent-line"
-            />
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <span className="font-mono text-micro text-faint">
-                {snippet && t.share.lines(snippetLines)}
-              </span>
-              <Button variant="primary" onClick={() => void copy(snippet)} disabled={snippet.length === 0}>
-                {copied ? (
-                  <>
-                    <Check size={13} aria-hidden="true" />
-                    {t.share.copied}
-                  </>
-                ) : (
-                  <>
-                    <Copy size={13} aria-hidden="true" />
-                    {t.share.copy}
-                  </>
-                )}
-              </Button>
+            {review.size > 0 && (
+              <p
+                dir="auto"
+                className="mt-3 flex items-start gap-2 rounded-control border px-2.5 py-2 text-micro"
+                style={{ borderColor: 'var(--amber)', color: 'var(--amber)' }}
+              >
+                <TriangleAlert size={13} aria-hidden="true" className="mt-px shrink-0" />
+                <span>{t.share.codeSanitizedNote}</span>
+              </p>
+            )}
+
+            <div className="mt-3">
+              <label htmlFor="share-sdk-code" className="mb-1 block text-micro text-faint">
+                {t.share.code}
+              </label>
+              <textarea
+                id="share-sdk-code"
+                dir="ltr"
+                readOnly
+                value={snippet}
+                rows={10}
+                onFocus={(e) => e.currentTarget.select()}
+                className="w-full resize-none overflow-x-auto whitespace-pre rounded-control border border-line bg-surface-2 p-2.5 font-mono text-micro leading-relaxed outline-hidden focus:border-accent-line"
+              />
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <span className="font-mono text-micro text-faint">
+                  {snippet && t.share.lines(snippetLines)}
+                </span>
+                <Button variant="primary" onClick={() => void copy(snippet)} disabled={snippet.length === 0}>
+                  {copied ? (
+                    <>
+                      <Check size={13} aria-hidden="true" />
+                      {t.share.copied}
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} aria-hidden="true" />
+                      {t.share.copy}
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </Dialog>
   );
 }

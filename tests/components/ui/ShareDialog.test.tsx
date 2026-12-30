@@ -532,6 +532,39 @@ describe('ShareDialog', () => {
     expect(codeArea.value).toContain('"format": "UTF-8"');
     expect(container.textContent).toContain(t.share.codeSanitizedNote);
   });
+
+  it('keeps both tabpanel containers mounted so aria-controls always resolves with only the active panel visible', async () => {
+    await mountShareDialog();
+
+    const linkTab = container.querySelector<HTMLButtonElement>('#share-tab-link')!;
+    const codeTab = container.querySelector<HTMLButtonElement>('#share-tab-code')!;
+    const linkControls = linkTab.getAttribute('aria-controls');
+    const codeControls = codeTab.getAttribute('aria-controls');
+    expect(linkControls).toBe('share-panel-link');
+    expect(codeControls).toBe('share-panel-code');
+
+    const linkPanelBefore = container.querySelector<HTMLElement>(`#${linkControls}`);
+    const codePanelBefore = container.querySelector<HTMLElement>(`#${codeControls}`);
+    expect(linkPanelBefore?.getAttribute('role')).toBe('tabpanel');
+    expect(codePanelBefore?.getAttribute('role')).toBe('tabpanel');
+    expect(linkPanelBefore?.hidden).toBe(false);
+    expect(linkPanelBefore?.querySelector('#share-url')).not.toBeNull();
+    expect(codePanelBefore?.hidden).toBe(true);
+    expect(codePanelBefore?.childElementCount).toBe(0);
+
+    act(() => {
+      codeTab.click();
+    });
+
+    const linkPanelAfter = container.querySelector<HTMLElement>(`#${linkControls}`);
+    const codePanelAfter = container.querySelector<HTMLElement>(`#${codeControls}`);
+    expect(linkPanelAfter?.getAttribute('role')).toBe('tabpanel');
+    expect(codePanelAfter?.getAttribute('role')).toBe('tabpanel');
+    expect(linkPanelAfter?.hidden).toBe(true);
+    expect(linkPanelAfter?.childElementCount).toBe(0);
+    expect(codePanelAfter?.hidden).toBe(false);
+    expect(codePanelAfter?.querySelector('#share-sdk-code')).not.toBeNull();
+  });
 });
 
 it.each([['é', 'e9'], ['', '']])('restores included input "%s" and its encoding only when shared', async (input, hex) => {
