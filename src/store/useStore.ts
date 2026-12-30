@@ -226,6 +226,12 @@ function applyTheme(theme: Theme) {
   }
 }
 
+export function selectOutput({ steps, bakeResult, chain, activeLayerId }: State): string {
+  if (steps.length > 0) return bakeResult?.output ?? '';
+  const layer = chain.find((l) => l.id === activeLayerId) ?? chain[chain.length - 1];
+  return layer?.output ?? '';
+}
+
 export function viewFor(activity: Activity): View {
   return activity === 'search' ? 'ctf' : 'workspace';
 }

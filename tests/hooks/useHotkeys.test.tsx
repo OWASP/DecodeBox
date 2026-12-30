@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Layer } from '../../src/engine';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -42,6 +43,54 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+});
+
+function layer(id: string, output: string): Layer {
+  return {
+    id, output, byteLength: output.length, depth: 0, format: 'text', confidence: 1,
+    evidence: [], steps: [], children: [],
+  };
+}
+
+function copy(modifiers: KeyboardEventInit) {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  const event = new KeyboardEvent('keydown', { key: 'c', cancelable: true, ...modifiers });
+  window.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+  return writeText;
+}
+
+describe('output copy shortcuts', () => {
+  it.each([
+    ['w6k=', 'é'],
+    ['QQ==', 'A'],
+    ['6Q==', 'é'],
+    ['wyg=', 'Ã('],
+  ])('copies rendered recipe text for %s with Alt+C', async (input, expected) => {
+    const store = await mount();
+    const { addStep, setInput, runRecipe } = store.getState();
+    await act(async () => {
+      addStep('from-base64');
+      setInput(input);
+      await runRecipe();
+      store.setState({ chain: [layer('other', 'other')], activeLayerId: 'other' });
+    });
+
+    expect(copy({ altKey: true })).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it.each([
+    ['first', 'é'],
+    [null, 'last'],
+    ['missing', 'last'],
+  ])('copies the displayed layer for selection %s with Ctrl+Shift+C', async (activeLayerId, expected) => {
+    const store = await mount();
+    const chain = [layer('first', '\xc3\xa9'), layer('last', 'last')];
+    act(() => store.setState({ chain, activeLayerId }));
+
+    expect(copy({ ctrlKey: true, shiftKey: true })).toHaveBeenCalledExactlyOnceWith(expected);
+  });
 });
 
 describe('useHotkeys', () => {
