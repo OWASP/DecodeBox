@@ -71,10 +71,10 @@ async function fromAlphabet(site: Site): Promise<Hint[]> {
   const hints: Hint[] = [];
 
   for (const found of alphabetHints(site.text)) {
-    const added = step(found.opId);
+    const added = step(found.opId, found.args);
     if (!added) continue;
     const shown = await preview(site.text, added);
-    if (shown === null) continue;
+    if (shown === null || shown.trim().length === 0) continue;
 
     hints.push({
       id: `alphabet-${found.opId}-${site.depth}`,

@@ -1,9 +1,16 @@
 
+export type AlphabetArgs = Record<string, string | number | boolean>;
+
+export interface AlphabetMatch {
+  reason: string;
+  args?: AlphabetArgs;
+}
+
 export interface AlphabetRule {
   opId: string;
   title: string;
   confidence: number;
-  test: (compact: string, raw: string) => string | null;
+  test: (compact: string, raw: string) => string | AlphabetMatch | null;
 }
 
 export function compact(text: string): string {
@@ -45,7 +52,19 @@ export const ALPHABET_RULES: AlphabetRule[] = [
       if (c.length < 10 || c.length % 5 !== 0) return null;
       const distinct = new Set(c.toUpperCase());
       if (distinct.size !== 2) return null;
-      return `only two distinct characters (${[...distinct].join(' and ')}), in groups of five`;
+      if (distinct.has('0') && distinct.has('1')) {
+        return {
+          reason: 'only two distinct characters (0 and 1), in groups of five',
+          args: { Translation: '0/1' },
+        };
+      }
+      if (distinct.has('A') && distinct.has('B')) {
+        return {
+          reason: 'only two distinct characters (A and B), in groups of five',
+          args: { Translation: 'A/B' },
+        };
+      }
+      return null;
     },
   },
   {
@@ -95,7 +114,11 @@ export const ALPHABET_RULES: AlphabetRule[] = [
     title: 'Read it as letter positions (A=1, Z=26)',
     confidence: 0.7,
     test: (_c, raw) => {
-      const parts = raw.trim().split(/[\s,.-]+/).filter((p) => p.length > 0);
+      const parts = raw
+        .trim()
+        .split(/\s*\/\s*/)
+        .flatMap((word) => word.split(/[\s,-]+/))
+        .filter((p) => p.length > 0);
       if (parts.length < 4) return null;
       if (!parts.every((p) => /^\d{1,2}$/.test(p) && Number(p) >= 1 && Number(p) <= 26)) return null;
       return `${parts.length} numbers, every one between 1 and 26`;
@@ -119,6 +142,7 @@ export interface AlphabetHint {
   title: string;
   confidence: number;
   reason: string;
+  args?: AlphabetArgs;
 }
 
 export function alphabetHints(text: string): AlphabetHint[] {
@@ -128,10 +152,17 @@ export function alphabetHints(text: string): AlphabetHint[] {
 
   const found: AlphabetHint[] = [];
   for (const rule of ALPHABET_RULES) {
-    const reason = rule.test(packed, sample);
-    if (reason) {
-      found.push({ opId: rule.opId, title: rule.title, confidence: rule.confidence, reason });
-    }
+    const match = rule.test(packed, sample);
+    if (!match) continue;
+    const reason = typeof match === 'string' ? match : match.reason;
+    const args = typeof match === 'string' ? undefined : match.args;
+    found.push({
+      opId: rule.opId,
+      title: rule.title,
+      confidence: rule.confidence,
+      reason,
+      ...(args ? { args } : {}),
+    });
   }
   return found;
 }

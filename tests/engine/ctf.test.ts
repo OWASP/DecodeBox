@@ -173,6 +173,46 @@ describe('alphabet hints', () => {
   it('says nothing about ordinary prose', () => {
     expect(alphabetHints(PROSE)).toHaveLength(0);
   });
+
+  it('matches only 0/1 and A/B Baconian inputs and passes the matching translation', () => {
+    const ab = alphabetHints('AABBB AABAA ABABA ABABA ABBAB').find(
+      (h) => h.opId === 'bacon-decode',
+    );
+    expect(ab?.args).toEqual({ Translation: 'A/B' });
+
+    const lowerAb = alphabetHints('aabbb aabaa ababa ababa abbab').find(
+      (h) => h.opId === 'bacon-decode',
+    );
+    expect(lowerAb?.args).toEqual({ Translation: 'A/B' });
+
+    const binary = alphabetHints('00111 00100 01010 01010 01101').find(
+      (h) => h.opId === 'bacon-decode',
+    );
+    expect(binary?.args).toEqual({ Translation: '0/1' });
+
+    for (const unsupported of ['XYXYX YXYXY', '.-..- -..-. .--.-', 'A1A1A 1A1A1', 'AAAAA AAAAA']) {
+      expect(
+        alphabetHints(unsupported).map((h) => h.opId),
+        unsupported,
+      ).not.toContain('bacon-decode');
+    }
+  });
+
+  it('matches multi-word A1Z26 outputs and rejects dotted IPv4 addresses', () => {
+    const validInputs = [
+      '8 5 12 12 15 / 23 15 18 12 4',
+      '8,5,12,12,15 / 23,15,18,12,4',
+      '8-5-12-12-15 / 23-15-18-12-4',
+      '8\n5\n12\n12\n15 / 23\n15\n18\n12\n4',
+    ];
+    for (const input of validInputs) {
+      expect(alphabetHints(input).map((h) => h.opId), input).toContain('a1z26-decode');
+    }
+
+    for (const dotted of ['10.12.14.16', '10.12.14.16/24', '1.2.3.4']) {
+      expect(alphabetHints(dotted).map((h) => h.opId), dotted).not.toContain('a1z26-decode');
+    }
+  });
 });
 
 describe('CTF mode', () => {
@@ -293,6 +333,64 @@ describe('CTF mode', () => {
         format,
       ).toEqual(['flag{x0r_is_not_encryption}']);
     }
+  });
+
+  it('produces matching preview and bake output for A/B and 0/1 Baconian ciphers', async () => {
+    const cases: Array<[string, string, string]> = [
+      ['A/B uppercase', 'AABBB AABAA ABABA ABABA ABBAB', 'HELLO'],
+      ['A/B lowercase', 'aabbb aabaa ababa ababa abbab', 'HELLO'],
+      ['0/1 binary', '00111 00100 01010 01010 01101', 'HELLO'],
+    ];
+
+    for (const [label, cipher, expected] of cases) {
+      const report = await hints(cipher);
+      const hint = find(report.hints, /Baconian/);
+      expect(hint, `${label}: missing Baconian hint`).toBeDefined();
+      expect(hint!.preview, `${label}: preview`).toBe(expected);
+      expect(await run(hint!.steps, cipher), `${label}: bake replay`).toBe(expected);
+    }
+
+    const wrapped = b64('AABBB AABAA ABABA ABABA ABBAB');
+    const wrappedReport = await hints(wrapped);
+    const wrappedHint = find(wrappedReport.hints, /Baconian/);
+    expect(wrappedHint).toBeDefined();
+    expect(wrappedHint!.depth).toBe(1);
+    expect(wrappedHint!.preview).toBe('HELLO');
+    expect(await run(wrappedHint!.steps, wrapped)).toBe('HELLO');
+  });
+
+  it('does not emit empty Baconian hints for unsupported two-symbol pairs', async () => {
+    for (const input of ['XYXYX YXYXY', '.-..- -..-. .--.-', 'A1A1A 1A1A1']) {
+      const report = await hints(input);
+      expect(find(report.hints, /Baconian/), input).toBeUndefined();
+      for (const hint of report.hints.filter((h) => h.kind === 'shape')) {
+        expect(hint.preview.trim().length, `${input}: ${hint.title}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('produces matching preview and bake output for multi-word A1Z26 and ignores dotted IPs', async () => {
+    const multiWord = '8 5 12 12 15 / 23 15 18 12 4';
+    const report = await hints(multiWord);
+    const hint = find(report.hints, /letter positions/);
+
+    expect(hint, 'missing A1Z26 hint').toBeDefined();
+    expect(hint!.preview).toBe('HELLO WORLD');
+    expect(await run(hint!.steps, multiWord)).toBe('HELLO WORLD');
+
+    const commaMultiWord = '8,5,12,12,15 / 23,15,18,12,4';
+    const commaReport = await hints(commaMultiWord);
+    const commaHint = find(commaReport.hints, /letter positions/);
+    expect(commaHint?.preview).toBe('HELLO WORLD');
+    expect(await run(commaHint!.steps, commaMultiWord)).toBe('HELLO WORLD');
+
+    const ipReport = await hints('10.12.14.16');
+    expect(find(ipReport.hints, /letter positions/)).toBeUndefined();
+  });
+
+  it('skips alphabet hints whose decoded preview is empty', async () => {
+    const report = await hints('////');
+    expect(report.hints.filter((h) => h.kind === 'shape')).toHaveLength(0);
   });
 });
 
