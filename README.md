@@ -48,6 +48,10 @@ a file to see which formats match, inspect the evidence, and decode one layer at
 ## Features
 
 - **Recipes** — Chain [operations][operations], inspect each step, and reuse the recipe.
+  In **Saved recipes**, choose **Compare** to see which URL Decode copy treats `+` as a space
+  before loading it. For `A+B`, To Hex gives `41 20 42`
+  with that setting on and `41 2b 42` with it off.
+  With no applied steps, **Preview** lists the saved steps and their enabled states.
 - **Security analysis** — Extract IP addresses, domains, and hashes from decoded layers.
 - **CTF tools** — Find flags, follow hints, and export a Markdown report.
 - **JavaScript SDK** — Run the same recipes in a browser or Node.js.

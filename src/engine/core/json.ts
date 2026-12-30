@@ -22,22 +22,39 @@ export function parseJson(input: string): unknown {
 // Match complete values only. JSON.parse must still reject malformed numbers like 01 or 1e.
 const STRING_OR_NUMBER = /"(?:[^"\\]|\\[\s\S])*(?:"|\\?$)|(?<=^|[\s[:,])-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?=$|[\s,\]}])/g;
 
-export function formatJson(input: string, indent = 0, sort?: (value: unknown) => unknown): string {
-  // Numeric indexes follow their values through sorting without colliding with quoted IDs.
-  const numbers: string[] = [];
-  const indexed = input.replace(STRING_OR_NUMBER, (token) =>
-    token.startsWith('"') ? token : String(numbers.push(token) - 1),
+function parseWithNumbers(input: string, replaceNumber: (token: string) => string): unknown {
+  const rewritten = input.replace(STRING_OR_NUMBER, (token) =>
+    token.startsWith('"') ? token : replaceNumber(token),
   );
-  let value: unknown;
   try {
-    value = parseJson(indexed);
+    return parseJson(rewritten);
   } catch (error) {
-    // Numeric indexes can change offsets and the snippet in a parse error.
-    if (indexed !== input) parseJson(input);
+    // Report offsets and snippets from the original input.
+    if (rewritten !== input) parseJson(input);
     throw error;
   }
-  const formatted = JSON.stringify(sort ? sort(value) : value, null, indent);
-  return formatted.replace(STRING_OR_NUMBER, (token) =>
+}
+
+export function parseJsonForCsv(input: string): unknown {
+  // CSV cells are text. Quote unsafe integers before JSON.parse can round them.
+  return parseWithNumbers(input, (token) =>
+    /^-?\d{16,}$/.test(token) && !Number.isSafeInteger(Number(token)) ? '"' + token + '"' : token,
+  );
+}
+
+// Keep the same number table through parsing, annotation and rendering.
+export function parseIndexedJson(input: string, numbers: string[]): unknown {
+  return parseWithNumbers(input, (token) => String(numbers.push(token) - 1));
+}
+
+export function stringifyIndexedJson(value: unknown, numbers: readonly string[], indent: number): string {
+  return JSON.stringify(value, null, indent).replace(STRING_OR_NUMBER, (token) =>
     token.startsWith('"') ? token : numbers[Number(token)]!,
   );
+}
+
+export function formatJson(input: string, indent = 0, sort?: (value: unknown) => unknown): string {
+  const numbers: string[] = [];
+  const value = parseIndexedJson(input, numbers);
+  return stringifyIndexedJson(sort ? sort(value) : value, numbers, indent);
 }

@@ -58,8 +58,44 @@ async function identificationReport(sdk, input) {
   return { schemaVersion: 1, engineVersion, buildId, matches };
 }
 
+const terminationReasons = new Set([
+  'identified', 'plain', 'remainder', 'tooShort', 'depth', 'budget', 'cycle', 'failed',
+]);
+
+async function autoDecodeReport(sdk, input, options) {
+  const { engineVersion, buildId } = sdk;
+  let layer = await sdk.autoDecode(input, options);
+  const layers = [];
+  const limit = Math.max(1, options.maxDepth);
+
+  // The pinned SDK returns one primary chain. Its alternatives and embedded
+  // matches contain input-derived data, as do the layer labels and arguments.
+  for (let depth = 0; depth <= limit; depth++) {
+    if (layer?.depth !== depth || !Array.isArray(layer.children) || layer.children.length > 1) {
+      break;
+    }
+    if (depth > 0) {
+      const id = Array.isArray(layer.steps) && layer.steps.length === depth
+        ? layer.steps[depth - 1]?.opId : undefined;
+      const { confidence } = layer;
+      if (typeof id !== 'string' || !id.trim() || !Number.isFinite(confidence)
+        || confidence < 0 || confidence > 1) break;
+      layers.push({ id, confidence });
+    }
+    if (layer.children.length === 0) {
+      const { reason, complete } = layer.terminus ?? {};
+      if (typeof engineVersion !== 'string' || !engineVersion.trim()
+        || typeof buildId !== 'string' || !buildId.trim()
+        || !terminationReasons.has(reason) || typeof complete !== 'boolean') break;
+      return { schemaVersion: 1, engineVersion, buildId, layers, termination: { reason, complete } };
+    }
+    layer = layer.children[0];
+  }
+  throw new Error('Invalid SDK automatic decoding result');
+}
+
 const sdk = await loadSdk();
-parentPort.once('message', async ({ command, input, detectionLimitBytes }) => {
+parentPort.once('message', async ({ command, input, detectionLimitBytes, decodeOptions }) => {
   switch (command) {
     case 'analyse':
       parentPort.postMessage(analysisReport(sdk, await sdk.analyse(input)));
@@ -69,6 +105,9 @@ parentPort.once('message', async ({ command, input, detectionLimitBytes }) => {
       break;
     case 'identify':
       parentPort.postMessage(await identificationReport(sdk, input));
+      break;
+    case 'auto-decode':
+      parentPort.postMessage(await autoDecodeReport(sdk, input, decodeOptions));
       break;
     default:
       throw new Error('Invalid worker command');

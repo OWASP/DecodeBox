@@ -46,6 +46,28 @@ describe('Windows FILETIME', () => {
 });
 
 describe('Translate DateTime Format', () => {
+  it.each(['29/02/2023', '31/04/2024', '00/01/2024', '01/13/2024'])(
+    'rejects %s instead of rolling into another month',
+    async (date) => {
+      const result = await bake(`${date} 12:00:00`, recipe('translate-datetime-format'));
+      expect(result.error?.message).toMatch(/not a real date/);
+    },
+  );
+
+  it('preserves four-digit years below 0100', async () => {
+    expect(await run('01/01/0099 12:00:00', 'translate-datetime-format')).toContain('January 0099');
+  });
+
+  it('accepts leap day and lets an offset move it across midnight', async () => {
+    expect(await run('29/02/2024 12:00:00', 'translate-datetime-format')).toContain('29th February 2024');
+    expect(
+      await run('29/02/2024 23:30:00 -02:00', [
+        'translate-datetime-format',
+        { 'Input format string': 'DD/MM/YYYY HH:mm:ss Z', 'Output format string': 'YYYY-MM-DD HH:mm:ss' },
+      ]),
+    ).toBe('2024-03-01 01:30:00');
+  });
+
   it('matches the published vectors', async () => {
     expect(await run('01/04/1999 22:33:01', 'translate-datetime-format')).toBe(
       'Thursday 1st April 1999 22:33:01 +00:00 UTC',
@@ -97,6 +119,11 @@ describe('Translate DateTime Format', () => {
 });
 
 describe('DateTime Delta', () => {
+  it('rejects an invalid starting date before adding days', async () => {
+    const result = await bake('31/04/2024 12:00:00', recipe(['datetime-delta', { Days: 1 }]));
+    expect(result.error?.message).toMatch(/not a real date/);
+  });
+
   it('adds and subtracts an interval', async () => {
     expect(
       await run('01/04/1999 22:33:01', ['datetime-delta', { Days: 1, Hours: 2 }]),

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { useStore } from '../store/useStore';
+import { renderText } from '../engine';
+import { selectOutput, useStore } from '../store/useStore';
 
 export function useHotkeys() {
   useEffect(() => {
@@ -21,6 +22,23 @@ export function useHotkeys() {
       if (event.altKey && !mod && (event.key.toLowerCase() === 'c' || event.code === 'KeyC')) {
         event.preventDefault();
         copyOutput(state);
+        return;
+      }
+
+      if (
+        event.key.toLowerCase() === 'h' &&
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        !event.repeat &&
+        !event.getModifierState?.('AltGraph') &&
+        !(event.ctrlKey && event.altKey) &&
+        !isTextEntryTarget(event.target) &&
+        (state.dialog === null || state.dialog === 'help')
+      ) {
+        event.preventDefault();
+        state.setDialog(state.dialog === 'help' ? null : 'help');
         return;
       }
 
@@ -68,10 +86,15 @@ export function useHotkeys() {
   }, []);
 }
 
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return target.closest(
+    'input, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], .monaco-editor, .cm-editor',
+  ) !== null;
+}
+
 function copyOutput(state: ReturnType<typeof useStore.getState>) {
-  const active = state.chain.find((l) => l.id === state.activeLayerId);
-  const output =
-    state.steps.length > 0 ? (state.bakeResult?.output ?? '') : (active?.output ?? '');
+  const output = selectOutput(state);
   if (!output) return;
-  void navigator.clipboard.writeText(output).catch(() => undefined);
+  void navigator.clipboard.writeText(renderText(output)).catch(() => undefined);
 }

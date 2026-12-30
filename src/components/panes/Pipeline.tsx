@@ -533,15 +533,19 @@ export function Pipeline() {
           <div className="flex items-start gap-1.5">
             <Undo2 size={11} aria-hidden="true" className="mt-[3px] shrink-0" style={{ color: 'var(--amber)' }} />
             <div className="min-w-0 flex-1">
-              <p className="text-micro font-medium text-text">{t.recipe.rewrapBlocked}</p>
-              <ul className="mt-1 grid gap-0.5">
-                {rewrapBlockers.map((blocker) => (
-                  <li key={`${blocker.position}-${blocker.opId}`} className="text-micro text-muted">
-                    <span className="font-mono tabular-nums text-faint">{blocker.position}.</span>{' '}
-                    {blocker.reason}
-                  </li>
-                ))}
-              </ul>
+              <p dir="auto" className="text-micro font-medium text-text">
+                {Array.isArray(rewrapBlockers) ? t.recipe.rewrapBlocked : t.recipe.rewrapPrompt[rewrapBlockers]}
+              </p>
+              {Array.isArray(rewrapBlockers) && (
+                <ul className="mt-1 grid gap-0.5">
+                  {rewrapBlockers.map((blocker) => (
+                    <li key={`${blocker.position}-${blocker.opId}`} className="text-micro text-muted">
+                      <span className="font-mono tabular-nums text-faint">{blocker.position}.</span>{' '}
+                      {blocker.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <button
               type="button"

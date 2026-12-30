@@ -183,6 +183,22 @@ describe('analysis', () => {
     }
   });
 
+  it('flags a decoded Mach-O executable in either byte order', async () => {
+    for (const magic of [
+      [0xfe, 0xed, 0xfa, 0xce],
+      [0xfe, 0xed, 0xfa, 0xcf],
+      [0xce, 0xfa, 0xed, 0xfe],
+      [0xcf, 0xfa, 0xed, 0xfe],
+    ]) {
+      const input = Buffer.from([...magic, 0, 0, 0, 0]).toString('base64');
+      const result = await analyse(input);
+      expect(
+        result.findings.find((f) => f.id === 'embedded-executable')?.evidence,
+        Buffer.from(magic).toString('hex'),
+      ).toBe('Mach-O');
+    }
+  });
+
   it('flags a JWT that asks not to be verified', async () => {
     const token =
       'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwiYWRtaW4iOnRydWV9.';
@@ -292,15 +308,36 @@ describe('analysis', () => {
 
   it('does not report truncation when a completed chain reaches both limits', async () => {
     const payload = Buffer.from('plain text').toString('base64');
-
-    const result = await analyse(payload, {
-      maxDepth: 1,
-      maxNodes: 2,
-    });
+    const result = await analyse(payload, { maxDepth: 1, maxNodes: 2 });
 
     expect(result.maxDepth).toBe(1);
     expect(result.nodes).toBe(2);
     expect(result.truncated).toBe(false);
+  });
+
+  it('reports truncation when the node budget skips embedded scanning', async () => {
+    const inner = Buffer.from('secret payload here').toString('base64');
+    const payload = Buffer.from(`prefix ${inner}`).toString('base64');
+
+    const result = await analyse(payload, {
+      maxDepth: 5,
+      maxNodes: 2,
+    });
+
+    expect(result.nodes).toBe(2);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('finds embedded payloads when the node budget allows embedded scanning', async () => {
+    const inner = Buffer.from('secret payload here').toString('base64');
+    const payload = Buffer.from(`prefix ${inner}`).toString('base64');
+
+    const result = await analyse(payload, {
+      maxDepth: 5,
+      maxNodes: 3,
+    });
+
+    expect(flatten(result.root).some((node) => node.output.includes('secret payload here'))).toBe(true);
   });
 
   it('does not report truncation when the chain ends at the depth limit', async () => {

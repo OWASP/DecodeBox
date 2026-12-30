@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Download, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { t } from '../../i18n/en';
+import { inspectRecipe } from '../../lib/recipeInspection';
 import { Button, IconButton } from './primitives';
 import { Dialog } from './Dialog';
 
@@ -20,16 +21,19 @@ export function RecipeLibrary() {
 
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const detailsId = useId();
+  const action = steps.length ? t.library.compare : t.library.preview;
   const [message, setMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const operationNames = useMemo(
-    () => new Map(operations.map((o) => [o.id, o.name])),
+  const catalogue = useMemo(
+    () => new Map(operations.map((o) => [o.id, o])),
     [operations],
   );
 
   const describe = (opIds: string[]) =>
-    opIds.map((id) => operationNames.get(id) ?? id).join(' → ');
+    opIds.map((id) => catalogue.get(id)?.name ?? t.library.unavailable).join(' → ');
 
   const normalizedQuery = query.trim().toLowerCase();
   const filtered = useMemo(() => {
@@ -38,11 +42,11 @@ export function RecipeLibrary() {
       if (recipe.name.toLowerCase().includes(normalizedQuery)) return true;
       return recipe.steps.some((step) => {
         if (step.opId.toLowerCase().includes(normalizedQuery)) return true;
-        const opName = operationNames.get(step.opId);
+        const opName = catalogue.get(step.opId)?.name;
         return opName ? opName.toLowerCase().includes(normalizedQuery) : false;
       });
     });
-  }, [normalizedQuery, operationNames, saved]);
+  }, [normalizedQuery, catalogue, saved]);
 
   const detected = chain.length > 1 ? (chain[chain.length - 1]?.steps ?? []) : [];
   const usingDetected = steps.length === 0 && detected.length > 0;
@@ -54,6 +58,7 @@ export function RecipeLibrary() {
       setMessage('Could not save recipe to browser storage.');
       return;
     }
+    setExpanded(null);
     setMessage('');
     setName('');
   };
@@ -168,7 +173,10 @@ export function RecipeLibrary() {
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setExpanded(null);
+              }}
               placeholder={t.library.searchPlaceholder}
               aria-label={t.library.searchPlaceholder}
               className="mb-2 w-full rounded-control border border-line bg-surface-2 px-2.5 py-1.5 text-xs2 outline-hidden transition-colors duration-150 focus:border-accent-line"
@@ -178,7 +186,7 @@ export function RecipeLibrary() {
                 {t.library.noMatches}
               </p>
             ) : (
-              <ul className="max-h-64 space-y-1 overflow-y-auto">
+              <ul className="max-h-64 space-y-1 overflow-y-auto [contain:inline-size]">
                 {filtered.map((recipe) => (
                   <li key={recipe.id}>
                     <div className="group flex items-center gap-1 rounded-control border border-line transition-colors duration-150 hover:border-accent-line">
@@ -193,10 +201,20 @@ export function RecipeLibrary() {
                           {describe(recipe.steps.map((s) => s.opId))}
                         </span>
                       </button>
+                      <Button
+                        disabled={!savedRecipesReady}
+                        aria-label={`${action} ${recipe.name}`}
+                        aria-expanded={expanded === recipe.id}
+                        aria-controls={expanded === recipe.id ? detailsId : undefined}
+                        onClick={() => setExpanded(expanded === recipe.id ? null : recipe.id)}
+                      >
+                        {action}
+                      </Button>
                       <IconButton
                         label={t.library.remove(recipe.name)}
                         onClick={() => {
                           if (removeSavedRecipe(recipe.id)) {
+                            if (expanded === recipe.id) setExpanded(null);
                             setMessage('');
                           } else {
                             setMessage('Could not delete recipe from browser storage.');
@@ -207,6 +225,17 @@ export function RecipeLibrary() {
                         <Trash2 size={12} aria-hidden="true" />
                       </IconButton>
                     </div>
+                    {expanded === recipe.id && (
+                      <div
+                        id={detailsId}
+                        dir="ltr"
+                        className="space-y-1 rounded-control bg-surface-2 p-2 text-xs2 wrap-anywhere"
+                      >
+                        {inspectRecipe(steps, recipe.steps, catalogue).map((line, i) => (
+                          <p key={i} className="first:font-semibold">{line}</p>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

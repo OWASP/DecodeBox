@@ -144,6 +144,65 @@ describe('public SDK v1', () => {
     });
   });
 
+  it('measures PHP serialized text in UTF-8 bytes', async () => {
+    expect(renderText(await sdk.executeOperation('php-serialize', '"é"'))).toBe('s:2:"é";');
+    expect(renderText(await sdk.executeOperation('php-serialize', '"😀"'))).toBe('s:4:"😀";');
+    expect(JSON.parse(renderText(await sdk.executeOperation('php-deserialize', 's:4:"😀";')))).toBe(
+      '😀',
+    );
+    for (const [json, expected] of [
+      ['"é"', 's:2:"é";'],
+      ['"😀"', 's:4:"😀";'],
+      ['{"clé":"😀"}', 'a:1:{s:4:"clé";s:4:"😀";}'],
+    ] as const) {
+      const bytes = new TextEncoder().encode(json);
+      expect(renderText(await sdk.executeOperation('php-serialize', bytes))).toBe(expected);
+    }
+    await expect(sdk.executeOperation('php-deserialize', 's:1:"é";')).rejects.toThrow(
+      /Expected '"'/,
+    );
+  });
+
+  it('keeps literal text and byte chains distinct for PHP serialization', async () => {
+    expect(await sdk.executeOperation('php-serialize', '"Ã©"')).toBe('s:4:"Ã©";');
+    expect(await sdk.executeOperation('php-deserialize', 's:4:"Ã©";')).toBe('"Ã©"');
+    expect(await sdk.executeOperation('php-serialize', '"é"')).toBe('s:2:"é";');
+
+    const hex = '22 c3 a9 22';
+    const result = await sdk.bake(hex, [
+      { opId: 'from-hex' },
+      { opId: 'php-serialize' },
+    ]);
+    expect(result.error).toBeUndefined();
+    expect(renderText(result.output)).toBe('s:2:"é";');
+    expect(
+      renderText(await sdk.executeOperation('php-serialize', new TextEncoder().encode('"é"'))),
+    ).toBe('s:2:"é";');
+    await expect(
+      sdk.executeOperation('php-deserialize', new TextEncoder().encode('s:1:"é";')),
+    ).rejects.toThrow(/Expected '"'/);
+  });
+
+  it('preserves a leading U+FEFF in PHP strings for text and byte inputs', async () => {
+    const bom = '\uFEFF';
+    const serialized = await sdk.executeOperation('php-serialize', `"${bom}abc"`);
+    expect(serialized).toBe(`s:6:"${bom}abc";`);
+    expect(await sdk.executeOperation('php-deserialize', serialized)).toBe(`"${bom}abc"`);
+
+    const bytes = new TextEncoder().encode(`"${bom}abc"`);
+    expect(renderText(await sdk.executeOperation('php-serialize', bytes))).toBe(
+      `s:6:"${bom}abc";`,
+    );
+    const hex = '22 ef bb bf 61 62 63 22';
+    const chain = await sdk.bake(hex, [
+      { opId: 'from-hex' },
+      { opId: 'php-serialize' },
+      { opId: 'php-deserialize' },
+    ]);
+    expect(chain.error).toBeUndefined();
+    expect(JSON.parse(renderText(chain.output))).toBe(`${bom}abc`);
+  });
+
   it('replays detected JSON exactly for both text and byte inputs', async () => {
     for (const name of ['café', 'تهران', 'Ã©']) {
       const json = JSON.stringify({ name });
@@ -218,6 +277,48 @@ describe('public SDK v1', () => {
     expect((await sdk.bake(raw, steps)).output).toBe('e9 e4 b8 ad');
     expect((await sdk.bake(raw.buffer, steps)).output).toBe('e9 e4 b8 ad');
     expect((await sdk.bake('data:,data:,%E9%25FF', [decode, ...steps])).output).toBe('e9 ff');
+  });
+
+  it('keeps SDK text as text through whitespace edits and encodes it once for JSON', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    for (const opId of edits) {
+      expect((await sdk.bake('Россия', [{ opId }])).output, opId).toBe('Россия');
+      for (const [json, hex] of [
+        ['{"a":"à"}', '7b 22 61 22 3a 22 c3 a0 22 7d'],
+        ['{"a":"Р"}', '7b 22 61 22 3a 22 d0 a0 22 7d'],
+      ] as const) {
+        const steps = [{ opId }, { opId: 'json-minify' }];
+        expect((await sdk.bake(json, steps)).output, opId).toBe(json);
+        expect((await sdk.bake(json, [...steps, { opId: 'to-hex' }])).output, opId).toBe(hex);
+        const bytes = new TextEncoder().encode(json);
+        expect((await sdk.bake(bytes, [...steps, { opId: 'to-hex' }])).output, opId).toBe(hex);
+      }
+    }
+  });
+
+  it('does not mistake literal SDK text for UTF-8 bytes in whitespace edits', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    const text = 'A\u00c2\u00a0';
+    for (const opId of edits) {
+      expect(await sdk.executeOperation(opId, text), opId).toBe('A\u00c2');
+      const fork = [{ opId: 'fork' }, { opId }, { opId: 'merge' }];
+      expect((await sdk.bake(text + '\n' + text, fork)).output, opId).toBe('A\u00c2\nA\u00c2');
+      const bytes = new TextEncoder().encode(text);
+      expect((await sdk.bake(bytes, [{ opId }, { opId: 'to-hex' }])).output, opId).toBe('41 c3 82');
+      expect((await sdk.bake('é', [{ opId }, { opId: 'to-upper-case' }])).output, opId).toBe('É');
+    }
+  });
+
+  it('serializes SDK text and bytes to PHP after a whitespace edit', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    for (const opId of edits) {
+      const steps = [{ opId }, { opId: 'php-serialize' }];
+      for (const input of ['"é"', new TextEncoder().encode('"é"')]) {
+        expect(renderText((await sdk.bake(input, steps)).output), opId).toBe('s:2:"é";');
+      }
+      const upper = [{ opId }, { opId: 'to-upper-case' }, { opId: 'php-serialize' }];
+      expect((await sdk.bake('"Ã©"', upper)).output, opId).toBe('s:4:"Ã©";');
+    }
   });
 
   it('preserves untouched URI text when merging sections and forgiving forks', async () => {
@@ -326,6 +427,17 @@ describe('public SDK v1', () => {
     ).toBe(
       (await sdk.bake(new TextEncoder().encode('Ã\u0332©\u0332'), [hex])).output,
     );
+
+    // Whitespace edits compose cleanly with tracked text readers and write-only text ops + PHP serialization.
+    expect(
+      (await sdk.bake('A\u00c2\u00a0', [{ opId: 'remove-whitespace' }, { opId: 'to-charcode' }])).output,
+    ).toBe('41 c2');
+    expect(
+      (await sdk.bake(new TextEncoder().encode('A\u00c2\u00a0'), [{ opId: 'remove-whitespace' }, { opId: 'to-charcode' }])).output,
+    ).toBe('41 c2');
+    expect(
+      (await sdk.bake('22 e9 22', [{ opId: 'from-charcode' }, { opId: 'php-serialize' }])).output,
+    ).toBe('s:2:"é";');
   });
 
   it('preserves a sliced binary input through compression', async () => {

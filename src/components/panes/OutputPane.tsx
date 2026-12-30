@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, Copy, Download, Maximize2, Minimize2, WrapText } from 'lucide-react';
-import { useStore } from '../../store/useStore';
+import { selectOutput, useStore } from '../../store/useStore';
 import { asBytes, bytesToLatin1, bytesToText, formatBytes, formatJson, hexdumpOf, imageMime, matchSignature } from '../../engine';
 import { Watermark } from '../layout/Watermark';
 import { t } from '../../i18n/en';
@@ -31,8 +31,7 @@ function jsonPreview(text: string): { json: boolean; pretty: string } {
 export function OutputPane() {
   const steps = useStore((s) => s.steps);
   const result = useStore((s) => s.bakeResult);
-  const chain = useStore((s) => s.chain);
-  const activeLayerId = useStore((s) => s.activeLayerId);
+  const output = useStore(selectOutput);
   const moveOutputToInput = useStore((s) => s.moveOutputToInput);
   const stale = useStore((s) => s.stale);
   const failedStep = result?.error && !stale ? steps[result.error.stepIndex] : undefined;
@@ -61,8 +60,6 @@ export function OutputPane() {
     };
   }, []);
 
-  const activeLayer = chain.find((l) => l.id === activeLayerId) ?? chain[chain.length - 1];
-  const output = steps.length > 0 ? (result?.output ?? '') : (activeLayer?.output ?? '');
   const source = steps.length > 0 ? 'recipe' : 'detection';
 
   const bytes = useMemo(() => asBytes(output), [output]);

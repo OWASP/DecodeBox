@@ -280,17 +280,27 @@ describe('BMP and PE structural header validation', () => {
     it('preserves ELF and Mach-O signature matching and embedded-executable findings', async () => {
       expect(matchSignature(VALID_ELF_BYTES)?.extension).toBe('elf');
       expect(matchSignature(VALID_MACHO_BE64_BYTES)?.extension).toBe('macho');
+      expect(matchSignature(VALID_MACHO_LE64_BYTES)?.extension).toBe('macho');
 
       const elfFindings = findIssues(bytesToLatin1(VALID_ELF_BYTES), 1, 'Base64', 'binary');
       expect(elfFindings.find((f) => f.id === 'embedded-executable')?.evidence).toBe('\\x7fELF');
 
-      const machoFindings = findIssues(bytesToLatin1(VALID_MACHO_LE64_BYTES), 1, 'Base64', 'binary');
-      expect(machoFindings.find((f) => f.id === 'embedded-executable')?.evidence).toBe('Mach-O');
+      for (const fixture of [VALID_MACHO_LE64_BYTES, VALID_MACHO_BE64_BYTES]) {
+        const machoFindings = findIssues(bytesToLatin1(fixture), 1, 'Base64', 'binary');
+        expect(machoFindings.find((f) => f.id === 'embedded-executable')?.evidence).toBe('Mach-O');
+      }
 
       const elfReport = await analyse(Buffer.from(VALID_ELF_BYTES).toString('base64'));
       expect(elfReport.findings.find((f) => f.id === 'embedded-executable')?.severity).toBe(
         'critical',
       );
+    });
+
+    it('rejects partial Mach-O prefixes that are not full magic values', () => {
+      const partial = hexToBytes('cffa0000');
+      expect(matchSignature(partial)).toBeNull();
+      expect(fileSignatureOf(bytesToLatin1(partial))).toBeNull();
+      expect(findIssues(bytesToLatin1(partial), 1, 'Base64', 'binary')).toEqual([]);
     });
   });
 });

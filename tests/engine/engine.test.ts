@@ -226,6 +226,32 @@ describe('artefact identification', () => {
     }
   });
 
+  it('recognises only supported ECDSA SSH public-key curves', () => {
+    const keys: Array<[string, string]> = [
+      [
+        'nistp256',
+        'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCNNSFn9NwOssmh4FblDWyVQ/ibN8cQaa63ZarAHfiQ8rYDwc0lW9qmScE+lF9V6saZcmQUv70KV1juC7Mwk3gU= nistp256@decodebox',
+      ],
+      [
+        'nistp384',
+        'ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBBZYYFx3cKvOAqTdX9cSG/u8h5jz3Unkbj3AV7SloGKF/yUmKYb1ruB2HUhNh6dgG25VHywbibQXDOFu4LseavbPWRmJIjJjt88muVr92H+iaUVmXH8j25fc72TM7URQ7Q== nistp384@decodebox',
+      ],
+      [
+        'nistp521',
+        'ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBABKIDdBEQ5zRqgftopUED+WruzwRbxEaH+4EWlfGV3/fCuRQ8x9iGWIfj8A7HMOGbK66fKK8dJPtRX8wLVUNoVaWwCm4wvUPaFhTZJFBHcNjgK1Q+KNuzZXkbQu6crgrs/2skUpYEvuHP2zG26HxL24a40Dbj+AFjkwdkfS51S6//j2fQ== nistp521@decodebox',
+      ],
+    ];
+
+    for (const [curve, key] of keys) {
+      expect(top(key), curve).toBe('SSH public key');
+    }
+
+    expect(top('ecdsa-sha2-notacurve AAAA')).not.toBe('SSH public key');
+    expect(identify('ecdsa-sha2-notacurve AAAA')?.matches.map((match) => match.name) ?? []).not.toContain(
+      'SSH public key',
+    );
+  });
+
   it('validates rather than pattern-matching where it can', () => {
     expect(top('4111111111111112')).not.toBe('Payment card number');
     expect(top('4111111111111111')).toBe('Payment card number');

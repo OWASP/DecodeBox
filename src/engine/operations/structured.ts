@@ -1,4 +1,4 @@
-import { formatJson, parseJson } from '../core/json';
+import { formatJson, parseIndexedJson, parseJson, parseJsonForCsv, stringifyIndexedJson } from '../core/json';
 import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { removeAll } from '../core/strip';
@@ -224,7 +224,7 @@ export const structuredOperations: Operation[] = [
       { name: 'Delimiter', type: 'option', value: 'Comma', options: Object.keys(CSV_DELIMITERS) },
     ],
     run: (input, args) => {
-      const parsed = parseJson(input);
+      const parsed = parseJsonForCsv(input);
       if (!Array.isArray(parsed)) throw new OperationError('Expected a JSON array of objects.');
       if (parsed.length === 0) return '';
 
@@ -244,8 +244,8 @@ export const structuredOperations: Operation[] = [
         lines.push(
           keys
             .map((key) => {
-              const value = record[key];
-              return escapeCsv(value === undefined || value === null ? '' : String(value), delimiter);
+              const value = Object.hasOwn(record, key) ? record[key] : undefined;
+              return escapeCsv(String(value ?? ''), delimiter);
             })
             .join(delimiter),
         );
@@ -395,20 +395,19 @@ export const structuredOperations: Operation[] = [
       const parts = input.trim().split('.');
       if (parts.length < 2) throw new OperationError('A JWT has at least two segments.');
 
+      const numbers: string[] = [];
+      let header: Record<string, unknown>;
+      let payload: Record<string, unknown>;
       const decode = (segment: string) => {
         const padded = segment.replace(/-/g, '+').replace(/_/g, '/');
-        try {
-          return JSON.parse(runtime.fromBase64(padded + '='.repeat((4 - (padded.length % 4)) % 4))) as Record<
-            string,
-            unknown
-          >;
-        } catch {
-          throw new OperationError('A JWT segment is not valid Base64url JSON.');
-        }
+        return runtime.fromBase64(padded + '='.repeat((4 - (padded.length % 4)) % 4));
       };
-
-      const header = decode(parts[0]!);
-      const payload = decode(parts[1]!);
+      try {
+        header = JSON.parse(decode(parts[0]!));
+        payload = parseIndexedJson(decode(parts[1]!), numbers) as Record<string, unknown>;
+      } catch {
+        throw new OperationError('A JWT segment is not valid Base64url JSON.');
+      }
       const now = Math.floor(Date.now() / 1000);
 
       const lines = [
@@ -427,8 +426,9 @@ export const structuredOperations: Operation[] = [
         ['nbf', 'Not before'],
         ['iat', 'Issued at'],
       ] as const) {
-        const value = payload[claim];
-        if (typeof value !== 'number') continue;
+        const index = payload[claim];
+        if (typeof index !== 'number') continue;
+        const value = Number(numbers[index]);
         const when = new Date(value * 1000).toISOString();
         const note =
           claim === 'exp'
@@ -441,7 +441,7 @@ export const structuredOperations: Operation[] = [
         lines.push(`${label.padEnd(11)} ${when}${note}`);
       }
 
-      lines.push('', 'Claims:', JSON.stringify(payload, null, 2));
+      lines.push('', 'Claims:', stringifyIndexedJson(payload, numbers, 2));
       lines.push(
         '',
         parts[2]

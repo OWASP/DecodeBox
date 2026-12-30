@@ -2,7 +2,7 @@ import { checkSize } from '../runtime/limits';
 import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
-import { getOperation, TEXT_INPUT_OPERATION_IDS } from '../operations';
+import { getOperation, TEXT_EDIT_IDS, TEXT_INPUT_OPERATION_IDS } from '../operations';
 import { JSON_FORMATTERS } from './json';
 import { asBytes, byteLength, bytesToLatin1, printableRatio, renderText, toBytes } from './bytes';
 import { imageMime } from './image';
@@ -22,6 +22,13 @@ class BranchLimitError extends OperationError {}
 const STEP_TIMEOUT_MS = 5000;
 const RECIPE_TIMEOUT_MS = 15000;
 const MAX_BRANCHES = 2000;
+
+// Operations whose final output is exposed as text for SDK string input.
+const TEXT_OUTPUT_OPS: ReadonlySet<string> = new Set([
+  ...JSON_FORMATTERS,
+  'php-serialize',
+  'php-deserialize',
+]);
 
 function classify(output: string): OutputType {
   const trimmed = output.trim();
@@ -102,6 +109,7 @@ function findLabel(steps: RecipeStep[], name: string): number {
 interface Machine {
   completed: Set<string>;
   deadline: number;
+  encodesText: boolean;
   failedAt: number | null;
   failure: string | null;
 }
@@ -134,8 +142,8 @@ async function runStep(
 
 // These edits operate on the original string, without crossing a byte boundary.
 const STRING_EDITS = new Set([
-  'remove-whitespace', 'remove-null-bytes', 'trim-lines', 'head', 'tail',
-  'split', 'sort', 'unique', 'pad-lines', 'strip-html',
+  ...TEXT_EDIT_IDS, 'remove-null-bytes', 'head', 'tail',
+  'split', 'sort', 'unique', 'pad-lines',
 ]);
 
 const NON_ASCII = /[\u0080-\uffff]/;
@@ -146,15 +154,15 @@ function utf8ByteString(text: string): string {
 
 // A merged value must have one representation. Keep text as text until a
 // branch produces non-ASCII bytes, then encode only the still-literal pieces as UTF-8.
-function collectParts(isText: boolean) {
+function collectParts(isText: boolean, encodesText: boolean) {
   let value = '';
   return {
     append(part: string, partIsText: boolean) {
       if (isText && !partIsText && NON_ASCII.test(part)) {
-        value = utf8ByteString(value);
+        if (encodesText) value = utf8ByteString(value);
         isText = false;
       }
-      value += !isText && partIsText ? utf8ByteString(part) : part;
+      value += encodesText && !isText && partIsText ? utf8ByteString(part) : part;
       checkSize(value.length);
     },
     result: () => ({ value, isText }),
@@ -285,7 +293,7 @@ async function execute(
             );
           }
 
-          const parts = collectParts(inputIsText);
+          const parts = collectParts(inputIsText, machine.encodesText);
           for (const [i, branch] of branches.entries()) {
             if (i > 0) parts.append(joinWith, inputIsText);
             const result = await runBranch(
@@ -323,7 +331,7 @@ async function execute(
             sections.push(found);
           }
 
-          const parts = collectParts(inputIsText);
+          const parts = collectParts(inputIsText, machine.encodesText);
           let cursor = 0;
           for (const found of sections) {
             const at = found.index ?? 0;
@@ -346,11 +354,11 @@ async function execute(
         default: {
           // Text adapters that read text expect UTF-8 bytes. Write-only text
           // operations must receive their raw input unchanged.
-          if (inputIsText && TEXT_INPUT_OPERATION_IDS.has(step.opId)) {
+          if (inputIsText && machine.encodesText && TEXT_INPUT_OPERATION_IDS.has(step.opId)) {
             value = utf8ByteString(value);
           }
           value = await runStep(step, inputIsText, value, machine, scope.registers);
-          formattedJson = JSON_FORMATTERS.has(step.opId);
+          formattedJson = TEXT_OUTPUT_OPS.has(step.opId);
           inputIsText &&= STRING_EDITS.has(step.opId);
           pc++;
         }
@@ -373,11 +381,11 @@ async function execute(
   return { value, isText: inputIsText, formattedJson };
 }
 
-// Operations whose standalone SDK string calls need UTF-8 tracking so literal
+// Operations whose SDK string calls need UTF-8 tracking so literal
 // strings (e.g. "\u00C3\u00A9") are not mistaken for pre-encoded UTF-8 bytes.
-const TRACKED_TEXT_OPERATIONS = new Set<string>([
+const TRACKED_TEXT_OPERATIONS: ReadonlySet<string> = new Set([
   'from-data-uri',
-  ...JSON_FORMATTERS,
+  ...TEXT_OUTPUT_OPS,
   'to-html-entity',
   'to-charcode',
   'unicode-text-format',
@@ -388,6 +396,10 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
   const machine: Machine = {
     completed: new Set(),
     deadline: started + RECIPE_TIMEOUT_MS,
+    // These steps need the text before them as UTF-8. Other recipes keep SDK text as it is.
+    encodesText: recipe.steps.some((step) =>
+      !step.disabled && TRACKED_TEXT_OPERATIONS.has(step.opId),
+    ),
     failedAt: null,
     failure: null,
   };
@@ -410,9 +422,7 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
   }
 
   try {
-    const trackText = inputIsText &&
-      recipe.steps.some((step) => !step.disabled && TRACKED_TEXT_OPERATIONS.has(step.opId));
-    const result = await execute(recipe.steps, input, machine, scope, 0, trackText);
+    const result = await execute(recipe.steps, input, machine, scope, 0, inputIsText);
     return finish(result.value, result.formattedJson);
   } catch (error) {
     if (error instanceof ReturnSignal) return finish(error.value, error.formattedJson);

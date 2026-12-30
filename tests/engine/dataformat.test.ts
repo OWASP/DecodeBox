@@ -742,6 +742,27 @@ describe('Base62 at scale', () => {
   }, 20000);
 });
 
+describe('JSON to CSV', () => {
+  it('keeps adjacent large IDs distinct and preserves negative integers and quoted text', async () => {
+    const ids = '[{"id":9007199254740992},{"id":9007199254740993},{"id":-9223372036854775808}]';
+    expect(await run(ids, 'json-to-csv')).toBe('id\n9007199254740992\n9007199254740993\n-9223372036854775808');
+
+    const input = '[{"id":"009007199254740993","note":"a;\\"b\\"","amount":1.50}]';
+    expect(await run(input, ['json-to-csv', { Delimiter: 'Semicolon' }])).toBe(
+      'id;note;amount\n009007199254740993;"a;""b""";1.5',
+    );
+  });
+
+  it('leaves missing inherited names empty and keeps explicit falsy values', async () => {
+    const input = '[{"constructor":"A","toString":"ok"},{"id":2},{"constructor":0,"toString":false}]';
+    expect(await run(input, 'json-to-csv')).toBe('constructor,toString,id\nA,ok,\n,,2\n0,false,');
+  });
+
+  it('still rejects malformed integers', async () => {
+    expect(await failure('[{"id":09007199254740993}]', 'json-to-csv')).toMatch(/Not valid JSON/);
+  });
+});
+
 describe('CSV to JSON empty records', () => {
   it('preserves delimiter-only empty records while ignoring blank lines', async () => {
     expect(JSON.parse(await run('a,b\n,', 'csv-to-json'))).toEqual([{ a: '', b: '' }]);

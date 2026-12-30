@@ -1,6 +1,6 @@
 import type { Finding, Severity } from './types';
 import { shannonEntropy, asBytes } from '../core/bytes';
-import { hasPeHeader, MAX_PE_HEADER_OFFSET } from '../core/signatures';
+import { hasPeHeader, isMachO, MAX_PE_HEADER_OFFSET } from '../core/signatures';
 
 
 interface Rule {
@@ -127,7 +127,7 @@ const RULES: Rule[] = [
         return hasPeHeader(header) ? 'MZ (Windows PE)' : null;
       }
       const isElf = head[0] === 0x7f && head[1] === 0x45 && head[2] === 0x4c && head[3] === 0x46;
-      const isMacho = head[0] === 0xcf || head[0] === 0xce ? head[1] === 0xfa : false;
+      const isMacho = isMachO(head);
       return isElf ? '\\x7fELF' : isMacho ? 'Mach-O' : null;
     },
   },

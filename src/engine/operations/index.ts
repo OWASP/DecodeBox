@@ -135,6 +135,17 @@ const READS_TEXT = new Set<string>([
 const READS_TEXT_ONLY = new Set<string>(['lzstring-compress']);
 const WRITES_TEXT_ONLY = new Set<string>(['lzstring-decompress', 'from-punycode', 'from-charcode']);
 
+// These match whitespace, so UTF-8 has to be decoded first: its byte A0 is not
+// a non-breaking space. A string that is already text stays text.
+export const TEXT_EDIT_IDS: ReadonlySet<string> = new Set([
+  'remove-whitespace',
+  'trim-lines',
+  'strip-html',
+  'strip-comments',
+  'xml-minify',
+  'to-table',
+]);
+
 const asUtf8 = (text: string): string => bytesToLatin1(toBytes(text));
 
 function fitsInBytes(text: string): boolean {
@@ -151,16 +162,18 @@ function fitsInBytes(text: string): boolean {
  * screen, and fatal to whatever decodes it next.
  */
 function asTextOperation(op: Operation): Operation {
-  const decodeInput = READS_TEXT.has(op.id) || READS_TEXT_ONLY.has(op.id);
-  const encodeOutput = READS_TEXT.has(op.id) || WRITES_TEXT_ONLY.has(op.id);
+  const editsText = TEXT_EDIT_IDS.has(op.id);
+  const decodeInput = editsText || READS_TEXT.has(op.id) || READS_TEXT_ONLY.has(op.id);
+  const encodeOutput = editsText || READS_TEXT.has(op.id) || WRITES_TEXT_ONLY.has(op.id);
   if (!decodeInput && !encodeOutput) return op;
-  const preserveBom = op.id === 'add-line-numbers' || op.id === 'remove-line-numbers';
+  const preserveBom = editsText || op.id === 'add-line-numbers' || op.id === 'remove-line-numbers';
   const keepInputBom =
     op.id === 'to-charcode' || op.id === 'to-html-entity' || op.id === 'unicode-text-format';
   const run = op.run;
   return {
     ...op,
-    run: (input, args) => {
+    run: (input, args, inputIsText) => {
+      if (editsText && (inputIsText || !fitsInBytes(input))) return run(input, args);
       const bytes = decodeInput ? asBytes(input) : null;
       const text = bytes ? tryDecodeUtf8(bytes) : null;
       const hasBom = text !== null &&
