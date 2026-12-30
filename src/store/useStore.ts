@@ -51,6 +51,8 @@ export interface RecipeDraft {
   base: string;
 }
 
+type RewrapPrompt = 'stale' | 'pending' | 'paused';
+
 interface State {
   input: string;
   inputFileName: string | null;
@@ -70,6 +72,7 @@ interface State {
 
   bakeResult: BakeResult | null;
   autoBake: boolean;
+  inputEdit: 'pending' | 'stale' | null;
   baking: boolean;
   stale: boolean;
 
@@ -122,7 +125,7 @@ interface State {
   setSteps: (steps: RecipeStep[]) => void;
   clearRecipe: () => void;
   rewrapRecipe: () => void;
-  rewrapBlockers: RewrapBlocker[] | null;
+  rewrapBlockers: RewrapBlocker[] | RewrapPrompt | null;
   dismissRewrapBlockers: () => void;
   toggleFavourite: (opId: string) => void;
   setFolderExpanded: (name: string, open: boolean) => void;
@@ -244,6 +247,14 @@ function newStep(op: OperationDef): RecipeStep {
   };
 }
 
+function rewrapPrompt({ bakeResult, inputEdit, baking, stale, pausedAt }: State): RewrapPrompt | null {
+  if (!bakeResult || bakeResult.error) return null;
+  if (baking) return 'pending';
+  if (inputEdit) return inputEdit;
+  if (stale) return 'stale';
+  return pausedAt !== null ? 'paused' : null;
+}
+
 let bakeToken = 0;
 
 /*
@@ -294,6 +305,7 @@ export const useStore = create<State>((set, get) => ({
 
   bakeResult: null,
   autoBake: true,
+  inputEdit: null,
   stale: false,
   baking: false,
 
@@ -549,6 +561,12 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
 
+    const prompt = rewrapPrompt(get());
+    if (prompt) {
+      set({ rewrapBlockers: prompt });
+      return;
+    }
+
     const payload = bakeResult && !bakeResult.error ? bakeResult.output : input;
     const encoding = encodingFor(payload, get().inputEncoding);
     if (encoding !== get().inputEncoding) {
@@ -603,7 +621,7 @@ export const useStore = create<State>((set, get) => ({
     const limit = stop === -1 ? steps.length : stop;
 
     const token = ++bakeToken;
-    set({ baking: true });
+    set({ baking: true, inputEdit: null });
     const result = await bake(encodeInput(input, inputEncoding), {
       id: 'workspace',
       name: 'Recipe',
@@ -626,7 +644,7 @@ export const useStore = create<State>((set, get) => ({
 
     const next = pausedAt + 1;
     const token = ++bakeToken;
-    set({ baking: true });
+    set({ baking: true, inputEdit: null });
     const result = await bake(encodeInput(input, inputEncoding), {
       id: 'workspace',
       name: 'Recipe',
@@ -644,7 +662,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setAutoBake: (on) => {
-    set({ autoBake: on });
+    set((s) => ({ autoBake: on, inputEdit: null, stale: s.stale || (!on && s.inputEdit !== null) }));
     if (on) void get().runRecipe();
   },
 
@@ -883,6 +901,11 @@ useStore.subscribe((state, previous) => {
     state.input !== previous.input || state.inputEncoding !== previous.inputEncoding;
   if (inputChanged) analysisToken += 1;
 
+  if (typeof state.rewrapBlockers === 'string') {
+    const prompt = rewrapPrompt(state);
+    if (prompt !== state.rewrapBlockers) useStore.setState({ rewrapBlockers: prompt });
+  }
+
   if (!runsInvalidatedBy(state, previous)) return;
   bakeToken += 1;
 
@@ -893,9 +916,13 @@ useStore.subscribe((state, previous) => {
     state.recipeDraft !== null && state.recipeDraft.text === toText(state.steps, state.operations);
   useStore.setState({
     baking: false,
+    inputEdit: inputChanged && state.autoBake && state.steps.length > 0 && state.input.trim()
+      ? state.inputEdit ?? 'stale'
+      : null,
     ...(inputChanged ? { analysing: false } : {}),
     ...(empty || previousFailure ? { bakeResult: null, pausedAt: null } : {}),
     ...(empty ? { stale: false } : {}),
+    ...(state.steps !== previous.steps ? { rewrapBlockers: null } : {}),
     ...(settled ? { recipeDraft: null } : {}),
   });
 });
