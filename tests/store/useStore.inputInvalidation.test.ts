@@ -53,7 +53,9 @@ const watchers: Array<() => void> = [];
 
 /** Starts the auto-run watcher and makes sure it is stopped, even if the test fails. */
 function watch() {
-  watchers.push(watchInput());
+  const stop = watchInput();
+  watchers.push(stop);
+  return stop;
 }
 
 afterEach(() => {
@@ -426,6 +428,69 @@ describe('Re-wrap', () => {
     expect(useStore.getState().steps.map((s) => s.opId)).toEqual(['from-hex', 'to-base64']);
     await runRecipe();
     expect(useStore.getState().bakeResult?.output).toBe('NDg2OQ==');
+  });
+
+  async function hexPreview(input: string) {
+    vi.useFakeTimers();
+    const s = useStore.getState();
+    s.addStep('to-hex');
+    s.setInput(input);
+    s.setAutoBake(true);
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(engine.bake).mockClear();
+    return watch();
+  }
+
+  it.each(['automatic', 'manual'])('protects an edit until the %s run finishes', async (mode) => {
+    await hexPreview('A');
+    const { setInput, runRecipe, rewrapRecipe } = useStore.getState();
+    expect(useStore.getState().bakeResult?.output).toBe('41');
+    setInput('B');
+    const before = useStore.getState();
+    if (mode === 'manual') await runRecipe();
+    await vi.advanceTimersByTimeAsync(219);
+    if (mode === 'automatic') {
+      for (let i = 0; i < 2; i++) {
+        rewrapRecipe();
+        const blocked = useStore.getState();
+        expect(blocked.input).toBe('B');
+        expect(blocked.steps).toBe(before.steps);
+        expect(blocked.bakeResult).toBe(before.bakeResult);
+        expect(blocked.rewrapBlockers).toBe('pending');
+      }
+      expect(engine.bake).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    expect(engine.bake).toHaveBeenCalledTimes(1);
+    expect(useStore.getState()).toMatchObject({ bakeResult: { output: '42' }, rewrapBlockers: null });
+
+    rewrapRecipe();
+    expect(useStore.getState()).toMatchObject({ input: '42', steps: [{ opId: 'from-hex' }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useStore.getState().bakeResult?.output).toBe('B');
+  });
+
+  it.each(['encoding only', 'watcher stopped'])('asks for Run when no bake is scheduled (%s)', async (change) => {
+    const stop = await hexPreview('é');
+    const { setInput, runRecipe, rewrapRecipe } = useStore.getState();
+    expect(useStore.getState().bakeResult?.output).toBe('c3 a9');
+    if (change === 'encoding only') {
+      setInput('é', 'Raw bytes', 'sample.bin');
+    } else {
+      setInput('A');
+      rewrapRecipe();
+      stop();
+      expect(useStore.getState().rewrapBlockers).toBe('stale');
+      setInput('B');
+      watch();
+    }
+    await vi.advanceTimersByTimeAsync(220);
+    expect(engine.bake).not.toHaveBeenCalled();
+    rewrapRecipe();
+    expect(useStore.getState().rewrapBlockers).toBe('stale');
+    await runRecipe();
+    expect(useStore.getState().rewrapBlockers).toBeNull();
+    expect(useStore.getState().bakeResult?.output).toBe(change === 'encoding only' ? 'e9' : '42');
   });
 
   it('uses the input while the first run has no preview', async () => {

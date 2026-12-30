@@ -71,6 +71,7 @@ interface State {
 
   bakeResult: BakeResult | null;
   autoBake: boolean;
+  inputEdit: 'pending' | 'stale' | null;
   baking: boolean;
   stale: boolean;
 
@@ -245,9 +246,10 @@ function newStep(op: OperationDef): RecipeStep {
   };
 }
 
-function rewrapPrompt({ bakeResult, baking, stale, pausedAt }: State): RewrapPrompt | null {
+function rewrapPrompt({ bakeResult, inputEdit, baking, stale, pausedAt }: State): RewrapPrompt | null {
   if (!bakeResult || bakeResult.error) return null;
   if (baking) return 'pending';
+  if (inputEdit) return inputEdit;
   if (stale) return 'stale';
   return pausedAt !== null ? 'paused' : null;
 }
@@ -301,6 +303,7 @@ export const useStore = create<State>((set, get) => ({
 
   bakeResult: null,
   autoBake: true,
+  inputEdit: null,
   stale: false,
   baking: false,
 
@@ -608,7 +611,7 @@ export const useStore = create<State>((set, get) => ({
     const limit = stop === -1 ? steps.length : stop;
 
     const token = ++bakeToken;
-    set({ baking: true });
+    set({ baking: true, inputEdit: null });
     const result = await bake(encodeInput(input, inputEncoding), {
       id: 'workspace',
       name: 'Recipe',
@@ -631,7 +634,7 @@ export const useStore = create<State>((set, get) => ({
 
     const next = pausedAt + 1;
     const token = ++bakeToken;
-    set({ baking: true });
+    set({ baking: true, inputEdit: null });
     const result = await bake(encodeInput(input, inputEncoding), {
       id: 'workspace',
       name: 'Recipe',
@@ -649,7 +652,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setAutoBake: (on) => {
-    set({ autoBake: on });
+    set((s) => ({ autoBake: on, inputEdit: null, stale: s.stale || (!on && s.inputEdit !== null) }));
     if (on) void get().runRecipe();
   },
 
@@ -903,6 +906,9 @@ useStore.subscribe((state, previous) => {
     state.recipeDraft !== null && state.recipeDraft.text === toText(state.steps, state.operations);
   useStore.setState({
     baking: false,
+    inputEdit: inputChanged && state.autoBake && state.steps.length > 0 && state.input.trim()
+      ? state.inputEdit ?? 'stale'
+      : null,
     ...(inputChanged ? { analysing: false } : {}),
     ...(empty || previousFailure ? { bakeResult: null, pausedAt: null } : {}),
     ...(empty ? { stale: false } : {}),
