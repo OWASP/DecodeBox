@@ -255,6 +255,48 @@ describe('public SDK v1', () => {
     expect((await sdk.bake(packed, [unpack, decode, hex])).output).toBe('c3 a9');
   });
 
+  it('preserves UTF-8 across punycode, html entities, unicode formatting and charcode in SDK', async () => {
+    const utf8 = new TextEncoder().encode('café 😀');
+    const hex = { opId: 'to-hex' };
+
+    // SDK strings and UTF-8 bytes both use Unicode code points and emit UTF-8 downstream.
+    expect((await sdk.bake('é 😀', [{ opId: 'to-charcode' }])).output).toBe('e9 20 1f600');
+    expect((await sdk.bake(utf8, [{ opId: 'to-charcode' }])).output).toBe('63 61 66 e9 20 1f600');
+    expect((await sdk.bake('e9 20 1f600', [{ opId: 'from-charcode' }, hex])).output).toBe(
+      'c3 a9 20 f0 9f 98 80',
+    );
+    expect((await sdk.bake('xn--gba5c', [{ opId: 'from-punycode' }, hex])).output).toBe('c3 83 c2 a9');
+    expect((await sdk.bake('xn--gba5c', [{ opId: 'from-punycode' }, { opId: 'to-punycode' }])).output).toBe(
+      'xn--gba9i',
+    );
+    expect((await sdk.bake('xn--gba9i', [{ opId: 'from-punycode' }, { opId: 'to-punycode' }])).output).toBe(
+      'xn--gba9i',
+    );
+    expect((await sdk.bake('xn--e28h.example', [{ opId: 'from-punycode' }, hex])).output).toBe(
+      'f0 9f 98 80 2e 65 78 61 6d 70 6c 65',
+    );
+    expect(
+      (await sdk.bake(utf8, [{ opId: 'to-html-entity', args: { 'Convert all characters': true, Format: 'Hex' } }])).output,
+    ).toBe('&#x63;&#x61;&#x66;&#xe9;&#x20;&#x1f600;');
+    expect(
+      (await sdk.bake(utf8, [{ opId: 'unicode-text-format', args: { Underline: true } }, hex])).output,
+    ).toBe(
+      (await sdk.bake(new TextEncoder().encode('c\u0332a\u0332f\u0332é\u0332 \u0332😀\u0332'), [hex])).output,
+    );
+
+    // Invalid UTF-8 bytes keep the raw-byte fallback in To Charcode.
+    const invalidUtf8 = Uint8Array.of(0x41, 0xff, 0x00, 0x80);
+    expect((await sdk.bake(invalidUtf8, [{ opId: 'to-charcode' }])).output).toBe('41 ff 0 80');
+
+    // Write-only text ops do not pre-encode input when trackText is active (e.g. JSON or Data URI downstream).
+    expect(
+      (await sdk.bake('7b 22 61 22 3a 22 e9 22 7d', [{ opId: 'from-charcode' }, { opId: 'json-minify' }])).output,
+    ).toBe('{"a":"é"}');
+    expect(
+      (await sdk.bake('{"a":"é"}', [{ opId: 'to-charcode' }, { opId: 'from-charcode' }, { opId: 'json-minify' }])).output,
+    ).toBe('{"a":"é"}');
+  });
+
   it('preserves a sliced binary input through compression', async () => {
     const bytes = new Uint8Array(1024 * 1024 + 2).fill(0xff).subarray(1, -1);
     const result = await sdk.bake(bytes, [{ opId: 'gzip' }, { opId: 'gunzip' }]);

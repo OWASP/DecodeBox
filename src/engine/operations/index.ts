@@ -94,9 +94,12 @@ const READS_TEXT = new Set<string>([
   'unescape-string',
   'json-escape',
   'json-unescape',
+  'to-html-entity',
   'to-html-entity-all',
   'from-html-entity',
   'to-punycode',
+  'to-charcode',
+  'unicode-text-format',
   'normalise-unicode',
   'remove-diacritics',
   'escape-smart-characters',
@@ -130,7 +133,7 @@ const READS_TEXT = new Set<string>([
 ]);
 
 const READS_TEXT_ONLY = new Set<string>(['lzstring-compress']);
-const WRITES_TEXT_ONLY = new Set<string>(['lzstring-decompress']);
+const WRITES_TEXT_ONLY = new Set<string>(['lzstring-decompress', 'from-punycode', 'from-charcode']);
 
 const asUtf8 = (text: string): string => bytesToLatin1(toBytes(text));
 
@@ -254,7 +257,8 @@ export const OPERATIONS: Operation[] = [
 
 const BY_ID = new Map(OPERATIONS.map((op) => [op.id, op]));
 
-export const TEXT_OPERATION_IDS: ReadonlySet<string> = new Set([...READS_TEXT, ...READS_TEXT_ONLY, ...WRITES_TEXT_ONLY]);
+export const TEXT_INPUT_OPERATION_IDS: ReadonlySet<string> = new Set([...READS_TEXT, ...READS_TEXT_ONLY]);
+export const TEXT_OPERATION_IDS: ReadonlySet<string> = new Set([...TEXT_INPUT_OPERATION_IDS, ...WRITES_TEXT_ONLY]);
 
 export function getOperation(id: string): Operation | undefined {
   return BY_ID.get(id);

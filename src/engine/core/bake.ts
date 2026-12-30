@@ -2,7 +2,7 @@ import { checkSize } from '../runtime/limits';
 import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
-import { getOperation, TEXT_OPERATION_IDS } from '../operations';
+import { getOperation, TEXT_INPUT_OPERATION_IDS } from '../operations';
 import { JSON_FORMATTERS } from './json';
 import { asBytes, byteLength, bytesToLatin1, printableRatio, renderText, toBytes } from './bytes';
 import { imageMime } from './image';
@@ -344,11 +344,9 @@ async function execute(
         }
 
         default: {
-          // Text adapters read UTF-8 bytes. LZString Decompress only writes
-          // text and must receive its compressed code units unchanged.
-          if (
-            inputIsText && TEXT_OPERATION_IDS.has(step.opId) && step.opId !== 'lzstring-decompress'
-          ) {
+          // Text adapters that read text expect UTF-8 bytes. Write-only text
+          // operations must receive their raw input unchanged.
+          if (inputIsText && TEXT_INPUT_OPERATION_IDS.has(step.opId)) {
             value = utf8ByteString(value);
           }
           value = await runStep(step, inputIsText, value, machine, scope.registers);

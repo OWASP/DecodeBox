@@ -490,6 +490,48 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(await text(escaped, 'json-unescape')).toBe('é');
   });
 
+  it('punycode, html entities, unicode formatting and charcode preserve UTF-8 code points', async () => {
+    // From Punycode emits UTF-8 bytes so downstream operations and round-trips stay intact.
+    expect(await text('xn--gba5c', 'from-punycode')).toBe('Ã©');
+    expect(await text('xn--gba5c', 'from-punycode', 'to-hex')).toBe('c3 83 c2 a9');
+    expect(await text('xn--gba5c', 'from-punycode', 'to-punycode')).toBe('xn--gba9i');
+    expect(await text('xn--gba9i', 'from-punycode', 'to-punycode')).toBe('xn--gba9i');
+    expect(await text('xn--mnchen-3ya.de', 'from-punycode', 'to-hex')).toBe(
+      '6d c3 bc 6e 63 68 65 6e 2e 64 65',
+    );
+    expect(await text('xn--e28h.example', 'from-punycode', 'to-hex')).toBe(
+      'f0 9f 98 80 2e 65 78 61 6d 70 6c 65',
+    );
+    expect(await text('xn--e28h.example', 'from-punycode', 'to-punycode')).toBe('xn--e28h.example');
+
+    // To HTML Entity encodes Unicode code points when converting all characters.
+    expect(
+      await text('&#233;', 'from-html-entity', [
+        'to-html-entity',
+        { 'Convert all characters': true, Format: 'Numeric' },
+      ]),
+    ).toBe('&#233;');
+    expect(
+      await text('café 😀', ['to-html-entity', { 'Convert all characters': true, Format: 'Hex' }]),
+    ).toBe('&#x63;&#x61;&#x66;&#xe9;&#x20;&#x1f600;');
+    expect(toHex(await bytesOut(fromHex('41ff0080'), 'to-html-entity'))).toBe('41ff0080');
+
+    // Unicode Text Format attaches combining marks to whole characters, including non-BMP.
+    const formatted = 'c\u0332a\u0332f\u0332é\u0332 \u0332😀\u0332';
+    expect(await text('café 😀', ['unicode-text-format', { Underline: true }])).toBe(formatted);
+    expect(await text('café 😀', ['unicode-text-format', { Underline: true }], 'to-hex')).toBe(
+      await text(formatted, 'to-hex'),
+    );
+
+    // To/From Charcode use Unicode code points for UTF-8 and fall back to raw bytes for invalid UTF-8.
+    expect(await text('é 😀', 'to-charcode')).toBe('e9 20 1f600');
+    expect(await text('é 😀', 'to-charcode', 'from-charcode')).toBe('é 😀');
+    expect(await text('c3 a9', 'from-charcode')).toBe('Ã©');
+    expect(await text('c3 a9', 'from-charcode', 'to-hex')).toBe('c3 83 c2 a9');
+    expect(await text('e9 20 1f600', 'from-charcode', 'to-hex')).toBe('c3 a9 20 f0 9f 98 80');
+    expect(await bytesOut(fromHex('41ff0080'), 'to-charcode')).toBe('41 ff 0 80');
+  });
+
   it('diacritics and smart characters are handled without mangling letters', async () => {
     expect(await text('Café naïve', 'remove-diacritics')).toBe('Cafe naive');
     const smart = await text('Café “quoted”', 'escape-smart-characters');
