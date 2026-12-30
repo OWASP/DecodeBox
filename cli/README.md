@@ -1,7 +1,7 @@
 # DecodeBox CLI
 
-Analyse data, detect encodings, identify formats or trace decoding steps locally with the
-public DecodeBox SDK. Requires Node 22.14+.
+Analyse data, detect encodings, identify formats, trace decoding steps or run recipes
+locally with the public DecodeBox SDK. Requires Node 22.14+.
 The CLI has no npm dependencies, makes no network requests and does not use the web
 application's build.
 
@@ -20,6 +20,8 @@ decodebox identify sample.png --json
 decodebox identify - --json < sample.png
 decodebox auto-decode sample.b64 --json
 decodebox auto-decode - --json --max-depth 5 --budget-ms 2000 < sample.b64
+decodebox bake sample.b64 --recipe recipe.json --json
+decodebox bake - --recipe recipe.json --json --include-output < sample.b64
 ```
 
 Use `-` for stdin. The CLI accepts files and stdin up to and including 4 MiB.
@@ -115,6 +117,50 @@ step. `--budget-ms` accepts integers from 0 to 60000 (default 10000). The SDK ch
 its budget between decoding steps. All SDK termination reasons produce a report
 and exit 0. The worker's separate `--timeout` can interrupt an in-progress step
 and exits 3 without a report.
+
+### Recipe execution
+
+`bake` runs a recipe from a local UTF-8 JSON file of up to 4 MiB. Stdin supplies the
+input bytes. The recipe uses the pinned SDK's format, an array of up to 128
+steps or an object containing one `steps` array. For example, save this as
+`recipe.json`.
+
+```json
+[
+  { "opId": "from-base64" },
+  { "opId": "reverse" }
+]
+```
+
+Each step uses an exact SDK operation ID and may include `args` and a boolean
+`disabled` flag. The SDK validates operation IDs and arguments. An empty steps
+array leaves the input unchanged. Use SDK `opId` keys in the recipe. The web
+editor's `op` syntax and recipe library exports have separate formats.
+
+For input `SGVsbG8=`, the default report is:
+
+```json
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.4.0",
+  "buildId": "44cd2128bccb",
+  "completedOperations": ["from-base64", "reverse"],
+  "outputType": "text",
+  "byteLength": 5
+}
+```
+
+The report preserves the SDK's unique operation IDs in order of last successful
+execution. It omits input, recipe arguments, timings and output by default.
+`--include-output` adds the final SDK string (here `"olleH"`). Treat that field
+as sensitive if the input or recipe contains private data. It is the SDK string
+representation even for byte and image outputs. `outputType` is the SDK's
+classification, and `byteLength` is the SDK's size for the result.
+
+The CLI checks recipe file size, UTF-8, JSON and the top-level steps array
+before reading input. These errors and SDK recipe validation failures exit 2.
+If recipe execution fails, the CLI exits 3 and reports only the zero-based
+failing step index when available. Both errors leave stdout empty.
 
 ### Analysis
 

@@ -28,14 +28,14 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
   const bin = join('node_modules', '.bin', 'decodebox');
   const [command, ...args] = process.platform === 'win32' ? ['cmd.exe', '/d', '/c', bin] : [bin];
   const env = { ...process.env, DECODEBOX_DEBUG: '' };
-  const invoke = (name, source, input = '') => spawnSync(
-    command, [...args, name, source, '--json'],
+  const invoke = (name, source, input = '', options = []) => spawnSync(
+    command, [...args, name, source, '--json', ...options],
     { cwd, env, input, encoding: 'utf8', timeout: 20_000 },
   );
-  function checkInputs(name, input) {
+  function checkInputs(name, input, options) {
     writeFileSync(join(cwd, 'sample'), input);
-    const file = invoke(name, 'sample');
-    const piped = invoke(name, '-', input);
+    const file = invoke(name, 'sample', '', options);
+    const piped = invoke(name, '-', input, options);
     assert.equal(file.status, 0, file.stderr);
     assert.equal(piped.status, 0, piped.stderr);
     assert.equal(file.stderr + piped.stderr, '');
@@ -78,6 +78,16 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
     termination: { reason: child.terminus.reason, complete: child.terminus.complete },
   });
 
+  const recipe = [{ opId: 'from-base64' }, { opId: 'reverse' }];
+  writeFileSync(join(cwd, 'recipe.json'), JSON.stringify(recipe));
+  const recipeOptions = ['--recipe', 'recipe.json'];
+  const { outputType, byteLength, completedOperations, output } = await sdk.bake(Buffer.from(encoded), recipe);
+  assert.equal(output, 'olleH');
+  assert.deepEqual(checkInputs('bake', encoded, [...recipeOptions, '--include-output']), {
+    schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
+    outputType, byteLength, completedOperations, output,
+  });
+
   // Exhaust the SDK node budget and check that the installed command keeps the partial report.
   let id = 0;
   function nested(depth) {
@@ -95,8 +105,8 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
 
   appendFileSync(join(pkg, 'dist/decodebox.mjs'), '\n');
   await assert.rejects(loadSdk(), /SHA-256/);
-  for (const name of ['analyse', 'detect', 'identify', 'auto-decode']) {
-    const corrupt = invoke(name, '-');
+  for (const name of ['analyse', 'detect', 'identify', 'auto-decode', 'bake']) {
+    const corrupt = invoke(name, '-', '', name === 'bake' ? recipeOptions : []);
     assert.equal(corrupt.status, 3);
     assert.equal(corrupt.stdout, '');
     assert.match(corrupt.stderr, /^DecodeBox SDK failed its integrity check\.\s*$/);

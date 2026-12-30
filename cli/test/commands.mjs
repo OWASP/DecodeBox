@@ -32,6 +32,9 @@ const analyse = ['analyse', '-', '--json'];
 const detect = ['detect', '-', '--json'];
 const identify = ['identify', '-', '--json'];
 const autoDecode = ['auto-decode', '-', '--json'];
+const emptyRecipe = join(temp, 'empty recipe.json');
+writeFileSync(emptyRecipe, '[]');
+const bake = ['bake', '-', '--json', '--recipe', emptyRecipe];
 const detectionLimit = 512 * 1024;
 const base64 = value => Buffer.from(value).toString('base64');
 
@@ -293,6 +296,118 @@ test('auto-decode validates command-specific limits and handles SDK budget exhau
   }
 });
 
+test('bake matches the SDK for files and stdin and includes output only on request', async () => {
+  const recipeFile = join(temp, 'recipe café.json');
+  const inputFile = join(temp, 'bake input');
+  const secret = 'PRIVATE_RECIPE_VALUE';
+  const steps = [{ opId: 'from-base64' }, { opId: 'reverse', disabled: true },
+    { opId: 'find-replace', args: { Find: 'Hello', Replace: secret } },
+    { opId: 'reverse' }, { opId: 'reverse' }];
+  const args = ['--recipe', recipeFile, '--json'];
+
+  for (const [bytes, recipe, expectedOutput] of [
+    [Buffer.from(base64('Hello')), steps, secret],
+    [Buffer.from(base64('Hello')), { steps }, secret],
+    [Buffer.from('255'), [{ opId: 'to-base', args: [{ name: 'Radix', value: 16 }] }], 'ff'],
+    [Buffer.from('AP9B'), [{ opId: 'from-base64' }], '\x00\xffA'],
+    [Buffer.from('89504e470d0a1a0a', 'hex'), [], '\x89PNG\r\n\x1a\n'],
+    [Buffer.from('{"a":1}'), [], '{"a":1}'],
+    [Buffer.alloc(0), [{ opId: 'reverse', disabled: true }], ''],
+  ]) {
+    writeFileSync(inputFile, bytes);
+    // Accept files saved with a UTF-8 BOM.
+    writeFileSync(recipeFile, '\ufeff' + JSON.stringify(recipe));
+    const { completedOperations, outputType, byteLength, output } = await sdk.bake(bytes, recipe);
+    assert.equal(output, expectedOutput);
+    if (recipe === steps) assert.deepEqual(completedOperations, ['from-base64', 'find-replace', 'reverse']);
+    const expected = { schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
+      completedOperations, outputType, byteLength };
+    for (const source of ['-', inputFile]) {
+      const input = source === '-' ? bytes : '';
+      assert.deepEqual(run(['bake', source, ...args], input), expected);
+      assert.deepEqual(run(['bake', source, ...args, '--include-output'], input), { ...expected, output });
+    }
+  }
+});
+
+test('bake rejects malformed, oversize and invalid recipes with sanitized errors', () => {
+  const file = join(temp, 'private recipe.json');
+  const args = ['bake', '-', '--json', '--recipe', file];
+  const limit = 4 * 1024 * 1024;
+  const maxSteps = sdk.capabilities().maxSteps;
+  writeFileSync(file, '[]'.padEnd(limit, ' '));
+  assert.equal(run(args, '').byteLength, 0);
+  writeFileSync(file, '{"steps":[],"metadata":' + '['.repeat(6000) + '0' + ']'.repeat(6000) + '}');
+  assert.equal(run(args, '').byteLength, 0);
+  writeFileSync(file, JSON.stringify(Array.from({ length: maxSteps }, () => ({
+    opId: 'reverse', disabled: true,
+  }))));
+  assert.deepEqual(run(args, '').completedOperations, []);
+  for (const [recipe, message] of [
+    ['[]'.padEnd(limit + 1, ' '), 'Recipe exceeds the 4194304 byte limit.'],
+    ['{"private":', 'Recipe must be valid UTF-8 JSON.'],
+    [Buffer.from([0x5b, 0x22, 0xff, 0x22, 0x5d]), 'Recipe must be valid UTF-8 JSON.'],
+    ['', 'Recipe must be valid UTF-8 JSON.'],
+    ['null', 'Invalid recipe.'],
+    ['{"steps":{}}', 'Invalid recipe.'],
+    ['[null]', 'Invalid recipe.'],
+    [JSON.stringify(Array.from({ length: maxSteps + 1 }, () => ({ opId: 'reverse' }))), 'Invalid recipe.'],
+    ['[{"opId":"private-operation","disabled":true}]', 'Recipe contains an unknown operation.'],
+    ['[{"opId":"reverse","disabled":"false"}]', 'Invalid recipe.'],
+    ['[{"opId":"reverse","args":{"private-argument":"secret"}}]', 'Invalid recipe.'],
+    ['[{"opId":"to-base","args":{"Radix":"16"}}]', 'Invalid recipe.'],
+    ['[{"opId":"to-base","args":{"Radix":37}}]', 'Invalid recipe.'],
+    ['[{"opId":"to-base","args":[{"name":"Radix","value":2},{"name":"Radix","value":3}]}]', 'Invalid recipe.'],
+  ]) {
+    writeFileSync(file, recipe);
+    assert.equal(run(args, '', 2).trim(), message);
+  }
+  assert.equal(run(['bake', '-', '--json', '--recipe', join(temp, 'missing-private')], '', 2).trim(),
+    'Cannot read recipe file.');
+  assert.match(run(['bake', '-', '--json', '--recipe', temp], '', 2), /recipe/i);
+  writeFileSync(file, JSON.stringify([
+    { opId: 'reverse' }, { opId: 'jump', args: { Label: 'private-label' } },
+  ]));
+  assert.equal(run([...args, '--include-output'], 'private input', 3).trim(),
+    'Recipe failed at step index 1.');
+});
+
+test('bake requires a recipe path and reserves output flags for recipe execution', () => {
+  for (const args of [
+    ['bake', '-', '--json'], ['bake', '-', '--recipe', emptyRecipe], ['bake', '-', '--json', '--recipe=-'],
+    ['bake', '-', '--json', '--recipe='], [...bake, '--max-depth', '1'], [...bake, '--budget-ms', '0'],
+    ...[analyse, detect, identify, autoDecode].flatMap(args =>
+      [[...args, '--recipe', emptyRecipe], [...args, '--include-output']]),
+  ]) {
+    assert.match(run(args, '', 2), /^Usage:/);
+  }
+});
+
+test('bake rejects a recipe pipe without waiting for a writer', { skip: process.platform === 'win32' }, () => {
+  const pipe = join(temp, 'recipe pipe');
+  execFileSync('mkfifo', [pipe]);
+  assert.equal(run(['bake', '-', '--json', '--recipe', pipe], '', 2).trim(),
+    'Recipe must be a regular file.');
+});
+
+test('bake rejects malformed recipes before waiting for stdin', async () => {
+  const file = join(temp, 'malformed recipe.json');
+  for (const [recipe, message] of [
+    ['{', 'Recipe must be valid UTF-8 JSON.'],
+    ['{"steps":{}}', 'Invalid recipe.'],
+  ]) {
+    writeFileSync(file, recipe);
+    const child = spawn(process.execPath, [cli, 'bake', '-', '--recipe', file, '--json'], { timeout: 5000 });
+    const stdout = text(child.stdout);
+    const stderr = text(child.stderr);
+    // Leave stdin open so validation must finish before the input stream ends.
+    const [status] = await once(child, 'close');
+    assert.equal(status, 2);
+    assert.equal(await stdout, '');
+    assert.equal((await stderr).trim(), message);
+  }
+});
+
 test('rejects malformed commands and unreadable input without exposing arguments', () => {
   const dir = join(temp, 'private-dir');
   mkdirSync(dir);
@@ -311,6 +426,8 @@ test('rejects malformed commands and unreadable input without exposing arguments
     /^Cannot read input \(ENOENT\)\.\s*$/);
   assert.match(run(['auto-decode', 'missing/private-file', '--json'], '', 2),
     /^Cannot read input \(ENOENT\)\.\s*$/);
+  assert.match(run(['bake', 'missing/private-file', '--json', '--recipe', emptyRecipe], '', 2),
+    /^Cannot read input \(ENOENT\)\.\s*$/);
 });
 
 test('prints help and version on stdout', () => {
@@ -320,6 +437,7 @@ test('prints help and version on stdout', () => {
   assert.match(help.stdout, /decodebox detect/);
   assert.match(help.stdout, /decodebox identify/);
   assert.match(help.stdout, /decodebox auto-decode/);
+  assert.match(help.stdout, /decodebox bake/);
   assert.ok(help.stdout.includes(`${detectionLimit / 1024} KiB`));
   assert.equal(help.stderr, '');
   const version = spawnCli(['--version']);
@@ -345,6 +463,8 @@ test('the byte limit applies to files and stdin and includes the exact boundary'
   const file = join(temp, 'input-limit');
   writeFileSync(file, exact);
   assert.deepEqual(run(['auto-decode', file, '--json']), full);
+  assert.equal(run(bake, exact).byteLength, limit);
+  assert.equal(run(['bake', file, '--recipe', emptyRecipe, '--json']).byteLength, limit);
 
   const oversized = Buffer.alloc(limit + 1);
   assert.match(run(analyse, oversized, 2), /limit/i);
@@ -356,6 +476,8 @@ test('the byte limit applies to files and stdin and includes the exact boundary'
   assert.match(run(['identify', file, '--json'], '', 2), /limit/i);
   assert.match(run(autoDecode, oversized, 2), /limit/i);
   assert.match(run(['auto-decode', file, '--json'], '', 2), /limit/i);
+  assert.match(run(bake, oversized, 2), /limit/i);
+  assert.match(run(['bake', file, '--recipe', emptyRecipe, '--json'], '', 2), /limit/i);
 });
 
 test('identify passes the full input at the byte limit for both input sources', () => {
@@ -370,7 +492,7 @@ test('identify passes the full input at the byte limit for both input sources', 
   assert.deepEqual(run(['identify', file, '--json']), piped);
 });
 
-for (const args of [analyse, detect, identify, autoDecode]) {
+for (const args of [analyse, detect, identify, autoDecode, bake]) {
   test(`${args[0]} reports a closed output pipe without a stack trace`, async () => {
     const child = spawn(process.execPath, [cli, ...args], { timeout: 10_000 });
     const diagnostic = text(child.stderr);
@@ -389,14 +511,14 @@ test('makes no network requests', () => {
     "net.Socket.prototype.connect = () => { throw Error('network'); };",
   );
   const input = base64('Visit https://example.org');
-  for (const args of [analyse, detect, identify, autoDecode]) {
+  for (const args of [analyse, detect, identify, autoDecode, bake]) {
     assert.deepEqual(run(args, input, 0, { node: ['--import', offline] }), run(args, input));
   }
 });
 
 test('explains a missing SDK build', () => {
   const bin = join(copyCli('unbuilt'), 'decodebox.mjs');
-  for (const args of [analyse, detect, identify, autoDecode]) {
+  for (const args of [analyse, detect, identify, autoDecode, bake]) {
     assert.match(run(args, '', 3, { bin }), /^DecodeBox SDK is missing\. Run npm run build/);
   }
 });
@@ -417,6 +539,7 @@ test('requires a valid SDK limit and enforces the smaller of the SDK and CLI lim
   assert.match(run(detect, 'abcd', 2, { bin }), /3 byte limit/);
   assert.match(run(identify, 'abcd', 2, { bin }), /3 byte limit/);
   assert.match(run(autoDecode, 'abcd', 2, { bin }), /3 byte limit/);
+  assert.match(run(bake, 'abcd', 2, { bin }), /3 byte limit/);
   setLimit(8 * 1024 * 1024);
   assert.match(run(detect, Buffer.alloc(4194305), 2, { bin }), /4194304 byte limit/);
 });
@@ -425,14 +548,14 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
   const cwd = copyCli('fake');
   const bin = join(cwd, 'decodebox.mjs');
   const crash = "setImmediate(() => { throw Error('secret'); });";
-  function check(load, body, message, args = analyse, engineVersion = 'test') {
+  function check(load, body, message, args = analyse, engineVersion = 'test', status = 3) {
     const method = args[0] === 'auto-decode' ? 'autoDecode' : args[0];
     writeFileSync(join(cwd, 'sdk.mjs'), `export async function loadSdk() {
       ${load}
       return { engineVersion: ${JSON.stringify(engineVersion)}, buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
         ${method}() { ${body} } };
     }`);
-    assert.equal(run(args, 'input', 3, { bin }).trim(), message);
+    assert.equal(run(args, 'input', status, { bin }).trim(), message);
   }
   check("throw Error('secret');", '', 'DecodeBox SDK could not be loaded.');
   check('', 'for (;;) {}', 'Analysis timed out after 1 s.', [...analyse, '--timeout', '1']);
@@ -471,6 +594,20 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
     'const root = { depth: 0, children: [] }; root.children.push(root); return root;',
   ]) {
     check('', body, 'Automatic decoding failed.', autoDecode);
+  }
+  check('', 'for (;;) {}', 'Recipe execution timed out after 1 s.', [...bake, '--timeout', '1']);
+  check('', 'process.exit();', 'Recipe execution failed (WORKER_EXIT).', bake);
+  check('', "throw Object.assign(Error('secret'), { code: 'LIMIT_EXCEEDED' });",
+    'Recipe exceeds an SDK limit.', bake, 'test', 2);
+  for (const body of [
+    "throw Object.assign(Error('secret'), { code: 'private-data' });",
+    'return null;',
+    "return { output: '', outputType: 'private-data', byteLength: 0, completedOperations: [] };",
+    "return { output: '', outputType: 'text', byteLength: -1, completedOperations: [] };",
+    "return { output: '', outputType: 'text', byteLength: 0, completedOperations: Array(1) };",
+    "return { error: { stepIndex: 3, message: 'secret' } };",
+  ]) {
+    check('', body, 'Recipe execution failed.', bake);
   }
   check('', 'process.exit();', 'Analysis failed (WORKER_EXIT).');
   check('', 'return new Promise(() => {});', 'Analysis failed (WORKER_EXIT).');

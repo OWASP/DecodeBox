@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { once } from 'node:events';
-import { createReadStream } from 'node:fs';
+import { constants, createReadStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { parseArgs, promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import pkg from './package.json' with { type: 'json' };
@@ -15,12 +16,14 @@ const operations = new Map([
   ['detect', 'Detection'],
   ['identify', 'Identification'],
   ['auto-decode', 'Automatic decoding'],
+  ['bake', 'Recipe execution'],
 ]);
 
 const usage = `Usage: decodebox analyse <file|-> --json [--timeout <seconds>]
        decodebox detect <file|-> --json [--timeout <seconds>]
        decodebox identify <file|-> --json [--timeout <seconds>]
-       decodebox auto-decode <file|-> --json [--max-depth <steps>] [--budget-ms <ms>] [--timeout <seconds>]`;
+       decodebox auto-decode <file|-> --json [--max-depth <steps>] [--budget-ms <ms>] [--timeout <seconds>]
+       decodebox bake <file|-> --recipe <file> --json [--include-output] [--timeout <seconds>]`;
 const help = `${usage}
 
 Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report to stdout.
@@ -30,12 +33,15 @@ Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report 
            Some checks use smaller samples or inspect the original input.
   identify Report possible file signatures, hash formats and structured artefacts.
   auto-decode Report decoding steps and why decoding stopped.
+  bake     Run a recipe and report the completed operations and output metadata.
 
 Options:
   --json               Write the report as JSON (required).
   --timeout <seconds>  Stop processing after 1 to 99999 seconds (default 60).
   --max-depth <steps>  Auto-decode depth, 0 to 64 (default 64, 0 permits one step).
   --budget-ms <ms>     Auto-decode SDK time budget, 0 to 60000 ms (default 10000).
+  --recipe <file>      Read a UTF-8 JSON recipe file up to ${inputLimitMiB} MiB (bake only).
+  --include-output     Include the final SDK output string (bake only).
   --help               Show this help.
   --version            Show the CLI and SDK versions.
 
@@ -47,6 +53,12 @@ const sdkErrors = {
   ENOENT: 'DecodeBox SDK is missing. Run npm run build in the cli directory.',
   SDK_INTEGRITY: 'DecodeBox SDK failed its integrity check.',
 };
+const recipeErrors = new Map([
+  ['INVALID_RECIPE_JSON', 'Recipe must be valid UTF-8 JSON.'],
+  ['INVALID_INPUT', 'Invalid recipe.'],
+  ['UNKNOWN_OPERATION', 'Recipe contains an unknown operation.'],
+  ['LIMIT_EXCEEDED', 'Recipe exceeds an SDK limit.'],
+]);
 
 function command() {
   const { positionals, values } = parseArgs({
@@ -56,6 +68,8 @@ function command() {
       timeout: { type: 'string' },
       'max-depth': { type: 'string' },
       'budget-ms': { type: 'string' },
+      recipe: { type: 'string' },
+      'include-output': { type: 'boolean' },
       help: { type: 'boolean' },
       version: { type: 'boolean' },
     },
@@ -68,11 +82,14 @@ function command() {
     || !/^[1-9][0-9]{0,4}$/.test(seconds)) return;
 
   const args = { name, source, seconds: Number(seconds) };
-  const { 'max-depth': depth, 'budget-ms': budget } = values;
-  if (name !== 'auto-decode') {
-    if (depth === undefined && budget === undefined) return args;
+  const { 'max-depth': depth, 'budget-ms': budget, recipe, 'include-output': includeOutput } = values;
+  if (name !== 'auto-decode' && (depth !== undefined || budget !== undefined)) return;
+  if (name === 'bake') {
+    if (recipe && recipe !== '-') return { ...args, recipePath: recipe, includeOutput };
     return;
   }
+  if (recipe !== undefined || includeOutput !== undefined) return;
+  if (name !== 'auto-decode') return args;
 
   const maxDepth = depth ?? '64';
   const budgetMs = budget ?? '10000';
@@ -91,6 +108,23 @@ async function readInput(stream, limit) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, size);
+}
+
+async function readRecipe(path) {
+  const limit = inputLimitMiB * 1024 * 1024;
+  let file, bytes;
+  try {
+    // Avoid waiting for a writer if the recipe path points to a named pipe.
+    file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    if (!(await file.stat()).isFile()) return { error: 'Recipe must be a regular file.' };
+    bytes = await readInput(file.createReadStream({ autoClose: false }), limit);
+  } catch {
+    return { error: 'Cannot read recipe file.' };
+  } finally {
+    await file?.close();
+  }
+  if (!bytes) return { error: `Recipe exceeds the ${limit} byte limit.` };
+  return { bytes };
 }
 
 const write = promisify(process.stdout.write.bind(process.stdout));
@@ -116,7 +150,14 @@ async function main() {
   }
   if (!args) return fail(usage, 2);
 
-  const worker = new Worker(new URL('./worker.mjs', import.meta.url));
+  let recipeBytes;
+  if (args.recipePath) {
+    const read = await readRecipe(args.recipePath);
+    if (read.error) return fail(read.error, 2);
+    recipeBytes = read.bytes;
+  }
+
+  const worker = new Worker(new URL('./worker.mjs', import.meta.url), { workerData: recipeBytes });
   // once rejects on worker errors, including crashes while stdin is still open.
   const stopped = once(worker, 'exit').then(() => {
     throw Object.assign(new Error('Worker exited without a report'), { code: 'WORKER_EXIT' });
@@ -133,7 +174,7 @@ async function main() {
     signal = AbortSignal.timeout(args.seconds * 1000);
     worker.postMessage({
       command: args.name, input, detectionLimitBytes: detectionLimitKiB * 1024,
-      decodeOptions: args.decodeOptions,
+      decodeOptions: args.decodeOptions, includeOutput: args.includeOutput,
     });
     const [report] = await Promise.race([stopped, once(worker, 'message', { signal })]);
     try {
@@ -143,12 +184,20 @@ async function main() {
     }
     return args.name === 'analyse' && report.truncated ? 4 : 0;
   } catch (error) {
+    if (stream?.errored) return fail(`Cannot read input (${stream.errored.code ?? 'unknown error'}).`, 2);
+    const operation = operations.get(args.name);
+    if (signal?.aborted) return fail(`${operation} timed out after ${args.seconds} s.`, 3);
+    if (args.name === 'bake') {
+      const diagnostic = recipeErrors.get(error?.code);
+      if (diagnostic) return fail(diagnostic, 2);
+      if (error?.code === 'BAKE_STEP_FAILED' && Number.isSafeInteger(error.stepIndex)
+        && error.stepIndex >= 0) {
+        return fail(`Recipe failed at step index ${error.stepIndex}.`, 3);
+      }
+    }
     if (!stream) {
       return fail(sdkErrors[error?.code] ?? 'DecodeBox SDK could not be loaded.', 3, error?.stack);
     }
-    if (stream.errored) return fail(`Cannot read input (${stream.errored.code ?? 'unknown error'}).`, 2);
-    const operation = operations.get(args.name);
-    if (signal?.aborted) return fail(`${operation} timed out after ${args.seconds} s.`, 3);
     // Preserve analysis diagnostics. Newer commands report only the worker exit code.
     const code = args.name === 'analyse' || error?.code === 'WORKER_EXIT' ? error?.code : null;
     return fail(`${operation} failed${code ? ` (${code})` : ''}.`, 3, error?.stack);

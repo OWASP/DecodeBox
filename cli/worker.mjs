@@ -1,4 +1,4 @@
-import { parentPort } from 'node:worker_threads';
+import { parentPort, workerData } from 'node:worker_threads';
 import { loadSdk } from './sdk.mjs';
 
 function analysisReport({ engineVersion, buildId }, { truncated, findings, indicators }) {
@@ -94,8 +94,55 @@ async function autoDecodeReport(sdk, input, options) {
   throw new Error('Invalid SDK automatic decoding result');
 }
 
+const bakeOutputTypes = new Set(['text', 'json', 'bytes', 'image']);
+
+function parseRecipe(bytes) {
+  let recipe;
+  try {
+    recipe = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    throw Object.assign(new Error('Invalid recipe JSON'), { code: 'INVALID_RECIPE_JSON' });
+  }
+  if (!Array.isArray(recipe) && !Array.isArray(recipe?.steps)) {
+    throw Object.assign(new Error('Expected a recipe steps array'), { code: 'INVALID_INPUT' });
+  }
+  return recipe;
+}
+
+async function bakeReport(sdk, input, recipe, includeOutput) {
+  const { engineVersion, buildId } = sdk;
+  const result = await sdk.bake(input, recipe);
+  const { completedOperations, outputType, byteLength, output, error } = result ?? {};
+  if (error !== undefined) {
+    const { stepIndex } = error ?? {};
+    const steps = Array.isArray(recipe) ? recipe : recipe?.steps;
+    if (Number.isSafeInteger(stepIndex) && stepIndex >= 0 && stepIndex < steps?.length) {
+      throw Object.assign(new Error('Recipe step failed'), { code: 'BAKE_STEP_FAILED', stepIndex });
+    }
+    throw new Error('Invalid SDK recipe error');
+  }
+  if (typeof engineVersion !== 'string' || !engineVersion.trim()
+    || typeof buildId !== 'string' || !buildId.trim()
+    || !bakeOutputTypes.has(outputType) || typeof output !== 'string'
+    || !Number.isSafeInteger(byteLength) || byteLength < 0
+    || !Array.isArray(completedOperations)) {
+    throw new Error('Invalid SDK recipe result');
+  }
+  const operations = Array.from(completedOperations);
+  if (operations.some(id => typeof id !== 'string' || !id.trim())) {
+    throw new Error('Invalid SDK recipe operation');
+  }
+  const report = { schemaVersion: 1, engineVersion, buildId, completedOperations: operations, outputType, byteLength };
+  if (includeOutput) report.output = output;
+  return report;
+}
+
 const sdk = await loadSdk();
-parentPort.once('message', async ({ command, input, detectionLimitBytes, decodeOptions }) => {
+// Parse locally before signalling that the CLI can start reading its input.
+const recipe = workerData ? parseRecipe(workerData) : undefined;
+parentPort.once('message', async ({
+  command, input, detectionLimitBytes, decodeOptions, includeOutput,
+}) => {
   switch (command) {
     case 'analyse':
       parentPort.postMessage(analysisReport(sdk, await sdk.analyse(input)));
@@ -108,6 +155,9 @@ parentPort.once('message', async ({ command, input, detectionLimitBytes, decodeO
       break;
     case 'auto-decode':
       parentPort.postMessage(await autoDecodeReport(sdk, input, decodeOptions));
+      break;
+    case 'bake':
+      parentPort.postMessage(await bakeReport(sdk, input, recipe, includeOutput));
       break;
     default:
       throw new Error('Invalid worker command');
