@@ -538,7 +538,19 @@ function parseCertificate(bytes: Uint8Array): string {
 }
 
 
-function parseSshKey(input: string): string {
+interface ParsedSshKey {
+  report: string;
+  fingerprint: string | null;
+}
+
+async function sshFingerprint(bytes: Uint8Array): Promise<string | null> {
+  const subtle = runtime.subtle;
+  if (!subtle) return null;
+  const digest = new Uint8Array(await subtle.digest('SHA-256', bytes as BufferSource));
+  return `SHA256:${runtime.toBase64(bytesToLatin1(digest)).replace(/=+$/, '')}`;
+}
+
+async function parseSshKey(input: string): Promise<ParsedSshKey> {
   const match = /(?:^|\s)(AAAA[A-Za-z0-9+/=]+)/.exec(input.trim());
   if (!match) throw new OperationError('No Base64 SSH key found.');
 
@@ -575,8 +587,10 @@ function parseSshKey(input: string): string {
   } else if (type.startsWith('ssh-ed25519')) {
     lines.push(`Public key: 0x${hex(fields[1] ?? new Uint8Array())}`);
   }
+  const fingerprint = await sshFingerprint(bytes);
+  lines.push(`Fingerprint: ${fingerprint ?? '(needs Web Crypto)'}`);
   lines.push(`Fields: ${fields.length}`);
-  return lines.join('\n');
+  return { report: lines.join('\n'), fingerprint };
 }
 
 export const asn1Operations: Operation[] = [
@@ -767,12 +781,15 @@ export const asn1Operations: Operation[] = [
         hint: 'The fingerprint alone is what you compare against a known-hosts entry.',
       },
     ],
-    run: (input, args) => {
-      const report = parseSshKey(input);
-      if (arg(args, 'Output', 'Report') === 'Report') return report;
-      const line = report.split('\n').find((l) => /fingerprint/i.test(l));
-      if (!line) throw new OperationError('No fingerprint in the parsed key.');
-      return line.split(/:\s+/).slice(1).join(': ').trim();
+    run: async (input, args) => {
+      const parsed = await parseSshKey(input);
+      if (arg(args, 'Output', 'Report') === 'Report') return parsed.report;
+      if (!parsed.fingerprint) {
+        throw new OperationError(
+          'SSH key fingerprinting needs a secure context (HTTPS or localhost).',
+        );
+      }
+      return parsed.fingerprint;
     },
     detection: {
       pattern: /(ssh-rsa|ssh-ed25519|ecdsa-sha2-\w+)\s+AAAA[A-Za-z0-9+/=]+/,

@@ -266,9 +266,9 @@ export const extractorOperations: Operation[] = [
       let out = input;
       if (arg(args, 'Dots', true)) out = out.replace(/\./g, `${open}.${close}`);
       if (arg(args, 'Scheme separators', true)) {
-        out = out.replace(/:\/\//g, `${open}://${close}`);
+        out = out.replace(/(?<!\[|\(|\{):\/\/(?!\]|\)|\})/g, `${open}://${close}`);
       }
-      if (arg(args, 'http and https', true)) out = out.replace(/^http/gim, 'hxxp');
+      if (arg(args, 'http and https', true)) out = out.replace(/\bhttp(?=s?(?:\[:\/\/\]|\(:\/\/\)|\{:\/\/\}|:\/\/))/gi, 'hxxp');
       if (arg(args, 'At signs', true)) out = out.replace(/@/g, `${open}at${close}`);
       return out;
     },

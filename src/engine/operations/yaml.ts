@@ -8,6 +8,8 @@ interface Line {
   indent: number;
   text: string;
   number: number;
+  /** The text of the block scalar this line opens, without its indentation. */
+  block: string;
 }
 
 function stripComment(text: string): string {
@@ -26,17 +28,41 @@ function stripComment(text: string): string {
   return text;
 }
 
+/** Collects a block scalar's text as written: inside one, a # and a blank line are content. */
+function readBlock(raws: string[], from: number, text: string, outer: number): string[] {
+  const item = /^-\s/.test(text);
+  const rest = item ? text.slice(1).trim() : text;
+  const pair = splitKey(rest);
+  const header = /^[|>][-+]?([1-9]?)/.exec((pair ? pair[1] : rest).trim());
+  if (!header) return [];
+
+  const parent = outer + (item && pair ? 2 : 0);
+  let indent = header[1] ? parent + Number(header[1]) : 0;
+  let end = from;
+  for (; end < raws.length; end++) {
+    const raw = raws[end]!;
+    if (raw.trim().length === 0) continue;
+    const width = /^(?: +|\t*)/.exec(raw)![0].length; // A tab after spaces is text.
+    if (indent === 0 && width > parent) indent = width;
+    if (indent === 0 || width < indent) break;
+  }
+  return raws.slice(from, end).map((raw) => (indent > 0 ? raw.slice(indent) : ''));
+}
+
 function readLines(source: string): Line[] {
   const lines: Line[] = [];
-  source.split(/\r?\n/).forEach((raw, i) => {
-    const withoutComment = stripComment(raw);
-    if (withoutComment.trim().length === 0) return;
-    lines.push({
-      indent: withoutComment.length - withoutComment.trimStart().length,
-      text: withoutComment.trimEnd(),
-      number: i + 1,
-    });
-  });
+  const raws = source.split(/\r?\n/);
+  for (let i = 0; i < raws.length; i++) {
+    const text = stripComment(raws[i]!).trimEnd();
+    if (text.length === 0) continue;
+    const indent = text.length - text.trimStart().length;
+    const number = i + 1;
+    const body = readBlock(raws, number, text.trim(), indent);
+    i += body.length;
+    // Every line ends in a line break, except the last one in the file.
+    const block = body.join('\n') + (body.length > 0 && i + 1 < raws.length ? '\n' : '');
+    lines.push({ indent, text, number, block });
+  }
   return lines;
 }
 
@@ -169,37 +195,19 @@ function parseFlow(text: string, line: number): Json {
   return result;
 }
 
-function blockScalar(lines: Line[], from: number, header: string, parentIndent: number): [string, number] {
-  const folded = header.startsWith('>');
-  const chomp = header.includes('-') ? 'strip' : header.includes('+') ? 'keep' : 'clip';
+function blockScalar(block: string, header: string): string {
+  let end = block.length;
+  while (block[end - 1] === '\n') end--;
 
-  let i = from;
-  const body: string[] = [];
-  let indent = -1;
-  while (i < lines.length && lines[i]!.indent > parentIndent) {
-    const line = lines[i]!;
-    if (indent === -1) indent = line.indent;
-    body.push(line.text.slice(Math.min(indent, line.indent)));
-    i++;
+  let text = block.slice(0, end);
+  if (header.startsWith('>')) {
+    // A single line break folds to a space and a longer run loses one, except beside indented lines.
+    text = text.replace(/\n(?<=^\S.*\n)(\n*)(?=\S)/gm, (_, blank: string) => blank || ' ');
   }
 
-  let text = folded
-    ? body
-        .reduce<string[]>((acc, piece) => {
-          const last = acc[acc.length - 1];
-          if (last !== undefined && !/^\s/.test(piece) && !/^\s/.test(last) && last.length > 0) {
-            acc[acc.length - 1] = `${last} ${piece}`;
-          } else {
-            acc.push(piece);
-          }
-          return acc;
-        }, [])
-        .join('\n')
-    : body.join('\n');
-
-  if (chomp !== 'strip') text += '\n';
-  if (chomp === 'strip') text = text.replace(/\n+$/, '');
-  return [text, i];
+  if (header.includes('-')) return text;
+  if (header.includes('+')) return text + block.slice(end);
+  return end > 0 ? text + block.slice(end, end + 1) : '';
 }
 
 function splitKey(text: string): [string, string] | null {
@@ -250,7 +258,7 @@ function parseBlock(lines: Line[], from: number, indent: number): [Json, number]
       const pair = splitKey(rest);
       if (pair) {
         const nested: Line[] = [
-          { indent: itemIndent, text: ' '.repeat(itemIndent) + rest, number: line.number },
+          { ...line, indent: itemIndent, text: ' '.repeat(itemIndent) + rest },
         ];
         let j = i + 1;
         while (j < lines.length && lines[j]!.indent > indent) {
@@ -263,8 +271,8 @@ function parseBlock(lines: Line[], from: number, indent: number): [Json, number]
         continue;
       }
 
-      out.push(parseValue(rest, lines, i, indent).value);
-      i = parseValue(rest, lines, i, indent).next;
+      out.push(parseValue(rest, lines, i).value);
+      i = parseValue(rest, lines, i).next;
     }
     return [out, i];
   }
@@ -305,7 +313,7 @@ function parseBlock(lines: Line[], from: number, indent: number): [Json, number]
       continue;
     }
 
-    const parsed = parseValue(rest, lines, i, indent);
+    const parsed = parseValue(rest, lines, i);
     out[key] = parsed.value;
     i = parsed.next;
   }
@@ -316,11 +324,9 @@ function parseValue(
   rest: string,
   lines: Line[],
   i: number,
-  indent: number,
 ): { value: Json; next: number } {
   if (rest.startsWith('|') || rest.startsWith('>')) {
-    const [text, next] = blockScalar(lines, i + 1, rest, indent);
-    return { value: text, next };
+    return { value: blockScalar(lines[i]!.block, rest), next: i + 1 };
   }
   if (rest.startsWith('[') || rest.startsWith('{')) {
     return { value: parseFlow(rest, lines[i]!.number), next: i + 1 };

@@ -108,6 +108,52 @@ describe('fork', () => {
     );
     expect(out).toBe('hi+there / all+good');
   });
+
+  it('gives each branch its own jump budget', async () => {
+    const out = await run(
+      'YUdWc2JHOD0=\nZDI5eWJHUT0=',
+      'fork',
+      ['label', { Name: 'top' }],
+      'from-base64',
+      ['conditional-jump', { Pattern: '^[A-Za-z0-9+/=]+$', Label: 'top', 'Maximum jumps': 1 }],
+      'merge',
+    );
+    expect(out).toBe('hello\nworld');
+  });
+
+  it('inherits parent registers without leaking branch updates to siblings or outer scope', async () => {
+    const out = await run(
+      'p=11\nk=22;x\nnokey;x',
+      ['register', { Pattern: 'p=(\\d+)' }],
+      ['find-replace', { Find: 'p=11\n', Replace: '' }],
+      'fork',
+      ['register', { Pattern: 'k=(\\d+)' }],
+      ['find-replace', { Find: 'x', Replace: '$R0' }],
+      'merge',
+      ['find-replace', { Find: 'nokey', Replace: '$R0' }],
+    );
+    expect(out).toBe('k=22;22\n11;11');
+  });
+
+  it('does not leak registers across siblings after an ignored branch failure', async () => {
+    const out = await run(
+      '41\nnokey',
+      ['fork', { 'Ignore errors': true }],
+      ['register', { Pattern: '(\\d+)' }],
+      ['find-replace', { Find: 'nokey', Replace: '$R0' }],
+      ['conditional-jump', { Pattern: '^\\d+$', Label: 'missing' }],
+      'merge',
+    );
+    expect(out).toBe('41\n$R0');
+  });
+
+  it('preserves the inner step index when a branch fails with Ignore errors disabled', async () => {
+    const result = await bake(
+      '44\nZZ',
+      recipe(['fork', { 'Ignore errors': false }], 'from-hex', 'merge'),
+    );
+    expect(result.error?.stepIndex).toBe(1);
+  });
 });
 
 describe('subsection', () => {
@@ -145,6 +191,30 @@ describe('subsection', () => {
 
     expect(result.error?.stepIndex).toBe(3);
     expect(result.error?.message).toBe("No label called 'top' in this recipe.");
+  });
+
+  it('gives each matched section its own jump budget', async () => {
+    const out = await run(
+      'user=YUdWc2JHOD0= user=ZDI5eWJHUT0=',
+      ['subsection', { Pattern: '(?<=user=)[A-Za-z0-9+/=]+' }],
+      ['label', { Name: 'top' }],
+      'from-base64',
+      ['conditional-jump', { Pattern: '^[A-Za-z0-9+/=]+$', Label: 'top', 'Maximum jumps': 1 }],
+      'merge',
+    );
+    expect(out).toBe('user=hello user=world');
+  });
+
+  it('inherits parent registers without leaking updates across sections', async () => {
+    const out = await run(
+      'p=11 [k=22;x] [nokey;x]',
+      ['register', { Pattern: 'p=(\\d+)' }],
+      ['subsection', { Pattern: '\\[[^\\]]+\\]' }],
+      ['register', { Pattern: 'k=(\\d+)' }],
+      ['find-replace', { Find: 'x', Replace: '$R0' }],
+      'merge',
+    );
+    expect(out).toBe('p=11 [k=22;22] [nokey;11]');
   });
 });
 
@@ -281,6 +351,123 @@ describe('jumps', () => {
 
     expect(result.error).toBeUndefined();
     expect(result.output).toBe(btoa('hello').toUpperCase());
+  });
+
+  it('does not resolve a Jump or Conditional Jump to a label inside a Fork block', async () => {
+    const jumpResult = await bake(
+      'a\nb',
+      recipe(
+        'fork',
+        ['label', { Name: 'inner' }],
+        'to-base64',
+        'merge',
+        ['jump', { Label: 'inner', 'Maximum jumps': 1 }],
+      ),
+    );
+    expect(jumpResult.error?.stepIndex).toBe(4);
+    expect(jumpResult.error?.message).toBe("No label called 'inner' in this recipe.");
+
+    const condResult = await bake(
+      'a\nb',
+      recipe(
+        'fork',
+        ['label', { Name: 'inner' }],
+        'to-base64',
+        'merge',
+        ['conditional-jump', { Pattern: '.', Label: 'inner', 'Maximum jumps': 1 }],
+      ),
+    );
+    expect(condResult.error?.stepIndex).toBe(4);
+    expect(condResult.error?.message).toBe("No label called 'inner' in this recipe.");
+  });
+
+  it('does not resolve a Jump to a label inside a Subsection block', async () => {
+    const result = await bake(
+      'a b',
+      recipe(
+        ['subsection', { Pattern: '[a-z]+' }],
+        ['label', { Name: 'inner' }],
+        'to-upper-case',
+        'merge',
+        ['jump', { Label: 'inner', 'Maximum jumps': 1 }],
+      ),
+    );
+    expect(result.error?.stepIndex).toBe(4);
+    expect(result.error?.message).toBe("No label called 'inner' in this recipe.");
+  });
+
+  it('skips inner block labels and resolves a same-named label in the outer scope', async () => {
+    const out = await run(
+      'a\nb',
+      'fork',
+      ['label', { Name: 'loop' }],
+      'to-upper-case',
+      'merge',
+      ['label', { Name: 'loop' }],
+      'to-base64',
+      ['jump', { Label: 'loop', 'Maximum jumps': 1 }],
+    );
+    expect(out).toBe(btoa(btoa('A\nB')));
+  });
+
+  it('enforces label scoping across nested blocks', async () => {
+    const crossScope = await bake(
+      'a,b\nc,d',
+      recipe(
+        ['fork', { 'Ignore errors': false }],
+        ['fork', { 'Split on': ',', 'Join with': ',', 'Ignore errors': false }],
+        ['label', { Name: 'deep' }],
+        'to-upper-case',
+        'merge',
+        ['jump', { Label: 'deep', 'Maximum jumps': 1 }],
+        'merge',
+      ),
+    );
+    expect(crossScope.error?.stepIndex).toBe(5);
+    expect(crossScope.error?.message).toBe("No label called 'deep' in this recipe.");
+
+    const innerLoop = await run(
+      'YUdWc2JHOD0=,ZDI5eWJHUT0=\nYUdWc2JHOD0=,ZDI5eWJHUT0=',
+      'fork',
+      ['fork', { 'Split on': ',', 'Join with': ',' }],
+      ['label', { Name: 'deep' }],
+      'from-base64',
+      ['conditional-jump', { Pattern: '^[A-Za-z0-9+/=]+$', Label: 'deep', 'Maximum jumps': 1 }],
+      'merge',
+      'merge',
+    );
+    expect(innerLoop).toBe('hello,world\nhello,world');
+  });
+
+  it('does not let a stray Merge expose labels inside a following Fork block', async () => {
+    const result = await bake(
+      'a\nb',
+      recipe(
+        'merge',
+        'fork',
+        ['label', { Name: 'inner' }],
+        'to-upper-case',
+        'merge',
+        ['jump', { Label: 'inner', 'Maximum jumps': 1 }],
+      ),
+    );
+    expect(result.error?.stepIndex).toBe(5);
+    expect(result.error?.message).toBe("No label called 'inner' in this recipe.");
+  });
+
+  it('follows findMerge disabled-step rules when scanning for labels', async () => {
+    const r = recipe(
+      'fork',
+      ['label', { Name: 'top' }],
+      'to-upper-case',
+      'merge',
+      ['jump', { Label: 'top', 'Maximum jumps': 1 }],
+    );
+    r.steps[0]!.disabled = true;
+
+    const result = await bake('a', r);
+    expect(result.error).toBeUndefined();
+    expect(result.output).toBe('A');
   });
 });
 

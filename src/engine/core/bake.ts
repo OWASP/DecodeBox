@@ -90,13 +90,32 @@ function findMerge(steps: RecipeStep[], from: number): number {
   return steps.length;
 }
 
+function findLabel(steps: RecipeStep[], name: string): number {
+  let depth = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (!step || step.disabled) continue;
+    if (step.opId === 'fork' || step.opId === 'subsection') {
+      depth++;
+    } else if (step.opId === 'merge') {
+      if (depth > 0) depth--;
+    } else if (depth === 0 && step.opId === 'label' && String(argValue(step, 'Name', '')) === name) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 interface Machine {
   completed: Set<string>;
-  registers: string[];
-  jumps: Map<string, number>;
   deadline: number;
   failedAt: number | null;
   failure: string | null;
+}
+
+interface Scope {
+  registers: string[];
+  jumps: Map<string, number>;
 }
 
 async function runStep(
@@ -104,11 +123,12 @@ async function runStep(
   inputIsText: boolean,
   value: string,
   machine: Machine,
+  registers: string[],
 ): Promise<string> {
   const operation = getOperation(step.opId);
   if (!operation) throw new OperationError(`Unknown operation '${step.opId}'.`);
 
-  const prepared = applyRegisters(step, machine.registers);
+  const prepared = applyRegisters(step, registers);
 
   const budget = operation.budgetMs ?? STEP_TIMEOUT_MS;
   if (budget > STEP_TIMEOUT_MS) {
@@ -158,11 +178,16 @@ async function runBranch(
   body: RecipeStep[],
   piece: Piece,
   machine: Machine,
+  scope: Scope,
   offset: number,
   forgiving: boolean,
 ): Promise<Piece> {
+  const branchScope: Scope = {
+    registers: [...scope.registers],
+    jumps: new Map(),
+  };
   try {
-    return await execute(body, piece.value, machine, offset, piece.isText);
+    return await execute(body, piece.value, machine, branchScope, offset, piece.isText);
   } catch (error) {
     if (error instanceof ReturnSignal || error instanceof BranchLimitError || !forgiving) {
       throw error;
@@ -177,6 +202,7 @@ async function execute(
   steps: RecipeStep[],
   input: string,
   machine: Machine,
+  scope: Scope,
   offset: number,
   inputIsText: boolean,
 ): Promise<Piece> {
@@ -218,7 +244,7 @@ async function execute(
           const found = buildRegex(pattern, argValue(step, 'Case insensitive', false) ? 'i' : '').exec(
             value,
           );
-          if (found) machine.registers = found.slice(1).map((group) => group ?? '');
+          if (found) scope.registers = found.slice(1).map((group) => group ?? '');
           pc++;
           continue;
         }
@@ -239,16 +265,14 @@ async function execute(
           }
 
           const key = `${absolute}:${name}`;
-          const taken = machine.jumps.get(key) ?? 0;
+          const taken = scope.jumps.get(key) ?? 0;
           if (taken >= limit) {
             pc++;
             continue;
           }
-          machine.jumps.set(key, taken + 1);
+          scope.jumps.set(key, taken + 1);
 
-          const target = steps.findIndex(
-            (s) => !s.disabled && s.opId === 'label' && String(argValue(s, 'Name', '')) === name,
-          );
+          const target = findLabel(steps, name);
           if (target === -1) throw new OperationError(`No label called '${name}' in this recipe.`);
           pc = target + 1;
           continue;
@@ -272,7 +296,7 @@ async function execute(
           for (const [i, branch] of branches.entries()) {
             if (i > 0) parts.append(joinWith, inputIsText);
             const result = await runBranch(
-              body, { value: branch, isText: inputIsText }, machine, offset + pc + 1, forgiving,
+              body, { value: branch, isText: inputIsText }, machine, scope, offset + pc + 1, forgiving,
             );
             parts.append(result.value, result.isText);
           }
@@ -313,7 +337,7 @@ async function execute(
 
             parts.append(value.slice(cursor, at), inputIsText);
             const result = await runBranch(
-              body, { value: found[0], isText: inputIsText }, machine, offset + pc + 1, forgiving,
+              body, { value: found[0], isText: inputIsText }, machine, scope, offset + pc + 1, forgiving,
             );
             parts.append(result.value, result.isText);
             cursor = at + found[0].length;
@@ -334,7 +358,7 @@ async function execute(
           ) {
             value = utf8ByteString(value);
           }
-          value = await runStep(step, inputIsText, value, machine);
+          value = await runStep(step, inputIsText, value, machine, scope.registers);
           formattedJson = TEXT_OUTPUT_OPS.has(step.opId);
           inputIsText &&= STRING_EDITS.has(step.opId);
           pc++;
@@ -362,11 +386,13 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
   const started = runtime.now();
   const machine: Machine = {
     completed: new Set(),
-    registers: [],
-    jumps: new Map(),
     deadline: started + RECIPE_TIMEOUT_MS,
     failedAt: null,
     failure: null,
+  };
+  const scope: Scope = {
+    registers: [],
+    jumps: new Map(),
   };
 
   // Keep the byte string for downstream operations and byte counts. Only the
@@ -387,7 +413,7 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
       recipe.steps.some((step) =>
         !step.disabled && (step.opId === 'from-data-uri' || TEXT_OUTPUT_OPS.has(step.opId)),
       );
-    const result = await execute(recipe.steps, input, machine, 0, trackText);
+    const result = await execute(recipe.steps, input, machine, scope, 0, trackText);
     return finish(result.value, result.formattedJson);
   } catch (error) {
     if (error instanceof ReturnSignal) return finish(error.value, error.formattedJson);

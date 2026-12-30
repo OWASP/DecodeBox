@@ -110,7 +110,7 @@ describe('YAML to JSON', () => {
   });
 
   it('reads literal and folded block scalars', async () => {
-    const yaml = ['literal: |', '  line one', '  line two', 'folded: >', '  one', '  two'].join(
+    const yaml = ['literal: |', '  line one', '  line two', 'folded: >', '  one', '  two', ''].join(
       '\n',
     );
     expect(await toJson(yaml)).toEqual({ literal: 'line one\nline two\n', folded: 'one two\n' });
@@ -118,6 +118,79 @@ describe('YAML to JSON', () => {
 
   it('strips the trailing newline for |-', async () => {
     expect(await toJson(['k: |-', '  only line'].join('\n'))).toEqual({ k: 'only line' });
+  });
+
+  it.each(['|', '>'])('keeps # text and blank lines inside a %s block', async (style) => {
+    const yaml = [
+      '# outside',
+      `run: ${style} # outside`,
+      '  #!/bin/bash',
+      '',
+      '  echo a # b',
+      '',
+      '    # indented',
+      '  end',
+      '# outside',
+      'next: 1 # outside',
+    ].join('\n');
+    expect(await toJson(yaml)).toEqual({
+      run:
+        style === '|'
+          ? '#!/bin/bash\n\necho a # b\n\n  # indented\nend\n'
+          : '#!/bin/bash\necho a # b\n\n  # indented\nend\n',
+      next: 1,
+    });
+  });
+
+  it.each([
+    ['|', 'a\nb\n'],
+    ['|-', 'a\nb'],
+    ['|+', 'a\nb\n\n\n'],
+    ['>', 'a b\n'],
+    ['>-', 'a b'],
+    ['>+', 'a b\n\n\n'],
+  ])('handles the newlines at the end of a %s block', async (header, text) => {
+    const block = [`k: ${header}`, '  a', '  b', '', ''].join('\n');
+    expect(await toJson(`${block}\nnext: 1`)).toEqual({ k: text, next: 1 });
+    expect(await toJson(`${block}\n`)).toEqual({ k: text });
+  });
+
+  it.each([
+    ['|', '  hi', 'hi'],
+    ['|', '  hi\n', 'hi\n'],
+    ['|', '  hi\n  ', 'hi\n'],
+    ['|-', '  hi\n', 'hi'],
+    ['|+', '  hi', 'hi'],
+    ['|+', '  hi\n', 'hi\n'],
+    ['|+', '  hi\n  ', 'hi\n'],
+    ['|+', '  hi\n  \n', 'hi\n\n'],
+    ['>', '  hi\n  you', 'hi you'],
+    ['>+', '  hi\n  you\n  ', 'hi you\n'],
+  ])('reads a %s block at the end of the file: %j', async (header, body, text) => {
+    expect(await toJson(`a: ${header}\n${body}`)).toEqual({ a: text });
+  });
+
+  it('ends a block at the next key, list item or document', async () => {
+    const yaml = [
+      'steps:',
+      '  - run: |',
+      '      # one',
+      '',
+      '    name: first # outside',
+      '  - run: |',
+      '    name: empty # outside',
+      '  - |',
+      '    ---',
+      '---',
+      'k: |2',
+      '    a',
+      '  # b',
+      'next: 1',
+    ].join('\r\n');
+    expect(await toJson(yaml)).toEqual([
+      { steps: [{ run: '# one\n', name: 'first' }, { run: '', name: 'empty' }, '---\n'] },
+      { k: '  a\n# b\n', next: 1 },
+    ]);
   });
 
   it('returns every document when there is more than one', async () => {

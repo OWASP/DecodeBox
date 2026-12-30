@@ -129,6 +129,12 @@ describe('LZString', () => {
     expect(compressed.length).toBeLessThan(repetitive.length / 2);
     expect(await run(compressed, 'lzstring-decompress')).toBe(repetitive);
   });
+
+  it('round-trips non-BMP characters as two UTF-16 code units', async () => {
+    const text = '😀 and 𐍈';
+    const compressed = await raw(text, 'lzstring-compress');
+    expect(await run(compressed, 'lzstring-decompress')).toBe(text);
+  });
 });
 
 describe('LZNT1', () => {

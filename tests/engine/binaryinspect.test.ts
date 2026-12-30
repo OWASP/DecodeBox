@@ -130,6 +130,17 @@ const ELF =
   '2e7465787400';
 
 describe('ELF Info', () => {
+  const elfHeader = (is64: boolean, little: boolean, entry: bigint): string => {
+    const bytes = new Uint8Array(is64 ? 64 : 52);
+    bytes.set([0x7f, 0x45, 0x4c, 0x46, is64 ? 2 : 1, little ? 1 : 2, 1], 0);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(16, 2, little);
+    view.setUint16(18, 0x3e, little);
+    if (is64) view.setBigUint64(24, entry, little);
+    else view.setUint32(24, Number(entry), little);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  };
+
   it('reads the header', async () => {
     const report = await run(ELF, 'from-hex', 'elf-info');
     expect(report).toContain('Class:        64-bit');
@@ -138,6 +149,24 @@ describe('ELF Info', () => {
     expect(report).toContain('Type:         EXEC (executable)');
     expect(report).toContain('Machine:      x86-64');
     expect(report).toContain('Entry point:  0x401000');
+  });
+
+  it('keeps the full 64-bit entry point in both byte orders', async () => {
+    for (const little of [true, false]) {
+      for (const entry of [0x140001234n, 0x20000000000001n]) {
+        const report = await run(elfHeader(true, little, entry), 'from-hex', 'elf-info');
+        expect(report).toContain(`Entry point:  0x${entry.toString(16)}`);
+      }
+    }
+  });
+
+  it('keeps the 32-bit entry point unchanged', async () => {
+    for (const little of [true, false]) {
+      const report = await run(elfHeader(false, little, 0x08048000n), 'from-hex', 'elf-info');
+      expect(report).toContain('Class:        32-bit');
+      expect(report).toContain(`Byte order:   ${little ? 'little' : 'big'}-endian`);
+      expect(report).toContain('Entry point:  0x8048000');
+    }
   });
 
   it('names the sections from the string table', async () => {

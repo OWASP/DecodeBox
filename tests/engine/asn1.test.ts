@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bake, renderText } from '../../src/engine/index';
 import { getOperation } from '../../src/engine/operations';
+import { installProvider, runtime } from '../../src/engine/runtime';
 import type { Recipe } from '../../src/engine/types';
 
 
@@ -238,34 +239,95 @@ describe('X.509', () => {
   });
 });
 
+const ED25519_KEY =
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKbhawxr/csHKjSyn1LUygIzC784H0reRrRw+y0li9pv test@decodebox';
+const ED25519_FINGERPRINT = 'SHA256:3DWCUj5dp9w8NEIyTyAFKaO8xmkTAQh0tcZdlBhu3Z4';
+
+const RSA_KEY =
+  'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDF3hj+zRMvRdEXbt1ALKS6rpfpKenASdfbOX2X9QgWc9bm' +
+  'QbZfvWO2zE3Kc1be+nMx5ws9IZNNu/UjyUPaXCaKRMfyNed9ha2vBdD5lPd8t3Fdecpu9xHH5dlFuFE0+jjA' +
+  '5rJng1XbRNxUjfeejzlEoNaPrY5V18985GAyNvreWGK/VHqL1TWcEX3t1r+lcO61lotCMdgu3BV4kmCfWBB2' +
+  'gBDHKm2r23ge5Njj7WQNzy1lSsNL4xbiYinBzublbWPc1ji80nydhRh7Nr2ft0Pg5iWNPma8Lxcs1NNeL3MW' +
+  'PfXGGqk59MCtL8l+i5QN4CubUJY9nFQ45+3jhblnFyKj rsa@decodebox';
+const RSA_FINGERPRINT = 'SHA256:zamZqEqLBmTigNAl6wsKaICgO00YBeQLkv6n+OW06DQ';
+
+const ECDSA_KEY =
+  'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPfgVIzJ9FUcd+NZwejxw+YUN0WOVWX2/VUYAS2TptkqZkjZ02CGaM/em4KGtlr8AxBBLkQ+oba10keL+mnRkkI= ecdsa@decodebox';
+const ECDSA_FINGERPRINT = 'SHA256:wOmgmnzKiEa3xNgDcIgixzATp/8It5weRrr4jiCwwco';
+
 describe('SSH keys', () => {
-  it('reads an ed25519 host key', async () => {
-    const parsed = await run(
-      'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKbhawxr/csHKjSyn1LUygIzC784H0reRrRw+y0li9pv test@decodebox',
-      'parse-ssh-host-key',
-    );
+  it('reads an ed25519 host key and its fingerprint', async () => {
+    const parsed = await run(ED25519_KEY, 'parse-ssh-host-key');
     expect(parsed).toContain('Key type: ssh-ed25519');
     expect(parsed).toContain(
       'Public key: 0xa6e16b0c6bfdcb072a34b29f52d4ca02330bbf381f4ade46b470fb2d258bda6f',
     );
+    expect(parsed).toContain(`Fingerprint: ${ED25519_FINGERPRINT}`);
+    expect(
+      await run(ED25519_KEY, ['parse-ssh-host-key', { Output: 'Fingerprint only' }]),
+    ).toBe(ED25519_FINGERPRINT);
   });
 
-  it('reports the size of an RSA host key', async () => {
-    const parsed = await run(
-      'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDF3hj+zRMvRdEXbt1ALKS6rpfpKenASdfbOX2X9QgWc9bm' +
-        'QbZfvWO2zE3Kc1be+nMx5ws9IZNNu/UjyUPaXCaKRMfyNed9ha2vBdD5lPd8t3Fdecpu9xHH5dlFuFE0+jjA' +
-        '5rJng1XbRNxUjfeejzlEoNaPrY5V18985GAyNvreWGK/VHqL1TWcEX3t1r+lcO61lotCMdgu3BV4kmCfWBB2' +
-        'gBDHKm2r23ge5Njj7WQNzy1lSsNL4xbiYinBzublbWPc1ji80nydhRh7Nr2ft0Pg5iWNPma8Lxcs1NNeL3MW' +
-        'PfXGGqk59MCtL8l+i5QN4CubUJY9nFQ45+3jhblnFyKj rsa@decodebox',
-      'parse-ssh-host-key',
-    );
+  it('reports the size and fingerprint of an RSA host key', async () => {
+    const parsed = await run(RSA_KEY, 'parse-ssh-host-key');
     expect(parsed).toContain('Key type: ssh-rsa');
     expect(parsed).toContain('Exponent: 0x010001');
     expect(parsed).toContain('Key size: 2048 bits');
+    expect(parsed).toContain(`Fingerprint: ${RSA_FINGERPRINT}`);
+    expect(
+      await run(RSA_KEY, ['parse-ssh-host-key', { Output: 'Fingerprint only' }]),
+    ).toBe(RSA_FINGERPRINT);
+  });
+
+  it('reads an ECDSA host key and its fingerprint', async () => {
+    const parsed = await run(ECDSA_KEY, 'parse-ssh-host-key');
+    expect(parsed).toContain('Key type: ecdsa-sha2-nistp256');
+    expect(parsed).toContain('Curve: nistp256');
+    expect(parsed).toContain(`Fingerprint: ${ECDSA_FINGERPRINT}`);
+    expect(
+      await run(ECDSA_KEY, ['parse-ssh-host-key', { Output: 'Fingerprint only' }]),
+    ).toBe(ECDSA_FINGERPRINT);
+  });
+
+  it('keeps the fingerprint unchanged when the key comment changes or is omitted', async () => {
+    const renamed = ED25519_KEY.replace('test@decodebox', 'other@example.com');
+    const withoutComment = ED25519_KEY.replace(' test@decodebox', '');
+    expect(
+      await run(renamed, ['parse-ssh-host-key', { Output: 'Fingerprint only' }]),
+    ).toBe(ED25519_FINGERPRINT);
+    expect(
+      await run(withoutComment, ['parse-ssh-host-key', { Output: 'Fingerprint only' }]),
+    ).toBe(ED25519_FINGERPRINT);
+  });
+
+  it('keeps Report mode readable and errors cleanly in Fingerprint only mode when Web Crypto is unavailable', async () => {
+    const original = runtime;
+    installProvider({ ...original, subtle: undefined });
+    try {
+      const report = await run(ED25519_KEY, 'parse-ssh-host-key');
+      expect(report).toContain('Key type: ssh-ed25519');
+      expect(report).toContain(
+        'Public key: 0xa6e16b0c6bfdcb072a34b29f52d4ca02330bbf381f4ade46b470fb2d258bda6f',
+      );
+      expect(report).toContain('Fingerprint: (needs Web Crypto)');
+
+      const fpResult = await bake(
+        ED25519_KEY,
+        recipe(['parse-ssh-host-key', { Output: 'Fingerprint only' }]),
+      );
+      expect(fpResult.error?.message).toMatch(/secure context/i);
+    } finally {
+      installProvider(original);
+    }
   });
 
   it('says so when there is no key', async () => {
     const result = await bake('not a key', recipe('parse-ssh-host-key'));
     expect(result.error?.message).toMatch(/No Base64 SSH key/);
+    const fpResult = await bake(
+      'not a key',
+      recipe(['parse-ssh-host-key', { Output: 'Fingerprint only' }]),
+    );
+    expect(fpResult.error?.message).toMatch(/No Base64 SSH key/);
   });
 });

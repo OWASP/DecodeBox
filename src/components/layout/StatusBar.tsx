@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { AlertCircle, Check, CircleDot, Layers, Loader2, Timer, Zap } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { encodeInput, formatBytes } from '../../engine';
@@ -60,6 +61,10 @@ export function StatusBar() {
   const setAutoBake = useStore((s) => s.setAutoBake);
   const input = useStore((s) => s.input);
   const inputEncoding = useStore((s) => s.inputEncoding);
+  const inputBytes = useMemo(
+    () => encodeInput(input, inputEncoding).length,
+    [input, inputEncoding],
+  );
 
   const busy = baking || analysing;
   const failed = Boolean(result?.error);
@@ -106,7 +111,7 @@ export function StatusBar() {
 
       <span className="ms-auto flex shrink-0">
         <Item>
-          {t.status.input}: {formatBytes(encodeInput(input, inputEncoding).length)}
+          {t.status.input}: {formatBytes(inputBytes)}
         </Item>
 
         {result && !result.error && (

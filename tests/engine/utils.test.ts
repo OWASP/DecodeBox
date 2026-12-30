@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bake, renderText } from '../../src/engine/index';
 import { getOperation } from '../../src/engine/operations';
+import { runtime } from '../../src/engine/runtime';
 import type { Recipe } from '../../src/engine/types';
 
 
@@ -34,6 +35,24 @@ async function failure(input: string, ...entries: Entry[]): Promise<string> {
   const result = await bake(input, recipe(...entries));
   if (!result.error) throw new Error(`expected a failure, got '${result.output}'`);
   return result.error.message;
+}
+
+// Feeds one fixed sample per runtime.random call and throws as soon as the
+// sampler asks for another one, so a rejection-sampling regression fails fast
+// rather than hanging the test runner. Callers restore the spy in try/finally.
+function mockRandom(samples: readonly (readonly number[])[]) {
+  let calls = 0;
+  return vi.spyOn(runtime, 'random').mockImplementation((target) => {
+    if (calls >= samples.length) {
+      throw new Error(`runtime.random called more than ${samples.length} times`);
+    }
+    const sample = samples[calls++] as readonly number[];
+    if (target.length !== sample.length) {
+      throw new Error(`expected a ${sample.length}-element buffer, got ${target.length}`);
+    }
+    target.set(sample);
+    return target;
+  });
 }
 
 describe('casing', () => {
@@ -252,6 +271,66 @@ describe('byte and line sequences', () => {
     expect(values.every((v) => v >= 1 && v <= 6)).toBe(true);
   });
 
+  it('samples integer ranges wider than 2^32', async () => {
+    const wide = await run('', [
+      'pseudo-random-integer-generator',
+      { 'Number of integers': 20, 'Min value': 0, 'Max value': 5000000000 },
+    ]);
+    const values = wide.split(' ').map(Number);
+    expect(values).toHaveLength(20);
+    expect(values.every((v) => Number.isInteger(v) && v >= 0 && v <= 5000000000)).toBe(true);
+
+    const fullSafe = await run('', [
+      'pseudo-random-integer-generator',
+      {
+        'Number of integers': 10,
+        'Min value': -Number.MAX_SAFE_INTEGER,
+        'Max value': Number.MAX_SAFE_INTEGER,
+      },
+    ]);
+    const safeValues = fullSafe.split(' ').map(Number);
+    expect(safeValues).toHaveLength(10);
+    expect(safeValues.every((v) => Number.isSafeInteger(v))).toBe(true);
+  });
+
+  it('reaches both endpoints of an exact 2^32 span', async () => {
+    // The 32-bit path draws one Uint32Array(1) per integer with limit = 2^32.
+    const random = mockRandom([
+      [0xffffffff], // 4294967295
+      [0x00000000], // 0
+    ]);
+    try {
+      expect(
+        await run('', [
+          'pseudo-random-integer-generator',
+          { 'Number of integers': 2, 'Min value': 0, 'Max value': 4294967295 },
+        ]),
+      ).toBe('4294967295 0');
+      expect(random).toHaveBeenCalledTimes(2);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it('reaches the extra upper endpoint of a 2^32 + 1 span after a rejected sample', async () => {
+    // The wider path draws one Uint8Array(5) per integer (33 bits, mask 2^33 - 1).
+    const random = mockRandom([
+      [0xff, 0xff, 0xff, 0xff, 0xff], // masked to 0x1ffffffff >= 4294967297 -> rejected
+      [0x01, 0x00, 0x00, 0x00, 0x00], // 0x100000000 -> accepted
+    ]);
+    try {
+      expect(
+        await run('', [
+          'pseudo-random-integer-generator',
+          { 'Number of integers': 1, 'Min value': 0, 'Max value': 4294967296 },
+        ]),
+      ).toBe('4294967296');
+      expect(random).toHaveBeenCalledTimes(2);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it('generates the same filler text twice', async () => {
     const first = await run('', ['generate-lorem-ipsum', { Length: 2 }]);
     const second = await run('', ['generate-lorem-ipsum', { Length: 2 }]);
@@ -266,6 +345,12 @@ describe('units and identifiers', () => {
       await run('1', ['convert-distance', { 'Input units': 'Miles (mi)', 'Output units': 'Metres (m)' }]),
     ).toBe('1609.344');
     expect(
+      await run('1', ['convert-distance', { 'Input units': 'Fathoms (ftm)', 'Output units': 'Feet (ft)' }]),
+    ).toBe('6');
+    expect(
+      await run('1', ['convert-distance', { 'Input units': 'Fathoms (ftm)', 'Output units': 'Metres (m)' }]),
+    ).toBe('1.8288');
+    expect(
       await run('1024', [
         'convert-data-units',
         { 'Input units': 'Bytes (B)', 'Output units': 'Kibibytes (KiB)' },
@@ -274,6 +359,43 @@ describe('units and identifiers', () => {
     expect(
       await run('1', ['convert-mass', { 'Input units': 'Pound (lb)', 'Output units': 'Gram (g)' }]),
     ).toBe('453.59237');
+  });
+
+  it('converts knots using the exact nautical-mile definition', async () => {
+    const metresPerSecond = 1852 / 3600;
+
+    expect(
+      Number(
+        await run('100', [
+          'convert-speed',
+          { 'Input units': 'Knots (kn)', 'Output units': 'Metres per second (m/s)' },
+        ]),
+      ),
+    ).toBeCloseTo(100 * metresPerSecond, 10);
+    expect(
+      Number(
+        await run(String(100 * metresPerSecond), [
+          'convert-speed',
+          { 'Input units': 'Metres per second (m/s)', 'Output units': 'Knots (kn)' },
+        ]),
+      ),
+    ).toBeCloseTo(100, 10);
+    expect(
+      Number(
+        await run('1', [
+          'convert-speed',
+          { 'Input units': 'Knots (kn)', 'Output units': 'Kilometres per hour (km/h)' },
+        ]),
+      ),
+    ).toBeCloseTo(1.852, 10);
+    expect(
+      Number(
+        await run('1.852', [
+          'convert-speed',
+          { 'Input units': 'Kilometres per hour (km/h)', 'Output units': 'Knots (kn)' },
+        ]),
+      ),
+    ).toBeCloseTo(1, 10);
   });
 
   it('matches the published haversine distance', async () => {

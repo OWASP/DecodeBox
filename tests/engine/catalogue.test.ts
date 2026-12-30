@@ -240,6 +240,13 @@ describe('known answers', () => {
       'PNG image',
     );
     expect(await run('PK\x03\x04 and the rest', 'detect-file-type')).toContain('ZIP archive');
+    expect(await run('\xcf\xfa\xed\xfe rest', ['detect-file-type', { Output: 'Extension only' }])).toBe(
+      'macho',
+    );
+    expect(await run('\xce\xfa\xed\xfe rest', ['detect-file-type', { Output: 'Extension only' }])).toBe(
+      'macho',
+    );
+    expect(await run('\xfe\xed\xfa\xce rest', 'detect-file-type')).toContain('Mach-O binary (32-bit');
     expect(await run('nothing recognisable here at all', 'detect-file-type')).toContain(
       'No known file signature',
     );
@@ -392,6 +399,20 @@ describe('arithmetic and logic', () => {
     expect(gcd).toContain('y = 47');
   });
 
+  it('keeps the Bezout coefficients consistent with the gcd for negative inputs', async () => {
+    const cases: Array<[string, string, string, string, string]> = [
+      ['-2', '4', 'gcd: 2', 'x = -1', 'y = 0'],
+      ['-12', '-8', 'gcd: 4', 'x = -1', 'y = 1'],
+      ['0', '-4', 'gcd: 4', 'x = 0', 'y = -1'],
+    ];
+    for (const [a, b, gcd, x, y] of cases) {
+      const out = await run('', ['extended-gcd', { 'Value a': a, 'Value b': b }]);
+      expect(out).toContain(gcd);
+      expect(out).toContain(x);
+      expect(out).toContain(y);
+    }
+  });
+
   it('refuses a modular inverse that does not exist', async () => {
     const result = await bake(
       '',
@@ -476,6 +497,41 @@ describe('checksums', () => {
     ).toBe('cbf43926');
   });
 
+describe('arithmetic right shift', () => {
+  it('sign-extends every vacated bit', async () => {
+    const negative = [0xc0, 0xe0, 0xf0, 0xf8, 0xfc, 0xfe, 0xff];
+    const positive = [0x20, 0x10, 0x08, 0x04, 0x02, 0x01, 0x00];
+    for (let amount = 1; amount <= 7; amount++) {
+      const args = {
+        Amount: amount,
+        Direction: 'Right',
+        Type: 'Arithmetic shift',
+      };
+      expect(await run(byte(0x80), ['bit-shift', args])).toBe(
+        byte(negative[amount - 1]!),
+      );
+      expect(await run(byte(0x40), ['bit-shift', args])).toBe(
+        byte(positive[amount - 1]!),
+      );
+    }
+  });
+
+  it('keeps logical and left shifts unchanged', async () => {
+    expect(
+      await run(byte(0x80), [
+        'bit-shift',
+        { Amount: 2, Direction: 'Right', Type: 'Logical shift' },
+      ]),
+    ).toBe(byte(0x20));
+    expect(
+      await run(byte(0x41), [
+        'bit-shift',
+        { Amount: 1, Direction: 'Left', Type: 'Arithmetic shift' },
+      ]),
+    ).toBe(byte(0x82));
+  });
+});
+
   it('rejects a custom polynomial that is not hexadecimal', async () => {
     const result = await bake(
       CHECK,
@@ -508,6 +564,17 @@ describe('checksums', () => {
   it('says which character broke a Luhn radix rather than skipping it', async () => {
     const result = await bake('12z4', recipe(['luhn-checksum', { Radix: 10 }]));
     expect(result.error?.message).toContain("'z'");
+  });
+
+  it('computes Luhn check digits for decimal and radix-16 payloads', async () => {
+    expect(await run('7992739871', 'luhn-checksum')).toBe(
+      'Checksum: 3\nChecked data: 79927398713',
+    );
+    expect(await run('1', 'luhn-checksum')).toBe('Checksum: 8\nChecked data: 18');
+    expect(await run('0', 'luhn-checksum')).toBe('Checksum: 0\nChecked data: 00');
+    expect(await run('a', ['luhn-checksum', { Radix: 16 }])).toBe(
+      'Checksum: b\nChecked data: ab',
+    );
   });
 
   it('XORs blocks together and round-trips a parity bit', async () => {

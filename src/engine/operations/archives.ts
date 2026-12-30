@@ -232,7 +232,8 @@ function lzStringCompress(input: string, bitsPerChar: number, toChar: (n: number
     }
   };
 
-  for (const char of input) {
+  for (let i = 0; i < input.length; i++) {
+    const char = input.charAt(i);
     if (!dictionary.has(char)) {
       dictionary.set(char, dictSize++);
       pending.add(char);

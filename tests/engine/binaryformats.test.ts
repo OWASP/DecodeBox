@@ -80,6 +80,24 @@ describe('CBOR', () => {
     expect(JSON.parse(await run(fromHex('fb3ff199999999999a'), 'cbor-decode'))).toBe(1.1);
   });
 
+  it('preserves 64-bit integers and rejects lengths that cannot be represented safely', async () => {
+    expect(JSON.parse(await run(fromHex('1b0020000000000001'), 'cbor-decode'))).toBe(
+      '9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('1b001fffffffffffff'), 'cbor-decode'))).toBe(
+      9007199254740991,
+    );
+    expect(JSON.parse(await run(fromHex('3b0020000000000000'), 'cbor-decode'))).toBe(
+      '-9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('3b001ffffffffffffe'), 'cbor-decode'))).toBe(
+      -9007199254740991,
+    );
+
+    const result = await bake(fromHex('5bffffffffffffffff'), recipe('cbor-decode'));
+    expect(result.error?.message).toMatch(/too large/);
+  });
+
   it('reads indefinite-length arrays and strings', async () => {
     expect(JSON.parse(await run(fromHex('9f018202039f0405ffff'), 'cbor-decode'))).toEqual([
       1,
@@ -90,6 +108,40 @@ describe('CBOR', () => {
       'streaming',
     );
   });
+
+  it.each([
+    ['a text-string chunk inside a byte string', '5f6161ff'],
+    ['an integer chunk inside a byte string', '5f00ff'],
+    ['a byte-string chunk inside a text string', '7f4101ff'],
+    ['an integer chunk inside a text string', '7f01ff'],
+    ['a nested indefinite byte string chunk', '5f5f4101ffff'],
+    ['a nested indefinite text string chunk', '7f7f6161ffff'],
+    ['a truncated byte-string chunk payload', '5f4201'],
+    ['a truncated text-string chunk payload', '7f6261'],
+    ['a byte string missing its break code', '5f4101'],
+    ['a text string missing its break code', '7f6161'],
+    ['an empty byte string missing its break code', '5f'],
+    ['an empty text string missing its break code', '7f'],
+  ] as const)(
+    'rejects %s',
+    async (_description, hex) => {
+      const result = await bake(fromHex(hex), recipe('cbor-decode'));
+      expect(result.error).toBeDefined();
+    },
+  );
+
+  it.each([
+    ['a byte string with zero-length chunks', '5f40410140ff', '0x01'],
+    ['a text string with empty chunks', '7f60616160ff', 'a'],
+    ['an empty byte string', '5fff', '0x'],
+    ['an empty text string', '7fff', ''],
+  ] as const)(
+    'decodes %s',
+    async (_description, hex, expected) => {
+      const result = await run(fromHex(hex), 'cbor-decode');
+      expect(JSON.parse(result)).toBe(expected);
+    },
+  );
 
   it('round-trips a document', async () => {
     const json = '{"name":"test","nested":{"list":[1,2,3],"flag":true},"nothing":null}';
@@ -126,9 +178,43 @@ describe('MessagePack', () => {
       JSON.stringify(JSON.parse(json), null, 2),
     );
   });
+
+  it('preserves unsafe signed and unsigned 64-bit integers', async () => {
+    expect(JSON.parse(await run(fromHex('cf0020000000000001'), 'from-messagepack'))).toBe(
+      '9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('d3ffdfffffffffffff'), 'from-messagepack'))).toBe(
+      '-9007199254740993',
+    );
+    expect(JSON.parse(await run(fromHex('d3ffe0000000000001'), 'from-messagepack'))).toBe(
+      -9007199254740991,
+    );
+    expect(JSON.parse(await run(fromHex('cf001fffffffffffff'), 'from-messagepack'))).toBe(
+      9007199254740991,
+    );
+  });
 });
 
 describe('BSON', () => {
+  it('accepts an empty document with the required zero terminator', async () => {
+    expect(await run(fromHex('0500000000'), 'bson-deserialise')).toBe('{}');
+  });
+
+  it('rejects a document with a nonzero terminator', async () => {
+    const result = await bake(fromHex('0500000001'), recipe('bson-deserialise'));
+
+    expect(result.error?.message).toMatch(/0x00 terminator/);
+  });
+
+  it('rejects a nested document with a nonzero terminator', async () => {
+    const result = await bake(
+      fromHex('0d000000037800050000000100'),
+      recipe('bson-deserialise'),
+    );
+
+    expect(result.error?.message).toMatch(/0x00 terminator/);
+  });
+
   it('encodes the example from the specification', async () => {
     expect(toHex(await raw('{"hello":"world"}', 'bson-serialise'))).toBe(
       '160000000268656c6c6f0006000000776f726c640000',
@@ -140,6 +226,21 @@ describe('BSON', () => {
     expect(await run(json, 'bson-serialise', 'bson-deserialise')).toBe(
       JSON.stringify(JSON.parse(json), null, 2),
     );
+  });
+
+  it('preserves signed int64 and unsigned timestamp values beyond the safe range', async () => {
+    expect(
+      JSON.parse(await run(fromHex('10000000127800010000000000200000'), 'bson-deserialise')),
+    ).toEqual({ x: '9007199254740993' });
+    expect(
+      JSON.parse(await run(fromHex('10000000117800010000000000008000'), 'bson-deserialise')),
+    ).toEqual({ x: '9223372036854775809' });
+    expect(
+      JSON.parse(await run(fromHex('10000000127800ffffffffffffdfff00'), 'bson-deserialise')),
+    ).toEqual({ x: '-9007199254740993' });
+    expect(
+      JSON.parse(await run(fromHex('10000000127800010000000000e0ff00'), 'bson-deserialise')),
+    ).toEqual({ x: -9007199254740991 });
   });
 });
 

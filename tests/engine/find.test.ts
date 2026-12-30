@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, findInLayers, isValidQuery } from '../../src/engine/index';
+import {
+  analyse,
+  findInLayers,
+  findInLayersWithStatus,
+  isValidQuery,
+} from '../../src/engine/index';
 
 
 function wrap(value: string, times: number): string {
@@ -84,6 +89,59 @@ describe('finding a string across every layer', () => {
     const matches = findInLayers(root, 'a', { maxPerLayer: 3, maxTotal: 7 });
 
     expect(matches.length).toBeLessThanOrEqual(7);
+  });
+
+  it('finds a match ending at the exact scan limit without reporting truncation', async () => {
+    const { root } = await analyse('small input');
+    root.output = 'x'.repeat(512 * 1024 - 'needle'.length) + 'needle';
+
+    const result = findInLayersWithStatus(root, 'needle');
+
+    expect(root.output).toHaveLength(524288);
+    expect(result.matches.map((match) => [match.match, match.offset])).toEqual([['needle', 524282]]);
+    expect(result.truncated).toBe(false);
+  });
+
+  it('reports truncation when a match crosses the scan cutoff', async () => {
+    const { root } = await analyse('small input');
+    root.output = 'x'.repeat(524283) + 'needle';
+
+    const result = findInLayersWithStatus(root, 'needle');
+
+    expect(result.matches).toEqual([]);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('reports truncation when a match starts beyond the scan cutoff', async () => {
+    const { root } = await analyse('small input');
+    root.output = 'x'.repeat(524288) + 'needle';
+
+    const result = findInLayersWithStatus(root, 'needle');
+
+    expect(result.matches).toEqual([]);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('returns matches from searched layers and reports truncation from another layer', async () => {
+    const { root } = await analyse('needle');
+    root.children.push({
+      ...root,
+      id: 'oversized-layer',
+      depth: 1,
+      output: 'x'.repeat(524289),
+      children: [],
+    });
+
+    const result = findInLayersWithStatus(root, 'needle');
+
+    expect(result.matches.map((match) => match.match)).toEqual(['needle']);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('keeps findInLayers returning a plain array', async () => {
+    const { root } = await analyse('needle');
+
+    expect(Array.isArray(findInLayers(root, 'needle'))).toBe(true);
   });
 
   it('finds nothing in nothing, without complaint', async () => {
