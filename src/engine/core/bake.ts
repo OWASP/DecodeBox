@@ -2,7 +2,7 @@ import { checkSize } from '../runtime/limits';
 import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
-import { getOperation, TEXT_OPERATION_IDS } from '../operations';
+import { getOperation, TEXT_EDIT_IDS, TEXT_OPERATION_IDS } from '../operations';
 import { JSON_FORMATTERS } from './json';
 import { asBytes, byteLength, bytesToLatin1, printableRatio, renderText, toBytes } from './bytes';
 import { imageMime } from './image';
@@ -134,8 +134,8 @@ async function runStep(
 
 // These edits operate on the original string, without crossing a byte boundary.
 const STRING_EDITS = new Set([
-  'remove-whitespace', 'remove-null-bytes', 'trim-lines', 'head', 'tail',
-  'split', 'sort', 'unique', 'pad-lines', 'strip-html',
+  ...TEXT_EDIT_IDS, 'remove-null-bytes', 'head', 'tail',
+  'split', 'sort', 'unique', 'pad-lines',
 ]);
 
 const NON_ASCII = /[\u0080-\uffff]/;

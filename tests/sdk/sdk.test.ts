@@ -220,6 +220,23 @@ describe('public SDK v1', () => {
     expect((await sdk.bake('data:,data:,%E9%25FF', [decode, ...steps])).output).toBe('e9 ff');
   });
 
+  it('keeps SDK text as text through whitespace edits and encodes it once for JSON', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    for (const opId of edits) {
+      expect((await sdk.bake('Россия', [{ opId }])).output, opId).toBe('Россия');
+      for (const [json, hex] of [
+        ['{"a":"à"}', '7b 22 61 22 3a 22 c3 a0 22 7d'],
+        ['{"a":"Р"}', '7b 22 61 22 3a 22 d0 a0 22 7d'],
+      ] as const) {
+        const steps = [{ opId }, { opId: 'json-minify' }];
+        expect((await sdk.bake(json, steps)).output, opId).toBe(json);
+        expect((await sdk.bake(json, [...steps, { opId: 'to-hex' }])).output, opId).toBe(hex);
+        const bytes = new TextEncoder().encode(json);
+        expect((await sdk.bake(bytes, [...steps, { opId: 'to-hex' }])).output, opId).toBe(hex);
+      }
+    }
+  });
+
   it('preserves untouched URI text when merging sections and forgiving forks', async () => {
     const decode = { opId: 'from-data-uri' };
     const hex = { opId: 'to-hex' };
