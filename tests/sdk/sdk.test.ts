@@ -237,6 +237,19 @@ describe('public SDK v1', () => {
     }
   });
 
+  it('does not mistake literal SDK text for UTF-8 bytes in whitespace edits', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    const text = 'A\u00c2\u00a0';
+    for (const opId of edits) {
+      expect(await sdk.executeOperation(opId, text), opId).toBe('A\u00c2');
+      const fork = [{ opId: 'fork' }, { opId }, { opId: 'merge' }];
+      expect((await sdk.bake(text + '\n' + text, fork)).output, opId).toBe('A\u00c2\nA\u00c2');
+      const bytes = new TextEncoder().encode(text);
+      expect((await sdk.bake(bytes, [{ opId }, { opId: 'to-hex' }])).output, opId).toBe('41 c3 82');
+      expect((await sdk.bake('é', [{ opId }, { opId: 'to-upper-case' }])).output, opId).toBe('É');
+    }
+  });
+
   it('preserves untouched URI text when merging sections and forgiving forks', async () => {
     const decode = { opId: 'from-data-uri' };
     const hex = { opId: 'to-hex' };

@@ -102,6 +102,7 @@ function findLabel(steps: RecipeStep[], name: string): number {
 interface Machine {
   completed: Set<string>;
   deadline: number;
+  encodesText: boolean;
   failedAt: number | null;
   failure: string | null;
 }
@@ -146,15 +147,15 @@ function utf8ByteString(text: string): string {
 
 // A merged value must have one representation. Keep text as text until a
 // branch produces non-ASCII bytes, then encode only the still-literal pieces as UTF-8.
-function collectParts(isText: boolean) {
+function collectParts(isText: boolean, encodesText: boolean) {
   let value = '';
   return {
     append(part: string, partIsText: boolean) {
       if (isText && !partIsText && NON_ASCII.test(part)) {
-        value = utf8ByteString(value);
+        if (encodesText) value = utf8ByteString(value);
         isText = false;
       }
-      value += !isText && partIsText ? utf8ByteString(part) : part;
+      value += encodesText && !isText && partIsText ? utf8ByteString(part) : part;
       checkSize(value.length);
     },
     result: () => ({ value, isText }),
@@ -285,7 +286,7 @@ async function execute(
             );
           }
 
-          const parts = collectParts(inputIsText);
+          const parts = collectParts(inputIsText, machine.encodesText);
           for (const [i, branch] of branches.entries()) {
             if (i > 0) parts.append(joinWith, inputIsText);
             const result = await runBranch(
@@ -323,7 +324,7 @@ async function execute(
             sections.push(found);
           }
 
-          const parts = collectParts(inputIsText);
+          const parts = collectParts(inputIsText, machine.encodesText);
           let cursor = 0;
           for (const found of sections) {
             const at = found.index ?? 0;
@@ -347,7 +348,8 @@ async function execute(
           // Text adapters read UTF-8 bytes. LZString Decompress only writes
           // text and must receive its compressed code units unchanged.
           if (
-            inputIsText && TEXT_OPERATION_IDS.has(step.opId) && step.opId !== 'lzstring-decompress'
+            inputIsText && machine.encodesText &&
+            TEXT_OPERATION_IDS.has(step.opId) && step.opId !== 'lzstring-decompress'
           ) {
             value = utf8ByteString(value);
           }
@@ -380,6 +382,10 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
   const machine: Machine = {
     completed: new Set(),
     deadline: started + RECIPE_TIMEOUT_MS,
+    // These steps need the text before them as UTF-8. Other recipes keep SDK text as it is.
+    encodesText: recipe.steps.some((step) =>
+      !step.disabled && (step.opId === 'from-data-uri' || JSON_FORMATTERS.has(step.opId)),
+    ),
     failedAt: null,
     failure: null,
   };
@@ -402,11 +408,7 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
   }
 
   try {
-    const trackText = inputIsText &&
-      recipe.steps.some((step) =>
-        !step.disabled && (step.opId === 'from-data-uri' || JSON_FORMATTERS.has(step.opId)),
-      );
-    const result = await execute(recipe.steps, input, machine, scope, 0, trackText);
+    const result = await execute(recipe.steps, input, machine, scope, 0, inputIsText);
     return finish(result.value, result.formattedJson);
   } catch (error) {
     if (error instanceof ReturnSignal) return finish(error.value, error.formattedJson);
