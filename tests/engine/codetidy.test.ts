@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bake, renderText } from '../../src/engine/index';
+import { bake, encodeInput, renderText } from '../../src/engine/index';
+import { bake as coreBake } from '../../src/engine/core/bake';
 import { getOperation } from '../../src/engine/operations';
 import type { Recipe } from '../../src/engine/types';
 
@@ -30,6 +31,18 @@ async function run(input: string, ...entries: Entry[]): Promise<string> {
   return renderText(result.output);
 }
 
+async function runText(input: string, ...entries: Entry[]): Promise<string> {
+  const result = await coreBake(input, recipe(...entries), true);
+  if (result.error) throw new Error(`${String(entries[0])}: ${result.error.message}`);
+  return result.output;
+}
+
+async function runWorkbench(input: string, ...entries: Entry[]): Promise<string> {
+  const result = await bake(encodeInput(input, 'UTF-8'), recipe(...entries));
+  if (result.error) throw new Error(`${String(entries[0])}: ${result.error.message}`);
+  return renderText(result.output);
+}
+
 describe('PHP serialization', () => {
   it('reads the published examples', async () => {
     expect(JSON.parse(await run('a:0:{}', 'php-deserialize'))).toEqual({});
@@ -55,6 +68,76 @@ describe('PHP serialization', () => {
     expect(JSON.parse(await run(value, 'php-serialize', 'php-deserialize'))).toEqual(
       JSON.parse(value),
     );
+  });
+
+  it('counts UTF-8 bytes rather than UTF-16 code units', async () => {
+    expect(await run('"é"', 'php-serialize')).toBe('s:2:"é";');
+    expect(await run('"😀"', 'php-serialize')).toBe('s:4:"😀";');
+    expect(await run('{"name":"café","emoji":"😀"}', 'php-serialize')).toBe(
+      'a:2:{s:4:"name";s:5:"café";s:5:"emoji";s:4:"😀";}',
+    );
+  });
+
+  it('reads UTF-8 byte lengths and round-trips non-ASCII text', async () => {
+    expect(JSON.parse(await runText('s:2:"é";', 'php-deserialize'))).toBe('é');
+    expect(await runText('s:4:"😀";', 'php-deserialize')).toBe('"😀"');
+    expect(
+      JSON.parse(await runWorkbench('{"name":"café","emoji":"😀"}', 'php-serialize', 'php-deserialize')),
+    ).toEqual({ name: 'café', emoji: '😀' });
+  });
+
+  it('does not double-encode UTF-8 bytes from the workbench', async () => {
+    expect(await runWorkbench('"é"', 'php-serialize')).toBe('s:2:"é";');
+    expect(await runWorkbench('"😀"', 'php-serialize')).toBe('s:4:"😀";');
+    expect(await runWorkbench('s:2:"é";', 'php-deserialize')).toBe('"é"');
+  });
+
+  it('round-trips a non-ASCII key', async () => {
+    const serialized = await runText('{"clé":"v"}', 'php-serialize');
+    expect(serialized).toBe('a:1:{s:4:"clé";s:1:"v";}');
+    expect(JSON.parse(await runText(serialized, 'php-deserialize'))).toEqual({ clé: 'v' });
+  });
+
+  it('advances the byte cursor past a non-ASCII value to the next field', async () => {
+    expect(await runText('{"a":"é","b":1}', 'php-serialize')).toBe(
+      'a:2:{s:1:"a";s:2:"é";s:1:"b";i:1;}',
+    );
+    expect(
+      JSON.parse(await runText('a:2:{s:1:"a";s:2:"é";s:1:"b";i:1;}', 'php-deserialize')),
+    ).toEqual({ a: 'é', b: 1 });
+  });
+
+  it('does not infer text from valid UTF-8 in byte chains', async () => {
+    expect(await runText('"Ã©"', 'php-serialize')).toBe('s:4:"Ã©";');
+    expect(JSON.parse(await runText('s:4:"Ã©";', 'php-deserialize'))).toBe('Ã©');
+    expect(await run('22 c3 a9 22', 'from-hex', 'php-serialize')).toBe('s:2:"é";');
+    expect(await run('22 c3 83 c2 a9 22', 'from-hex', 'php-serialize')).toBe('s:4:"Ã©";');
+  });
+
+  it('preserves a leading U+FEFF inside PHP strings in text and byte paths', async () => {
+    const bom = '\uFEFF';
+    expect(await runText(`"${bom}abc"`, 'php-serialize')).toBe(`s:6:"${bom}abc";`);
+    expect(JSON.parse(await runText(`s:6:"${bom}abc";`, 'php-deserialize'))).toBe(`${bom}abc`);
+    expect(await runWorkbench(`"${bom}abc"`, 'php-serialize')).toBe(`s:6:"${bom}abc";`);
+    expect(JSON.parse(await runWorkbench(`s:6:"${bom}abc";`, 'php-deserialize'))).toBe(
+      `${bom}abc`,
+    );
+    expect(await run('22 ef bb bf 61 62 63 22', 'from-hex', 'php-serialize')).toBe(
+      `s:6:"${bom}abc";`,
+    );
+    expect(
+      JSON.parse(await run('22 ef bb bf 61 62 63 22', 'from-hex', 'php-serialize', 'php-deserialize')),
+    ).toBe(`${bom}abc`);
+  });
+
+  it('rejects declared lengths that cut a multibyte character short', async () => {
+    for (const malformed of [
+      's:1:"é";',
+      's:2:"😀";',
+      'a:2:{s:1:"a";s:1:"é";s:1:"b";i:1;}',
+    ]) {
+      await expect(runWorkbench(malformed, 'php-deserialize')).rejects.toThrow(/Expected '"'/);
+    }
   });
 });
 

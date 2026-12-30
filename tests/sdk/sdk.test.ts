@@ -144,6 +144,65 @@ describe('public SDK v1', () => {
     });
   });
 
+  it('measures PHP serialized text in UTF-8 bytes', async () => {
+    expect(renderText(await sdk.executeOperation('php-serialize', '"é"'))).toBe('s:2:"é";');
+    expect(renderText(await sdk.executeOperation('php-serialize', '"😀"'))).toBe('s:4:"😀";');
+    expect(JSON.parse(renderText(await sdk.executeOperation('php-deserialize', 's:4:"😀";')))).toBe(
+      '😀',
+    );
+    for (const [json, expected] of [
+      ['"é"', 's:2:"é";'],
+      ['"😀"', 's:4:"😀";'],
+      ['{"clé":"😀"}', 'a:1:{s:4:"clé";s:4:"😀";}'],
+    ] as const) {
+      const bytes = new TextEncoder().encode(json);
+      expect(renderText(await sdk.executeOperation('php-serialize', bytes))).toBe(expected);
+    }
+    await expect(sdk.executeOperation('php-deserialize', 's:1:"é";')).rejects.toThrow(
+      /Expected '"'/,
+    );
+  });
+
+  it('keeps literal text and byte chains distinct for PHP serialization', async () => {
+    expect(await sdk.executeOperation('php-serialize', '"Ã©"')).toBe('s:4:"Ã©";');
+    expect(await sdk.executeOperation('php-deserialize', 's:4:"Ã©";')).toBe('"Ã©"');
+    expect(await sdk.executeOperation('php-serialize', '"é"')).toBe('s:2:"é";');
+
+    const hex = '22 c3 a9 22';
+    const result = await sdk.bake(hex, [
+      { opId: 'from-hex' },
+      { opId: 'php-serialize' },
+    ]);
+    expect(result.error).toBeUndefined();
+    expect(renderText(result.output)).toBe('s:2:"é";');
+    expect(
+      renderText(await sdk.executeOperation('php-serialize', new TextEncoder().encode('"é"'))),
+    ).toBe('s:2:"é";');
+    await expect(
+      sdk.executeOperation('php-deserialize', new TextEncoder().encode('s:1:"é";')),
+    ).rejects.toThrow(/Expected '"'/);
+  });
+
+  it('preserves a leading U+FEFF in PHP strings for text and byte inputs', async () => {
+    const bom = '\uFEFF';
+    const serialized = await sdk.executeOperation('php-serialize', `"${bom}abc"`);
+    expect(serialized).toBe(`s:6:"${bom}abc";`);
+    expect(await sdk.executeOperation('php-deserialize', serialized)).toBe(`"${bom}abc"`);
+
+    const bytes = new TextEncoder().encode(`"${bom}abc"`);
+    expect(renderText(await sdk.executeOperation('php-serialize', bytes))).toBe(
+      `s:6:"${bom}abc";`,
+    );
+    const hex = '22 ef bb bf 61 62 63 22';
+    const chain = await sdk.bake(hex, [
+      { opId: 'from-hex' },
+      { opId: 'php-serialize' },
+      { opId: 'php-deserialize' },
+    ]);
+    expect(chain.error).toBeUndefined();
+    expect(JSON.parse(renderText(chain.output))).toBe(`${bom}abc`);
+  });
+
   it('replays detected JSON exactly for both text and byte inputs', async () => {
     for (const name of ['café', 'تهران', 'Ã©']) {
       const json = JSON.stringify({ name });
