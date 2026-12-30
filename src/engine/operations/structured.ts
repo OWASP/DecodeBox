@@ -1,4 +1,4 @@
-import { formatJson, parseJson } from '../core/json';
+import { formatJson, parseJson, parseJsonForCsv } from '../core/json';
 import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { removeAll } from '../core/strip';
@@ -224,7 +224,7 @@ export const structuredOperations: Operation[] = [
       { name: 'Delimiter', type: 'option', value: 'Comma', options: Object.keys(CSV_DELIMITERS) },
     ],
     run: (input, args) => {
-      const parsed = parseJson(input);
+      const parsed = parseJsonForCsv(input);
       if (!Array.isArray(parsed)) throw new OperationError('Expected a JSON array of objects.');
       if (parsed.length === 0) return '';
 
@@ -244,8 +244,8 @@ export const structuredOperations: Operation[] = [
         lines.push(
           keys
             .map((key) => {
-              const value = record[key];
-              return escapeCsv(value === undefined || value === null ? '' : String(value), delimiter);
+              const value = Object.hasOwn(record, key) ? record[key] : undefined;
+              return escapeCsv(String(value ?? ''), delimiter);
             })
             .join(delimiter),
         );
