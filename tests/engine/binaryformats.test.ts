@@ -196,6 +196,25 @@ describe('MessagePack', () => {
 });
 
 describe('BSON', () => {
+  it('accepts an empty document with the required zero terminator', async () => {
+    expect(await run(fromHex('0500000000'), 'bson-deserialise')).toBe('{}');
+  });
+
+  it('rejects a document with a nonzero terminator', async () => {
+    const result = await bake(fromHex('0500000001'), recipe('bson-deserialise'));
+
+    expect(result.error?.message).toMatch(/0x00 terminator/);
+  });
+
+  it('rejects a nested document with a nonzero terminator', async () => {
+    const result = await bake(
+      fromHex('0d000000037800050000000100'),
+      recipe('bson-deserialise'),
+    );
+
+    expect(result.error?.message).toMatch(/0x00 terminator/);
+  });
+
   it('encodes the example from the specification', async () => {
     expect(toHex(await raw('{"hello":"world"}', 'bson-serialise'))).toBe(
       '160000000268656c6c6f0006000000776f726c640000',

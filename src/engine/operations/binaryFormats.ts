@@ -557,13 +557,19 @@ function readCString(reader: Reader): string {
 
 function decodeBsonDocument(reader: Reader, depth = 0): Record<string, unknown> | unknown[] {
   checkDepth(depth);
+  const start = reader.at;
   const length = reader.uintLE(4);
-  const end = reader.at + length - 5;
+  if (length < 5) throw new OperationError('A BSON document must be at least 5 bytes long.');
+  const end = start + length;
+  if (end > reader.bytes.length) {
+    throw new OperationError('A BSON document claims bytes beyond the end of the data.');
+  }
+  const terminatorAt = end - 1;
   const out: Record<string, unknown> = {};
   let isArray = true;
   let index = 0;
 
-  while (reader.at < end) {
+  while (reader.at < terminatorAt) {
     const type = reader.byte();
     const key = readCString(reader);
     if (key !== String(index++)) isArray = false;
@@ -614,8 +620,16 @@ function decodeBsonDocument(reader: Reader, depth = 0): Record<string, unknown> 
       default:
         throw new OperationError(`0x${type.toString(16)} is not a BSON element type.`);
     }
+    if (reader.at > terminatorAt) {
+      throw new OperationError('A BSON element extends beyond its document boundary.');
+    }
   }
-  reader.byte();
+  if (reader.at !== terminatorAt) {
+    throw new OperationError('BSON elements do not end at the declared document boundary.');
+  }
+  if (reader.byte() !== 0) {
+    throw new OperationError('A BSON document must end with a 0x00 terminator.');
+  }
   return isArray && Object.keys(out).length > 0 ? Object.values(out) : out;
 }
 
