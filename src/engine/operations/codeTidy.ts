@@ -1,4 +1,5 @@
-import { asBytes, bytesToLatin1, renderText, toBytes, tryDecodeUtf8 } from '../core/bytes';
+import { asBytes, bytesToLatin1, renderText, toBytes } from '../core/bytes';
+import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { arg, type Operation } from './types';
 
@@ -484,12 +485,19 @@ function renderMarkdown(source: string): string {
 }
 
 
+// Literal SDK text is UTF-8 encoded; byte streams keep their exact bytes.
 function utf8ByteString(input: string, inputIsText: boolean | undefined): string {
-  if (!inputIsText) {
-    const bytes = asBytes(input);
-    if (tryDecodeUtf8(bytes) !== null) return bytesToLatin1(bytes);
+  return bytesToLatin1(inputIsText ? toBytes(input) : asBytes(input));
+}
+
+// TextDecoder strips a leading BOM by default; a PHP string may begin with U+FEFF.
+function phpStringText(byteString: string): string {
+  const bytes = asBytes(byteString);
+  try {
+    return runtime.decoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return bytesToLatin1(bytes);
   }
-  return bytesToLatin1(toBytes(input));
 }
 
 function phpSerialize(value: unknown): string {
@@ -553,7 +561,7 @@ function phpDeserialize(source: string, at: { i: number }): unknown {
       at.i += length;
       expect('"');
       expect(';');
-      return renderText(text);
+      return phpStringText(text);
     }
     case 'a': {
       expect(':');
