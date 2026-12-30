@@ -429,6 +429,15 @@ describe('units and identifiers', () => {
     expect(report).toContain('HSL:  hsl(200, 65%, 91%)');
   });
 
+  it.each([840, 1560])('wraps a hue of %i degrees to green and preserves alpha', async (hue) => {
+    const green = await run('hsl(120, 100%, 50%)', 'parse-colour-code');
+    expect(green).toContain('Hex:  #00ff00');
+    expect(await run(`hsl(${hue}, 100%, 50%)`, 'parse-colour-code')).toBe(green);
+
+    const translucent = await run(`hsla(${hue}, 100%, 50%, 0.25)`, 'parse-colour-code');
+    expect(translucent).toContain('RGBA: rgba(0, 255, 0, 0.25)');
+  });
+
   it('reads UNIX permissions in both notations', async () => {
     const octal = await run('755', 'parse-unix-file-permissions');
     expect(octal).toContain('Textual representation: -rwxr-xr-x');

@@ -386,7 +386,8 @@ export const unitOperations: Operation[] = [
           text,
         ))
       ) {
-        [r, g, b] = hslToRgb(Number(match[1]) / 360, Number(match[2]) / 100, Number(match[3]) / 100);
+        const hue = (Number(match[1]) % 360) / 360;
+        [r, g, b] = hslToRgb(hue, Number(match[2]) / 100, Number(match[3]) / 100);
         a = match[4] === undefined ? 1 : Number(match[4]);
       } else if (
         (match = /^cmyk\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/i.exec(text))
