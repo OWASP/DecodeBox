@@ -441,7 +441,8 @@ export const packetOperations: Operation[] = [
       const bytes = packetBytes(input, String(arg(args, 'Input format', 'Hex')));
       need(bytes, 8, 'UDP header');
       const udpLength = be16(bytes, 4);
-      return bytesToLatin1(bytes.subarray(8, udpLength));
+      // IPv6 jumbograms set UDP Length to zero. Only the captured bytes are available here.
+      return bytesToLatin1(bytes.subarray(8, udpLength || bytes.length));
     },
   },
   {

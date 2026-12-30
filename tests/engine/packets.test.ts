@@ -100,6 +100,14 @@ describe('Packet padding', () => {
     expect(await raw('00350035000800000000', 'strip-udp-header')).toBe('');
   });
 
+  it('keeps the full UDP jumbogram payload when Length is zero', async () => {
+    const payload = 'A'.repeat(65_527) + '\x00';
+    const datagram = '\x00\x35\x00\x35\x00\x00\x00\x00' + payload;
+    const output = await raw(datagram, ['strip-udp-header', { 'Input format': 'Raw' }]);
+    expect(output).toHaveLength(65_528);
+    expect(output).toBe(payload);
+  });
+
   it('excludes frame padding from the IPv4 to UDP recipe', async () => {
     const packet = '4500001d0000000040118e99c0000201c6336402003500350009000041' + '00'.repeat(17);
     expect(
