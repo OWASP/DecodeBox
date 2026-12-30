@@ -282,6 +282,43 @@ describe('units and identifiers', () => {
     ).toBe('453.59237');
   });
 
+  it('converts knots using the exact nautical-mile definition', async () => {
+    const metresPerSecond = 1852 / 3600;
+
+    expect(
+      Number(
+        await run('100', [
+          'convert-speed',
+          { 'Input units': 'Knots (kn)', 'Output units': 'Metres per second (m/s)' },
+        ]),
+      ),
+    ).toBeCloseTo(100 * metresPerSecond, 10);
+    expect(
+      Number(
+        await run(String(100 * metresPerSecond), [
+          'convert-speed',
+          { 'Input units': 'Metres per second (m/s)', 'Output units': 'Knots (kn)' },
+        ]),
+      ),
+    ).toBeCloseTo(100, 10);
+    expect(
+      Number(
+        await run('1', [
+          'convert-speed',
+          { 'Input units': 'Knots (kn)', 'Output units': 'Kilometres per hour (km/h)' },
+        ]),
+      ),
+    ).toBeCloseTo(1.852, 10);
+    expect(
+      Number(
+        await run('1.852', [
+          'convert-speed',
+          { 'Input units': 'Kilometres per hour (km/h)', 'Output units': 'Knots (kn)' },
+        ]),
+      ),
+    ).toBeCloseTo(1, 10);
+  });
+
   it('matches the published haversine distance', async () => {
     expect(await run('51.487263,-0.124323, 38.9517,-77.1467', 'haversine-distance')).toBe(
       '5902542.836',

@@ -141,7 +141,7 @@ const SPEED: Record<string, number> = {
   'Metres per second (m/s)': 1,
   'Kilometres per hour (km/h)': 1000 / 3600,
   'Miles per hour (mph)': 0.44704,
-  'Knots (kn)': 0.5144,
+  'Knots (kn)': 1852 / 3600,
   'Human hair growth rate': 4.8e-9,
   'Bamboo growth rate': 1.4e-5,
   "World's fastest snail": 0.00275,
