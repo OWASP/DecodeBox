@@ -2,7 +2,7 @@ import { checkSize } from '../runtime/limits';
 import { runtime } from '../runtime';
 import type { BakeResult, OperationArg, OutputType, Recipe, RecipeStep } from '../types';
 import { OperationError } from '../types';
-import { getOperation, TEXT_EDIT_IDS, TEXT_OPERATION_IDS } from '../operations';
+import { getOperation, TEXT_EDIT_IDS, TEXT_INPUT_OPERATION_IDS } from '../operations';
 import { JSON_FORMATTERS } from './json';
 import { asBytes, byteLength, bytesToLatin1, printableRatio, renderText, toBytes } from './bytes';
 import { imageMime } from './image';
@@ -352,12 +352,9 @@ async function execute(
         }
 
         default: {
-          // Text adapters read UTF-8 bytes. LZString Decompress only writes
-          // text and must receive its compressed code units unchanged.
-          if (
-            inputIsText && machine.encodesText &&
-            TEXT_OPERATION_IDS.has(step.opId) && step.opId !== 'lzstring-decompress'
-          ) {
+          // Text adapters that read text expect UTF-8 bytes. Write-only text
+          // operations must receive their raw input unchanged.
+          if (inputIsText && machine.encodesText && TEXT_INPUT_OPERATION_IDS.has(step.opId)) {
             value = utf8ByteString(value);
           }
           value = await runStep(step, inputIsText, value, machine, scope.registers);
@@ -384,6 +381,16 @@ async function execute(
   return { value, isText: inputIsText, formattedJson };
 }
 
+// Operations whose SDK string calls need UTF-8 tracking so literal
+// strings (e.g. "\u00C3\u00A9") are not mistaken for pre-encoded UTF-8 bytes.
+const TRACKED_TEXT_OPERATIONS: ReadonlySet<string> = new Set([
+  'from-data-uri',
+  ...TEXT_OUTPUT_OPS,
+  'to-html-entity',
+  'to-charcode',
+  'unicode-text-format',
+]);
+
 export async function bake(input: string, recipe: Recipe, inputIsText = false): Promise<BakeResult> {
   const started = runtime.now();
   const machine: Machine = {
@@ -391,7 +398,7 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
     deadline: started + RECIPE_TIMEOUT_MS,
     // These steps need the text before them as UTF-8. Other recipes keep SDK text as it is.
     encodesText: recipe.steps.some((step) =>
-      !step.disabled && (step.opId === 'from-data-uri' || TEXT_OUTPUT_OPS.has(step.opId)),
+      !step.disabled && TRACKED_TEXT_OPERATIONS.has(step.opId),
     ),
     failedAt: null,
     failure: null,

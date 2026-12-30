@@ -94,9 +94,12 @@ const READS_TEXT = new Set<string>([
   'unescape-string',
   'json-escape',
   'json-unescape',
+  'to-html-entity',
   'to-html-entity-all',
   'from-html-entity',
   'to-punycode',
+  'to-charcode',
+  'unicode-text-format',
   'normalise-unicode',
   'remove-diacritics',
   'escape-smart-characters',
@@ -130,7 +133,7 @@ const READS_TEXT = new Set<string>([
 ]);
 
 const READS_TEXT_ONLY = new Set<string>(['lzstring-compress']);
-const WRITES_TEXT_ONLY = new Set<string>(['lzstring-decompress']);
+const WRITES_TEXT_ONLY = new Set<string>(['lzstring-decompress', 'from-punycode', 'from-charcode']);
 
 // These match whitespace, so UTF-8 has to be decoded first: its byte A0 is not
 // a non-breaking space. A string that is already text stays text.
@@ -164,6 +167,8 @@ function asTextOperation(op: Operation): Operation {
   const encodeOutput = editsText || READS_TEXT.has(op.id) || WRITES_TEXT_ONLY.has(op.id);
   if (!decodeInput && !encodeOutput) return op;
   const preserveBom = editsText || op.id === 'add-line-numbers' || op.id === 'remove-line-numbers';
+  const keepInputBom =
+    op.id === 'to-charcode' || op.id === 'to-html-entity' || op.id === 'unicode-text-format';
   const run = op.run;
   return {
     ...op,
@@ -171,11 +176,15 @@ function asTextOperation(op: Operation): Operation {
       if (editsText && (inputIsText || !fitsInBytes(input))) return run(input, args);
       const bytes = decodeInput ? asBytes(input) : null;
       const text = bytes ? tryDecodeUtf8(bytes) : null;
-      const out = run(text ?? input, args);
+      const hasBom = text !== null &&
+        bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      const out = run(
+        text !== null ? (keepInputBom && hasBom ? '\ufeff' + text : text) : input,
+        args,
+      );
       if (!encodeOutput) return out;
       // Keep the BOM before the first line, outside the number prefix.
-      const keepBom = preserveBom && text !== null &&
-        bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      const keepBom = preserveBom && hasBom;
       const encode = (value: string): string => {
         // Re-encoding unchanged JSON would make detection report an extra layer after JWT Decode.
         if (value === input && JSON_FORMATTERS.has(op.id)) return input;
@@ -267,7 +276,8 @@ export const OPERATIONS: Operation[] = [
 
 const BY_ID = new Map(OPERATIONS.map((op) => [op.id, op]));
 
-export const TEXT_OPERATION_IDS: ReadonlySet<string> = new Set([...READS_TEXT, ...READS_TEXT_ONLY, ...WRITES_TEXT_ONLY]);
+export const TEXT_INPUT_OPERATION_IDS: ReadonlySet<string> = new Set([...READS_TEXT, ...READS_TEXT_ONLY]);
+export const TEXT_OPERATION_IDS: ReadonlySet<string> = new Set([...TEXT_INPUT_OPERATION_IDS, ...WRITES_TEXT_ONLY]);
 
 export function getOperation(id: string): Operation | undefined {
   return BY_ID.get(id);
