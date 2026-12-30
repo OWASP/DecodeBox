@@ -6,6 +6,8 @@ export interface SdkSnippetOptions {
   importPath?: string;
   /** Active workbench input encoding (e.g. `"UTF-8"`, `"Raw bytes"`). */
   inputEncoding?: string;
+  /** Sensitive argument names per step UID whose values should be cleared before export. */
+  remove?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 const DEFAULT_IMPORT_PATH = './sdk/decodebox.mjs';
@@ -37,16 +39,19 @@ function sanitizeComment(value: string): string {
  * Convert workbench recipe steps into minimal, SDK-compatible {@link Step} objects.
  *
  * Strips UI-only metadata (`uid`), omits untouched defaults and hidden conditional
- * arguments, and folds changed `toggleString` formats into `{ value, format }`.
+ * arguments, folds changed `toggleString` formats into `{ value, format }`, and
+ * clears any sensitive string arguments listed in `remove`.
  */
 export function toSdkSteps(
   steps: readonly RecipeStep[],
   operations: readonly OperationDef[],
+  remove?: ReadonlyMap<string, ReadonlySet<string>>,
 ): Step[] {
   const byId = new Map(operations.map((op) => [op.id, op]));
 
   return steps.map((step) => {
     const definition = byId.get(step.opId);
+    const removedArgs = remove?.get(step.uid);
     const entry: Step = { opId: step.opId };
     let args: Arguments | undefined;
 
@@ -56,7 +61,12 @@ export function toSdkSteps(
         const current = step.args.find((arg) => arg.name === original.name);
         if (!current) continue;
 
-        const valueChanged = current.value !== original.value;
+        const removed = removedArgs?.has(original.name) === true;
+        const effectiveValue =
+          removed && typeof original.value === 'string' && original.type !== 'option'
+            ? ''
+            : current.value;
+        const valueChanged = effectiveValue !== original.value;
         const hasValidToggle =
           original.type === 'toggleString' &&
           current.toggleValue !== undefined &&
@@ -67,16 +77,21 @@ export function toSdkSteps(
 
         args ??= {};
         args[original.name] = formatChanged
-          ? { value: String(current.value), format: current.toggleValue! }
-          : current.value;
+          ? { value: String(effectiveValue), format: current.toggleValue! }
+          : effectiveValue;
       }
     } else {
       for (const current of step.args) {
+        const removed = removedArgs?.has(current.name) === true;
+        const effectiveValue =
+          removed && typeof current.value === 'string' && current.type !== 'option'
+            ? ''
+            : current.value;
         args ??= {};
         args[current.name] =
           current.type === 'toggleString' && current.toggleValue !== undefined
-            ? { value: String(current.value), format: current.toggleValue }
-            : current.value;
+            ? { value: String(effectiveValue), format: current.toggleValue }
+            : effectiveValue;
       }
     }
 
@@ -98,7 +113,7 @@ export function toSdkSnippet(
   options: SdkSnippetOptions = {},
 ): string {
   const importPath = options.importPath ?? DEFAULT_IMPORT_PATH;
-  const sdkSteps = toSdkSteps(steps, operations);
+  const sdkSteps = toSdkSteps(steps, operations, options.remove);
   const stepsLiteral = sdkSteps.length === 0 ? '[]' : serializeJsValue(sdkSteps, 2);
 
   const encoding = options.inputEncoding ? sanitizeComment(options.inputEncoding) : '';

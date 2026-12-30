@@ -399,6 +399,139 @@ describe('ShareDialog', () => {
     });
     expect(copyButton().textContent).toContain(t.share.copy);
   });
+
+  it('switches between Share link and SDK code tabs via click and keyboard and copies the ESM snippet', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const toBaseOp = OPERATIONS.find((o) => o.id === 'to-base')!;
+    const xorOp = OPERATIONS.find((o) => o.id === 'xor')!;
+    useStore.setState({
+      steps: [
+        { uid: 's1', opId: 'url-decode', args: [], disabled: false },
+        {
+          uid: 's2',
+          opId: 'to-base',
+          args: toBaseOp.args.map((a) => (a.name === 'Radix' ? { ...a, value: 16 } : { ...a })),
+          disabled: false,
+        },
+        {
+          uid: 's3',
+          opId: 'xor',
+          args: xorOp.args.map((a) =>
+            a.name === 'Key' ? { ...a, value: '', toggleValue: 'UTF-8' } : { ...a },
+          ),
+          disabled: false,
+        },
+      ],
+      input: 'secret-live-input-never-embedded',
+      inputEncoding: 'Raw bytes',
+    });
+
+    await mountShareDialog();
+
+    const linkTab = container.querySelector<HTMLButtonElement>('#share-tab-link')!;
+    const codeTab = container.querySelector<HTMLButtonElement>('#share-tab-code')!;
+    expect(linkTab.getAttribute('aria-selected')).toBe('true');
+    expect(codeTab.getAttribute('aria-selected')).toBe('false');
+
+    // Keyboard ArrowRight switches to SDK code and moves focus.
+    act(() => {
+      linkTab.focus();
+      linkTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(codeTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(codeTab);
+
+    const codeArea = container.querySelector<HTMLTextAreaElement>('#share-sdk-code')!;
+    expect(codeArea.value).toContain('import DecodeBox from "./sdk/decodebox.mjs";');
+    expect(codeArea.value).toContain('await DecodeBox.bake(input, steps);');
+    expect(codeArea.value).toContain('"Radix": 16');
+    expect(codeArea.value).toContain('"format": "UTF-8"');
+    expect(codeArea.value).toContain('Workbench input encoding: Raw bytes');
+    expect(codeArea.value).not.toContain('secret-live-input-never-embedded');
+    expect(container.textContent).not.toContain(t.share.codeSanitizedNote);
+
+    await act(async () => {
+      copyButton().click();
+    });
+    expect(writeText).toHaveBeenCalledWith(codeArea.value);
+    expect(copyButton().textContent).toContain(t.share.copied);
+
+    // Switching back to Share link via ArrowLeft shows Copy (not stale Copied from code tab).
+    act(() => {
+      codeTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(linkTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(linkTab);
+    expect(copyButton().textContent).toContain(t.share.copy);
+
+    // Returning via End key still shows Copied until the 1600ms timer expires.
+    act(() => {
+      linkTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    });
+    expect(codeTab.getAttribute('aria-selected')).toBe('true');
+    expect(copyButton().textContent).toContain(t.share.copied);
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(copyButton().textContent).toContain(t.share.copy);
+  });
+
+  it('gates SDK code behind sensitive-argument review and strips flagged secrets after approval', async () => {
+    const aesOp = OPERATIONS.find((o) => o.id === 'aes-decrypt')!;
+    const findReplaceOp = OPERATIONS.find((o) => o.id === 'find-replace')!;
+    // Synthetic AWS-shaped key built at runtime so secret scanners ignore fixtures.
+    const unmarkedToken = ['AKIA', 'IOSFODNN7EXAMPLE'].join('');
+    const aesKey = '00112233445566778899aabbccddeeff';
+
+    useStore.setState({
+      steps: [
+        {
+          uid: 's1',
+          opId: 'aes-decrypt',
+          args: aesOp.args.map((a) =>
+            a.name === 'Key' ? { ...a, value: aesKey, toggleValue: 'UTF-8' } : { ...a },
+          ),
+          disabled: false,
+        },
+        {
+          uid: 's2',
+          opId: 'find-replace',
+          args: findReplaceOp.args.map((a) =>
+            a.name === 'Find' ? { ...a, value: unmarkedToken } : { ...a },
+          ),
+          disabled: false,
+        },
+      ],
+    });
+
+    act(() => {
+      root.render(<ShareDialog />);
+    });
+
+    // Review gate blocks both tabs and never exposes secrets.
+    expect(container.querySelector('#share-tab-code')).toBeNull();
+    expect(container.textContent).not.toContain(aesKey);
+    expect(container.textContent).not.toContain(unmarkedToken);
+
+    const approve = Array.from(container.querySelectorAll('button')).find(
+      (btn) => btn.textContent === t.share.sanitize,
+    )!;
+    act(() => {
+      approve.click();
+    });
+    await waitForUrl();
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('#share-tab-code')!.click();
+    });
+
+    const codeArea = container.querySelector<HTMLTextAreaElement>('#share-sdk-code')!;
+    expect(codeArea.value).not.toContain(aesKey);
+    expect(codeArea.value).not.toContain(unmarkedToken);
+    expect(codeArea.value).toContain('"format": "UTF-8"');
+    expect(container.textContent).toContain(t.share.codeSanitizedNote);
+  });
 });
 
 it.each([['é', 'e9'], ['', '']])('restores included input "%s" and its encoding only when shared', async (input, hex) => {

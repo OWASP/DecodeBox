@@ -112,6 +112,34 @@ describe('toSdkSteps', () => {
     encodingArg.value = 'ASCII';
     expect(toSdkSteps(recipe, all)).toEqual([{ opId: 'strings' }]);
   });
+
+  it('clears sensitive arguments listed in remove while preserving changed key formats', async () => {
+    const all = await ops();
+    const recipe = await makeSteps('aes-decrypt', 'xor');
+    const aesKey = recipe[0]!.args.find((a) => a.name === 'Key')!;
+    const aesIv = recipe[0]!.args.find((a) => a.name === 'IV')!;
+    aesKey.value = '00112233445566778899aabbccddeeff';
+    aesIv.value = 'aabbccdd';
+
+    const xorKey = recipe[1]!.args.find((a) => a.name === 'Key')!;
+    xorKey.value = 'synthetic-secret';
+    xorKey.toggleValue = 'UTF-8';
+
+    const remove = new Map([
+      [recipe[0]!.uid, new Set(['Key'])],
+      [recipe[1]!.uid, new Set(['Key'])],
+    ]);
+
+    expect(toSdkSteps(recipe, all, remove)).toEqual([
+      { opId: 'aes-decrypt', args: { IV: 'aabbccdd' } },
+      { opId: 'xor', args: { Key: { value: '', format: 'UTF-8' } } },
+    ]);
+
+    const snippet = toSdkSnippet(recipe, all, { remove });
+    expect(snippet).not.toContain('00112233445566778899aabbccddeeff');
+    expect(snippet).not.toContain('synthetic-secret');
+    expect(snippet).toContain('"format": "UTF-8"');
+  });
 });
 
 describe('toSdkSnippet', () => {

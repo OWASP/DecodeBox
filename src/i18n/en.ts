@@ -368,7 +368,9 @@ export const t = {
     skipped: (count: number, names: string, more: number) =>
       `${count} ${count === 1 ? 'step was' : 'steps were'} skipped because this version of DecodeBox doesn’t have: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
     title: 'Share',
-    subtitle: 'The link rebuilds this recipe in someone else’s browser.',
+    subtitle: 'Share this recipe as a link or JavaScript SDK snippet.',
+    modes: 'Share format',
+    tabs: { link: 'Share link', code: 'SDK code' },
     includeInput: 'Include the input as well',
     includeInputHint: 'Off by default, so the link carries only the recipe.',
     inputWarning:
@@ -379,6 +381,11 @@ export const t = {
     cancel: 'Cancel',
     removed: 'Removed from shared copy',
     link: 'Link',
+    code: 'JavaScript (ESM)',
+    codeHint:
+      'Runs this recipe with the DecodeBox JavaScript SDK. Input is omitted — pass text or a Uint8Array for exact bytes.',
+    codeSanitizedNote: 'Sensitive fields were cleared in this snippet.',
+    lines: (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`,
     copy: 'Copy',
     copied: 'Copied',
     length: (n: number) => `${n} characters`,
