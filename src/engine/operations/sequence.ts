@@ -300,13 +300,28 @@ export const sequenceOperations: Operation[] = [
       if (min > max) throw new OperationError('The minimum cannot exceed the maximum.');
 
       const range = max - min + 1;
-      const limit = 2 ** 32 - (2 ** 32 % range);
       const out: number[] = [];
-      const buffer = new Uint32Array(1);
-      while (out.length < count) {
-        runtime.random(buffer);
-        const value = buffer[0] as number;
-        if (value < limit) out.push(min + (value % range));
+      if (range <= 2 ** 32) {
+        const limit = 2 ** 32 - (2 ** 32 % range);
+        const buffer = new Uint32Array(1);
+        while (out.length < count) {
+          runtime.random(buffer);
+          const value = buffer[0] as number;
+          if (value < limit) out.push(min + (value % range));
+        }
+      } else {
+        const span = BigInt(max) - BigInt(min) + 1n;
+        const bits = (span - 1n).toString(2).length;
+        const bytes = Math.ceil(bits / 8);
+        const mask = (1n << BigInt(bits)) - 1n;
+        const buffer = new Uint8Array(bytes);
+        while (out.length < count) {
+          runtime.random(buffer);
+          let value = 0n;
+          for (const byte of buffer) value = (value << 8n) | BigInt(byte);
+          value &= mask;
+          if (value < span) out.push(Number(BigInt(min) + value));
+        }
       }
       return out.join(lineDelimiter(String(arg(args, 'Delimiter', 'Space'))));
     },
