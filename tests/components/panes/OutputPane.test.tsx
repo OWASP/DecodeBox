@@ -297,8 +297,13 @@ it('downloads UTF-8 bytes and displays UTF-8 byte count for multi-byte Unicode o
   }
 });
 
-it('preserves raw binary bytes (0xe9) in header count and download', async () => {
+it.each([
+  { output: '\xe9', count: '1 byte', expected: [0xe9] },
+  { output: '\xc3\xa9', count: '2 bytes', expected: [0xc3, 0xa9] },
+])('copies é while preserving $count in the header and download', async ({ output, count, expected }) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
   let downloadedBlob: Blob | undefined;
   const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
     downloadedBlob = obj as Blob;
@@ -315,16 +320,20 @@ it('preserves raw binary bytes (0xe9) in header count and download', async () =>
     useStore.setState({
       steps: [{ uid: 'step-1', opId: 'from-hex', args: [], disabled: false }],
       bakeResult: {
-        output: '\xe9',
+        output,
         outputType: 'bytes',
-        byteLength: 1,
+        byteLength: output.length,
         durationMs: 1,
         completedOperations: [],
       },
     });
 
     await act(() => root.render(<OutputPane />));
-    expect(container.textContent).toContain('1 byte');
+    expect(container.textContent).toContain(count);
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(`[aria-label="${t.output.copy}"]`)!.click();
+    });
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('é');
 
     const downloadBtn = container.querySelector<HTMLButtonElement>(
       `[aria-label="${t.output.download}"]`,
@@ -333,7 +342,7 @@ it('preserves raw binary bytes (0xe9) in header count and download', async () =>
 
     expect(downloadedBlob).toBeInstanceOf(Blob);
     const bytes = new Uint8Array(await downloadedBlob!.arrayBuffer());
-    expect(Array.from(bytes)).toEqual([0xe9]);
+    expect(Array.from(bytes)).toEqual(expected);
   } finally {
     act(() => root.unmount());
     useStore.setState(initial, true);

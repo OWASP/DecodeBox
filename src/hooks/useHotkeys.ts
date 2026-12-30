@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { useStore } from '../store/useStore';
+import { renderText } from '../engine';
+import { selectOutput, useStore } from '../store/useStore';
 
 export function useHotkeys() {
   useEffect(() => {
@@ -93,9 +94,7 @@ function isTextEntryTarget(target: EventTarget | null): boolean {
 }
 
 function copyOutput(state: ReturnType<typeof useStore.getState>) {
-  const active = state.chain.find((l) => l.id === state.activeLayerId);
-  const output =
-    state.steps.length > 0 ? (state.bakeResult?.output ?? '') : (active?.output ?? '');
+  const output = selectOutput(state);
   if (!output) return;
-  void navigator.clipboard.writeText(output).catch(() => undefined);
+  void navigator.clipboard.writeText(renderText(output)).catch(() => undefined);
 }
