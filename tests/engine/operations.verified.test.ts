@@ -614,6 +614,45 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(toHex(await bytesOut('1 ' + fromHex('ff0080'), 'remove-line-numbers'))).toBe('ff0080');
   });
 
+  it('whitespace edits keep characters whose UTF-8 form ends in the byte A0', async () => {
+    const cases: [Entry, string, string][] = [
+      ['remove-whitespace', 'Россия voilà 😠', 'Россияvoilà😠'],
+      ['trim-lines', ' voilà \nР\n😠', 'voilà\nР\n😠'],
+      ['strip-html', '<p>voilà</p>', 'voilà'],
+      ['strip-comments', 'voilà', 'voilà'],
+      [['strip-comments', { Style: 'Shell / Python' }], 'voilà#1 # note', 'voilà#1'],
+      ['xml-minify', '<a/> voilà', '<a/> voilà'],
+      ['to-table', 'a,b\nvoilà,1', 'a      b\n-----  -\nvoilà  1'],
+    ];
+    for (const [entry, input, expected] of cases) {
+      expect(await bytesOut(encodeInput(input, 'UTF-8'), entry, 'to-hex'), JSON.stringify(entry)).toBe(
+        await bytesOut(encodeInput(expected, 'UTF-8'), 'to-hex'),
+      );
+    }
+    expect(await text('0KDQvtGB0YHQuNGP', 'from-base64', 'remove-whitespace')).toBe('Россия');
+  });
+
+  it('whitespace edits still take out a real non-breaking space', async () => {
+    const cases: [Entry, string, string][] = [
+      ['remove-whitespace', 'à\u00a0b', 'c3 a0 62'],
+      ['trim-lines', '\u00a0à\u00a0', 'c3 a0'],
+      ['strip-html', '<p>\u00a0à\u00a0</p>', 'c3 a0'],
+      ['strip-comments', 'à\u00a0', 'c3 a0'],
+      ['xml-minify', '<a/>à\u00a0', '3c 61 2f 3e c3 a0'],
+      ['to-table', '\u00a0à\u00a0', 'c3 a0'],
+    ];
+    for (const [entry, input, hex] of cases) {
+      expect(await bytesOut(encodeInput(input, 'UTF-8'), entry, 'to-hex'), JSON.stringify(entry)).toBe(hex);
+    }
+  });
+
+  it('whitespace edits leave a byte order mark and bytes that are not UTF-8 alone', async () => {
+    for (const id of ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table']) {
+      expect(toHex(await bytesOut(fromHex('efbbbfc3a0'), id)), id).toBe('efbbbfc3a0');
+      expect(toHex(await bytesOut(fromHex('41ff008041e9'), id)), id).toBe('41ff008041e9');
+    }
+  });
+
   it('no text operation turns non-ASCII input into invalid UTF-8', async () => {
     const sample = encodeInput('Café Grüße ÉTÉ naïve Ωμέγα', 'UTF-8');
     const broken: string[] = [];

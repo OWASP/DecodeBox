@@ -279,6 +279,48 @@ describe('public SDK v1', () => {
     expect((await sdk.bake('data:,data:,%E9%25FF', [decode, ...steps])).output).toBe('e9 ff');
   });
 
+  it('keeps SDK text as text through whitespace edits and encodes it once for JSON', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    for (const opId of edits) {
+      expect((await sdk.bake('Россия', [{ opId }])).output, opId).toBe('Россия');
+      for (const [json, hex] of [
+        ['{"a":"à"}', '7b 22 61 22 3a 22 c3 a0 22 7d'],
+        ['{"a":"Р"}', '7b 22 61 22 3a 22 d0 a0 22 7d'],
+      ] as const) {
+        const steps = [{ opId }, { opId: 'json-minify' }];
+        expect((await sdk.bake(json, steps)).output, opId).toBe(json);
+        expect((await sdk.bake(json, [...steps, { opId: 'to-hex' }])).output, opId).toBe(hex);
+        const bytes = new TextEncoder().encode(json);
+        expect((await sdk.bake(bytes, [...steps, { opId: 'to-hex' }])).output, opId).toBe(hex);
+      }
+    }
+  });
+
+  it('does not mistake literal SDK text for UTF-8 bytes in whitespace edits', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    const text = 'A\u00c2\u00a0';
+    for (const opId of edits) {
+      expect(await sdk.executeOperation(opId, text), opId).toBe('A\u00c2');
+      const fork = [{ opId: 'fork' }, { opId }, { opId: 'merge' }];
+      expect((await sdk.bake(text + '\n' + text, fork)).output, opId).toBe('A\u00c2\nA\u00c2');
+      const bytes = new TextEncoder().encode(text);
+      expect((await sdk.bake(bytes, [{ opId }, { opId: 'to-hex' }])).output, opId).toBe('41 c3 82');
+      expect((await sdk.bake('é', [{ opId }, { opId: 'to-upper-case' }])).output, opId).toBe('É');
+    }
+  });
+
+  it('serializes SDK text and bytes to PHP after a whitespace edit', async () => {
+    const edits = ['remove-whitespace', 'trim-lines', 'strip-html', 'strip-comments', 'xml-minify', 'to-table'];
+    for (const opId of edits) {
+      const steps = [{ opId }, { opId: 'php-serialize' }];
+      for (const input of ['"é"', new TextEncoder().encode('"é"')]) {
+        expect(renderText((await sdk.bake(input, steps)).output), opId).toBe('s:2:"é";');
+      }
+      const upper = [{ opId }, { opId: 'to-upper-case' }, { opId: 'php-serialize' }];
+      expect((await sdk.bake('"Ã©"', upper)).output, opId).toBe('s:4:"Ã©";');
+    }
+  });
+
   it('preserves untouched URI text when merging sections and forgiving forks', async () => {
     const decode = { opId: 'from-data-uri' };
     const hex = { opId: 'to-hex' };
