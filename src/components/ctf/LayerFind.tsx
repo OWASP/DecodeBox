@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { CornerDownRight, Regex, RefreshCw, Search, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { findInLayers, isValidQuery } from '../../engine';
+import { findInLayersWithStatus, isValidQuery } from '../../engine';
 import type { LayerMatch } from '../../engine';
 import { t } from '../../i18n/en';
 import { cx } from '../ui/helpers';
@@ -77,11 +77,14 @@ export function LayerFind() {
   const deferred = useDeferredValue(query);
   const valid = isValidQuery(deferred, regex);
 
-  const matches = useMemo(() => {
-    if (!analysis || deferred.trim().length === 0 || !valid) return [];
-    return findInLayers(analysis.root, deferred, { regex, caseSensitive });
+  const search = useMemo(() => {
+    if (!analysis || deferred.trim().length === 0 || !valid) {
+      return { matches: [], truncated: false };
+    }
+    return findInLayersWithStatus(analysis.root, deferred, { regex, caseSensitive });
   }, [analysis, deferred, regex, caseSensitive, valid]);
 
+  const { matches, truncated } = search;
   const layers = new Set(matches.map((m) => m.nodeId)).size;
   const searching = deferred.trim().length > 0;
 
@@ -161,16 +164,18 @@ export function LayerFind() {
       <p className="text-micro leading-relaxed text-faint">{t.find.hint}</p>
 
       {searching && (
-        <p
-          role="status"
-          className={cx('text-micro', valid ? 'text-muted' : 'text-danger')}
-        >
-          {!valid
-            ? t.find.badPattern
-            : matches.length === 0
-              ? t.find.none
-              : t.find.count(matches.length, layers)}
-        </p>
+        <div role="status" className="space-y-1 text-micro">
+          <p className={valid ? 'text-muted' : 'text-danger'}>
+            {!valid
+              ? t.find.badPattern
+              : matches.length === 0
+                ? t.find.none
+                : t.find.count(matches.length, layers)}
+          </p>
+          {valid && truncated && (
+            <p style={{ color: 'var(--amber)' }}>{t.find.truncated}</p>
+          )}
+        </div>
       )}
 
       {matches.length > 0 && (
