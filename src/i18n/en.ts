@@ -456,6 +456,7 @@ export const t = {
     note: 'Steps can also be reordered with the arrow buttons, so nothing here needs a mouse.',
     shortcuts: [
       ['Ctrl / Cmd + Enter', 'Run the recipe'],
+      ['Alt + H', 'Open Help / keyboard shortcuts'],
       ['Alt + C', 'Copy the output'],
       ['Ctrl / Cmd + Shift + C', 'Copy the output (browsers may claim this one)'],
       ['Ctrl / Cmd + K', 'Find an operation'],
