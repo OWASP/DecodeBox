@@ -201,6 +201,8 @@ export const t = {
     views: 'How to read the output',
     viewNames: { raw: 'Raw', hexdump: 'Hexdump' },
     viewNote: 'a view, not a recipe step',
+    hexdumpTruncated: (shown: string, total: string) =>
+      `Showing first ${shown} of ${total} in Hexdump. Use Raw view or Download for the full output.`,
     fromDetection: 'auto-decoded',
     fromDetectionHint:
       'This is what detection unwrapped, not the recipe. Use as recipe to make it editable.',
