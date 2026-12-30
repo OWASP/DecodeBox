@@ -24,6 +24,23 @@ export function useHotkeys() {
         return;
       }
 
+      if (
+        event.key.toLowerCase() === 'h' &&
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        !event.repeat &&
+        !event.getModifierState?.('AltGraph') &&
+        !(event.ctrlKey && event.altKey) &&
+        !isTextEntryTarget(event.target) &&
+        (state.dialog === null || state.dialog === 'help')
+      ) {
+        event.preventDefault();
+        state.setDialog(state.dialog === 'help' ? null : 'help');
+        return;
+      }
+
       if (!mod) return;
 
       switch (event.key.toLowerCase()) {
@@ -66,6 +83,13 @@ export function useHotkeys() {
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
   }, []);
+}
+
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return target.closest(
+    'input, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], .monaco-editor, .cm-editor',
+  ) !== null;
 }
 
 function copyOutput(state: ReturnType<typeof useStore.getState>) {

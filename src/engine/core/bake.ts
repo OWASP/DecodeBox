@@ -23,6 +23,13 @@ const STEP_TIMEOUT_MS = 5000;
 const RECIPE_TIMEOUT_MS = 15000;
 const MAX_BRANCHES = 2000;
 
+// Operations whose final output is exposed as text for SDK string input.
+const TEXT_OUTPUT_OPS: ReadonlySet<string> = new Set([
+  ...JSON_FORMATTERS,
+  'php-serialize',
+  'php-deserialize',
+]);
+
 function classify(output: string): OutputType {
   const trimmed = output.trim();
   if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(trimmed)) return 'image';
@@ -354,7 +361,7 @@ async function execute(
             value = utf8ByteString(value);
           }
           value = await runStep(step, inputIsText, value, machine, scope.registers);
-          formattedJson = JSON_FORMATTERS.has(step.opId);
+          formattedJson = TEXT_OUTPUT_OPS.has(step.opId);
           inputIsText &&= STRING_EDITS.has(step.opId);
           pc++;
         }
@@ -384,7 +391,7 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
     deadline: started + RECIPE_TIMEOUT_MS,
     // These steps need the text before them as UTF-8. Other recipes keep SDK text as it is.
     encodesText: recipe.steps.some((step) =>
-      !step.disabled && (step.opId === 'from-data-uri' || JSON_FORMATTERS.has(step.opId)),
+      !step.disabled && (step.opId === 'from-data-uri' || TEXT_OUTPUT_OPS.has(step.opId)),
     ),
     failedAt: null,
     failure: null,

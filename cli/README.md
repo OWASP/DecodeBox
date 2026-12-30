@@ -1,7 +1,7 @@
 # DecodeBox CLI
 
-Analyse data, detect possible encodings or identify formats locally with the public DecodeBox SDK.
-Requires Node 22.14+.
+Analyse data, detect encodings, identify formats or trace decoding steps locally with the
+public DecodeBox SDK. Requires Node 22.14+.
 The CLI has no npm dependencies, makes no network requests and does not use the web
 application's build.
 
@@ -18,6 +18,8 @@ decodebox detect - --json < sample.b64
 decodebox detect sample.b64 --json --timeout 30
 decodebox identify sample.png --json
 decodebox identify - --json < sample.png
+decodebox auto-decode sample.b64 --json
+decodebox auto-decode - --json --max-depth 5 --budget-ms 2000 < sample.b64
 ```
 
 Use `-` for stdin. The CLI accepts files and stdin up to and including 4 MiB.
@@ -84,6 +86,35 @@ No matches, including empty input, produce `"matches": []` and exit 0. The pinne
 returns up to five matches and skips structured artefact checks for trimmed text
 longer than 8,192 JavaScript code units. File signature and hash checks use their
 own recognition rules. A match is a format hypothesis.
+
+### Automatic decoding
+
+`auto-decode` follows likely encodings through multiple layers. For
+`SGVsbG8sIHdvcmxkIQ==`, the pinned SDK produces this report through the CLI.
+
+```json
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.4.0",
+  "buildId": "44cd2128bccb",
+  "layers": [
+    { "id": "from-base64", "confidence": 0.6875 }
+  ],
+  "termination": { "reason": "plain", "complete": true }
+}
+```
+
+Each layer lists the SDK operation ID and confidence in decoding order. The report
+omits raw and decoded values, format labels, previews, evidence, operation arguments,
+alternate paths and embedded matches. If there are no decoding steps, `layers` is empty.
+The SDK supplies `termination.complete` and the reason `plain`, `identified`,
+`remainder`, `tooShort`, `depth`, `budget`, `cycle`, or `failed`.
+
+`--max-depth` accepts integers from 0 to 64 (default 64). The SDK treats 0 as one
+step. `--budget-ms` accepts integers from 0 to 60000 (default 10000). The SDK checks
+its budget between decoding steps. All SDK termination reasons produce a report
+and exit 0. The worker's separate `--timeout` can interrupt an in-progress step
+and exits 3 without a report.
 
 ### Analysis
 

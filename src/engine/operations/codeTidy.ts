@@ -1,3 +1,5 @@
+import { asBytes, bytesToLatin1, renderText, toBytes } from '../core/bytes';
+import { runtime } from '../runtime';
 import { OperationError } from '../types';
 import { arg, type Operation } from './types';
 
@@ -483,13 +485,28 @@ function renderMarkdown(source: string): string {
 }
 
 
+// Literal SDK text is UTF-8 encoded; byte streams keep their exact bytes.
+function utf8ByteString(input: string, inputIsText: boolean | undefined): string {
+  return bytesToLatin1(inputIsText ? toBytes(input) : asBytes(input));
+}
+
+// TextDecoder strips a leading BOM by default; a PHP string may begin with U+FEFF.
+function phpStringText(byteString: string): string {
+  const bytes = asBytes(byteString);
+  try {
+    return runtime.decoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return bytesToLatin1(bytes);
+  }
+}
+
 function phpSerialize(value: unknown): string {
   if (value === null || value === undefined) return 'N;';
   if (typeof value === 'boolean') return `b:${value ? 1 : 0};`;
   if (typeof value === 'number') {
     return Number.isInteger(value) ? `i:${value};` : `d:${value};`;
   }
-  if (typeof value === 'string') return `s:${value.length}:"${value}";`;
+  if (typeof value === 'string') return `s:${toBytes(value).length}:"${value}";`;
   if (Array.isArray(value)) {
     const body = value.map((item, i) => phpSerialize(i) + phpSerialize(item)).join('');
     return `a:${value.length}:{${body}}`;
@@ -544,7 +561,7 @@ function phpDeserialize(source: string, at: { i: number }): unknown {
       at.i += length;
       expect('"');
       expect(';');
-      return text;
+      return phpStringText(text);
     }
     case 'a': {
       expect(':');
@@ -719,14 +736,14 @@ export const codeTidyOperations: Operation[] = [
     codec: { directions: ['encode'] },
     aliases: ['php', 'serialize'],
     args: [],
-    run: (input) => {
+    run: (input, _args, inputIsText) => {
       let parsed: unknown;
       try {
-        parsed = JSON.parse(input);
+        parsed = JSON.parse(renderText(utf8ByteString(input, inputIsText)));
       } catch {
         throw new OperationError('Input must be JSON.');
       }
-      return phpSerialize(parsed);
+      return bytesToLatin1(toBytes(phpSerialize(parsed)));
     },
   },
   {
@@ -737,11 +754,12 @@ export const codeTidyOperations: Operation[] = [
     codec: { directions: ['decode'] },
     aliases: ['unserialize', 'php decode'],
     args: [{ name: 'Output valid JSON', type: 'boolean', value: true }],
-    run: (input, args) => {
-      const value = phpDeserialize(input.trim(), { i: 0 });
-      return arg(args, 'Output valid JSON', true)
+    run: (input, args, inputIsText) => {
+      const value = phpDeserialize(utf8ByteString(input, inputIsText).trim(), { i: 0 });
+      const json = arg(args, 'Output valid JSON', true)
         ? JSON.stringify(value, null, 2)
         : String(JSON.stringify(value));
+      return bytesToLatin1(toBytes(json));
     },
     detection: {
       pattern: /^[aOsibdN]:\d*[:;]/,

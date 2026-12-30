@@ -109,6 +109,11 @@ export const t = {
     rewrapHint:
       'Runs the recipe backwards: the output becomes the input and every step is replaced by the one that undoes it. Edit a decoded payload, then put it back inside the layers it came from.',
     rewrapBlocked: 'This recipe cannot be run backwards.',
+    rewrapPrompt: {
+      stale: 'Run the updated recipe before using Re-wrap.',
+      pending: 'Wait for the recipe to finish before using Re-wrap.',
+      paused: 'Use “Run one more step” until the recipe finishes, then Re-wrap.',
+    },
     dismiss: 'Dismiss',
     clearShort: 'clear',
     add: 'Add',
@@ -451,6 +456,7 @@ export const t = {
     note: 'Steps can also be reordered with the arrow buttons, so nothing here needs a mouse.',
     shortcuts: [
       ['Ctrl / Cmd + Enter', 'Run the recipe'],
+      ['Alt + H', 'Open Help / keyboard shortcuts'],
       ['Alt + C', 'Copy the output'],
       ['Ctrl / Cmd + Shift + C', 'Copy the output (browsers may claim this one)'],
       ['Ctrl / Cmd + K', 'Find an operation'],

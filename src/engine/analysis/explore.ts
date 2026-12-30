@@ -142,6 +142,9 @@ async function walk(
     const next = fromSpine(spine);
     if (next && !budget.seen.has(next.output)) {
       budget.truncated = true;
+    } else if (budget.nodes > 1) {
+      // The budget was consumed by exploration, so further scanning is skipped.
+      budget.truncated = true;
     }
     return;
   }
