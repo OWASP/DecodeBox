@@ -312,16 +312,17 @@ function parseDateTime(input: string, format: string, zone: string): number {
   if (fields.meridiem === 'pm' && fields.hour < 12) fields.hour += 12;
   if (fields.meridiem === 'am' && fields.hour === 12) fields.hour = 0;
 
-  const naive = Date.UTC(
-    fields.year,
-    fields.month - 1,
-    fields.day,
-    fields.hour,
-    fields.minute,
-    fields.second,
-    fields.millisecond,
-  );
-  if (Number.isNaN(naive)) throw new OperationError('Those fields are not a real date.');
+  // setUTCFullYear preserves years 0000–0099, which Date.UTC maps to 1900–1999.
+  const date = new Date(0);
+  date.setUTCFullYear(fields.year, fields.month - 1, fields.day);
+  const naive = date.setUTCHours(fields.hour, fields.minute, fields.second, fields.millisecond);
+  if (
+    date.getUTCFullYear() !== fields.year ||
+    date.getUTCMonth() + 1 !== fields.month ||
+    date.getUTCDate() !== fields.day
+  ) {
+    throw new OperationError('Those fields are not a real date.');
+  }
   if (fields.offset !== null) return naive - fields.offset * 60000;
 
   const first = naive - runtime.zoneOffset(zone, naive) * 60000;
