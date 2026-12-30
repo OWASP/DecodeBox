@@ -1,7 +1,7 @@
 # DecodeBox CLI
 
-Analyse data, detect encodings, identify formats or trace decoding steps locally with the public DecodeBox SDK.
-Requires Node 22.14+.
+Analyse data, detect encodings, identify formats or trace decoding steps locally with the
+public DecodeBox SDK. Requires Node 22.14+.
 The CLI has no npm dependencies, makes no network requests and does not use the web
 application's build.
 
