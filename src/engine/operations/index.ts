@@ -155,17 +155,23 @@ function asTextOperation(op: Operation): Operation {
   const encodeOutput = READS_TEXT.has(op.id) || WRITES_TEXT_ONLY.has(op.id);
   if (!decodeInput && !encodeOutput) return op;
   const preserveBom = op.id === 'add-line-numbers' || op.id === 'remove-line-numbers';
+  const keepInputBom =
+    op.id === 'to-charcode' || op.id === 'to-html-entity' || op.id === 'unicode-text-format';
   const run = op.run;
   return {
     ...op,
     run: (input, args) => {
       const bytes = decodeInput ? asBytes(input) : null;
       const text = bytes ? tryDecodeUtf8(bytes) : null;
-      const out = run(text ?? input, args);
+      const hasBom = text !== null &&
+        bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      const out = run(
+        text !== null ? (keepInputBom && hasBom ? '\ufeff' + text : text) : input,
+        args,
+      );
       if (!encodeOutput) return out;
       // Keep the BOM before the first line, outside the number prefix.
-      const keepBom = preserveBom && text !== null &&
-        bytes?.[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+      const keepBom = preserveBom && hasBom;
       const encode = (value: string): string => {
         // Re-encoding unchanged JSON would make detection report an extra layer after JWT Decode.
         if (value === input && JSON_FORMATTERS.has(op.id)) return input;

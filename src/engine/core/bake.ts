@@ -373,6 +373,16 @@ async function execute(
   return { value, isText: inputIsText, formattedJson };
 }
 
+// Operations whose standalone SDK string calls need UTF-8 tracking so literal
+// strings (e.g. "\u00C3\u00A9") are not mistaken for pre-encoded UTF-8 bytes.
+const TRACKED_TEXT_OPERATIONS = new Set<string>([
+  'from-data-uri',
+  ...JSON_FORMATTERS,
+  'to-html-entity',
+  'to-charcode',
+  'unicode-text-format',
+]);
+
 export async function bake(input: string, recipe: Recipe, inputIsText = false): Promise<BakeResult> {
   const started = runtime.now();
   const machine: Machine = {
@@ -401,9 +411,7 @@ export async function bake(input: string, recipe: Recipe, inputIsText = false): 
 
   try {
     const trackText = inputIsText &&
-      recipe.steps.some((step) =>
-        !step.disabled && (step.opId === 'from-data-uri' || JSON_FORMATTERS.has(step.opId)),
-      );
+      recipe.steps.some((step) => !step.disabled && TRACKED_TEXT_OPERATIONS.has(step.opId));
     const result = await execute(recipe.steps, input, machine, scope, 0, trackText);
     return finish(result.value, result.formattedJson);
   } catch (error) {

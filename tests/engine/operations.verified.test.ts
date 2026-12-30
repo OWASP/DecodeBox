@@ -530,6 +530,13 @@ describe('operations that work on text read UTF-8 input as text', () => {
     expect(await text('c3 a9', 'from-charcode', 'to-hex')).toBe('c3 83 c2 a9');
     expect(await text('e9 20 1f600', 'from-charcode', 'to-hex')).toBe('c3 a9 20 f0 9f 98 80');
     expect(await bytesOut(fromHex('41ff0080'), 'to-charcode')).toBe('41 ff 0 80');
+
+    // Leading U+FEFF (BOM) is preserved by code-point and entity encoders.
+    expect(await text('\ufeffa', 'to-charcode')).toBe('feff 61');
+    expect(await text('feff 61', 'from-charcode', 'to-charcode')).toBe('feff 61');
+    expect(
+      await text('\ufeffa', ['to-html-entity', { 'Convert all characters': true, Format: 'Hex' }]),
+    ).toBe('&#xfeff;&#x61;');
   });
 
   it('diacritics and smart characters are handled without mangling letters', async () => {

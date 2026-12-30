@@ -295,6 +295,37 @@ describe('public SDK v1', () => {
     expect(
       (await sdk.bake('{"a":"é"}', [{ opId: 'to-charcode' }, { opId: 'from-charcode' }, { opId: 'json-minify' }])).output,
     ).toBe('{"a":"é"}');
+
+    // Standalone SDK literal strings stay distinct from pre-encoded UTF-8 bytes and keep leading U+FEFF.
+    const literalMojibake = '\u00C3\u00A9';
+    expect(await sdk.executeOperation('to-charcode', literalMojibake)).toBe('c3 a9');
+    expect(await sdk.executeOperation('to-charcode', new TextEncoder().encode(literalMojibake))).toBe('c3 a9');
+    expect(await sdk.executeOperation('to-charcode', Uint8Array.of(0xc3, 0xa9))).toBe('e9');
+    expect(await sdk.executeOperation('to-charcode', '\uFEFFa')).toBe('feff 61');
+    expect(await sdk.executeOperation('to-charcode', new TextEncoder().encode('\uFEFFa'))).toBe('feff 61');
+    expect(
+      await sdk.executeOperation('to-html-entity', literalMojibake, {
+        'Convert all characters': true,
+        Format: 'Numeric',
+      }),
+    ).toBe('&#195;&#169;');
+    expect(
+      await sdk.executeOperation('to-html-entity', Uint8Array.of(0xc3, 0xa9), {
+        'Convert all characters': true,
+        Format: 'Numeric',
+      }),
+    ).toBe('&#233;');
+    expect(
+      await sdk.executeOperation('to-html-entity', '\uFEFFa', {
+        'Convert all characters': true,
+        Format: 'Hex',
+      }),
+    ).toBe('&#xfeff;&#x61;');
+    expect(
+      (await sdk.bake(literalMojibake, [{ opId: 'unicode-text-format', args: { Underline: true } }, hex])).output,
+    ).toBe(
+      (await sdk.bake(new TextEncoder().encode('Ã\u0332©\u0332'), [hex])).output,
+    );
   });
 
   it('preserves a sliced binary input through compression', async () => {
