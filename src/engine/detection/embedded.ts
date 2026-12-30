@@ -26,6 +26,11 @@ import { stepById } from './steps';
 
 export type Embedded = EmbeddedFind;
 
+export interface EmbeddedScanResult {
+  embedded: Embedded[];
+  truncated: boolean;
+}
+
 export interface Kind {
   format: string;
   opId: string;
@@ -489,14 +494,15 @@ function confidenceOf(decoded: string): number {
  * detector's job, and reporting it here as well would say the same thing
  * twice.
  */
-export function findEmbedded(
+export function findEmbeddedWithStatus(
   input: string,
   limit = 4,
   shouldStop?: () => boolean,
-): Embedded[] {
-  const text = input.length > MAX_SCAN ? input.slice(0, MAX_SCAN) : input;
+): EmbeddedScanResult {
+  const truncated = input.length > MAX_SCAN;
+  const text = truncated ? input.slice(0, MAX_SCAN) : input;
   const whole = text.trim();
-  if (whole.length < MIN_WINDOW + 1) return [];
+  if (whole.length < MIN_WINDOW + 1) return { embedded: [], truncated };
 
   const found: Embedded[] = [];
   const claimed = new OccupancyTree(text.length);
@@ -527,7 +533,7 @@ export function findEmbedded(
       },
       mixedSpans,
     );
-    if (wholeMatched) return [];
+    if (wholeMatched) return { embedded: [], truncated };
 
     for (const candidate of candidates) {
       if (stopRequested?.()) break;
@@ -557,7 +563,18 @@ export function findEmbedded(
     }
   }
 
-  return found
-    .sort((a, b) => b.confidence - a.confidence || b.length - a.length)
-    .slice(0, limit);
+  return {
+    embedded: found
+      .sort((a, b) => b.confidence - a.confidence || b.length - a.length)
+      .slice(0, limit),
+    truncated,
+  };
+}
+
+export function findEmbedded(
+  input: string,
+  limit = 4,
+  shouldStop?: () => boolean,
+): Embedded[] {
+  return findEmbeddedWithStatus(input, limit, shouldStop).embedded;
 }
