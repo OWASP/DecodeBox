@@ -215,19 +215,56 @@ function decodeCbor(reader: Reader, depth = 0): unknown {
     case 2: {
       const length = readCborLength(reader, info);
       if (length !== null) return `0x${hex(reader.take(length))}`;
+
       let out = '';
       while (reader.bytes[reader.at] !== 0xff) {
-        const chunk = readCborLength(reader, reader.byte() & 0x1f);
-        out += hex(reader.take(chunk ?? 0));
+        const chunkInitial = reader.byte();
+
+        if ((chunkInitial >> 5) !== 2) {
+          throw new OperationError(
+            'An indefinite-length CBOR byte string must contain only byte-string chunks.',
+          );
+        }
+
+        const chunkLength = readCborLength(reader, chunkInitial & 0x1f);
+
+        if (chunkLength === null) {
+          throw new OperationError(
+            'An indefinite-length CBOR byte string cannot contain indefinite-length chunks.',
+          );
+        }
+
+        out += hex(reader.take(chunkLength));
       }
+
       reader.byte();
       return `0x${out}`;
     }
     case 3: {
       const length = readCborLength(reader, info);
       if (length !== null) return fromUtf8.decode(reader.take(length));
+
       let out = '';
-      while (reader.bytes[reader.at] !== 0xff) out += String(decodeCbor(reader, depth + 1));
+      while (reader.bytes[reader.at] !== 0xff) {
+        const chunkInitial = reader.byte();
+
+        if ((chunkInitial >> 5) !== 3) {
+          throw new OperationError(
+            'An indefinite-length CBOR text string must contain only text-string chunks.',
+          );
+        }
+
+        const chunkLength = readCborLength(reader, chunkInitial & 0x1f);
+
+        if (chunkLength === null) {
+          throw new OperationError(
+            'An indefinite-length CBOR text string cannot contain indefinite-length chunks.',
+          );
+        }
+
+        out += fromUtf8.decode(reader.take(chunkLength));
+      }
+
       reader.byte();
       return out;
     }
