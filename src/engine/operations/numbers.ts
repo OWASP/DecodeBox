@@ -214,8 +214,8 @@ export const numberOperations: Operation[] = [
 
       const negative = trimmed.startsWith('-');
       const body = trimmed.replace(/^[+-]/, '');
-      const [whole = '', fraction] = body.split('.');
-      if (whole === '' && (fraction ?? '') === '') {
+      const [whole = '', fraction, extra] = body.split('.', 3);
+      if (extra !== undefined || (whole === '' && (fraction ?? '') === '')) {
         throw new OperationError(`Input is not a number in base ${radix}.`);
       }
 
