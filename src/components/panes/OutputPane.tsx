@@ -100,6 +100,17 @@ export function OutputPane() {
     [view, output],
   );
   const hexdumpTruncated = view === 'hexdump' && bytes.length > MAX_HEXDUMP_BYTES;
+  const hexdumpNotice = useMemo(() => {
+    if (!hexdumpTruncated) return '';
+    const shownFormatted = formatBytes(MAX_HEXDUMP_BYTES);
+    const totalFormatted = formatBytes(bytes.length);
+    return shownFormatted === totalFormatted
+      ? t.output.hexdumpTruncated(
+          `${MAX_HEXDUMP_BYTES.toLocaleString('en-US')} B`,
+          `${bytes.length.toLocaleString('en-US')} B`,
+        )
+      : t.output.hexdumpTruncated(shownFormatted, totalFormatted);
+  }, [hexdumpTruncated, bytes.length]);
 
   const copy = async () => {
     const requestId = ++copyRequestId.current;
@@ -314,10 +325,7 @@ export function OutputPane() {
                     className="border-b border-line px-3 py-1.5 font-mono text-micro"
                     style={{ color: 'var(--amber)' }}
                   >
-                    {t.output.hexdumpTruncated(
-                      formatBytes(MAX_HEXDUMP_BYTES),
-                      formatBytes(bytes.length),
-                    )}
+                    {hexdumpNotice}
                   </p>
                 )}
                 <pre
