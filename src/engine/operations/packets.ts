@@ -359,7 +359,8 @@ export const packetOperations: Operation[] = [
       const bytes = packetBytes(input, String(arg(args, 'Input format', 'Hex')));
       need(bytes, 20, 'IPv4 header');
       const ihl = (bytes[0] as number) & 0xf;
-      return bytesToLatin1(bytes.subarray(Math.max(20, ihl * 4)));
+      const totalLength = be16(bytes, 2);
+      return bytesToLatin1(bytes.subarray(Math.max(20, ihl * 4), totalLength));
     },
   },
   {
@@ -439,7 +440,9 @@ export const packetOperations: Operation[] = [
     run: (input, args) => {
       const bytes = packetBytes(input, String(arg(args, 'Input format', 'Hex')));
       need(bytes, 8, 'UDP header');
-      return bytesToLatin1(bytes.subarray(8));
+      const udpLength = be16(bytes, 4);
+      // IPv6 jumbograms set UDP Length to zero. Only the captured bytes are available here.
+      return bytesToLatin1(bytes.subarray(8, udpLength || bytes.length));
     },
   },
   {
