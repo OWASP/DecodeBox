@@ -622,20 +622,38 @@ export const useStore = create<State>((set, get) => ({
 
     const token = ++bakeToken;
     set({ baking: true, inputEdit: null });
-    const result = await bake(encodeInput(input, inputEncoding), {
-      id: 'workspace',
-      name: 'Recipe',
-      steps: steps.slice(0, limit),
-    });
-    if (token !== bakeToken) return;
+    try {
+      const result = await bake(encodeInput(input, inputEncoding), {
+        id: 'workspace',
+        name: 'Recipe',
+        steps: steps.slice(0, limit),
+      });
+      if (token !== bakeToken) return;
 
-    set({
-      bakeResult: result,
-      recent: recentAfterBake(get().recent, result),
-      baking: false,
-      stale: false,
-      pausedAt: stop === -1 ? null : stop,
-    });
+      set({
+        bakeResult: result,
+        recent: recentAfterBake(get().recent, result),
+        baking: false,
+        stale: false,
+        pausedAt: stop === -1 ? null : stop,
+      });
+    } catch (error) {
+      if (token !== bakeToken) return;
+      set({
+        baking: false,
+        bakeResult: {
+          output: '',
+          outputType: 'text',
+          byteLength: 0,
+          durationMs: 0,
+          completedOperations: [],
+          error: {
+            stepIndex: 0,
+            message: error instanceof Error ? error.message : 'Recipe execution failed.',
+          },
+        },
+      });
+    }
   },
 
   stepOnce: async () => {
@@ -645,20 +663,38 @@ export const useStore = create<State>((set, get) => ({
     const next = pausedAt + 1;
     const token = ++bakeToken;
     set({ baking: true, inputEdit: null });
-    const result = await bake(encodeInput(input, inputEncoding), {
-      id: 'workspace',
-      name: 'Recipe',
-      steps: steps.slice(0, next),
-    });
-    if (token !== bakeToken) return;
+    try {
+      const result = await bake(encodeInput(input, inputEncoding), {
+        id: 'workspace',
+        name: 'Recipe',
+        steps: steps.slice(0, next),
+      });
+      if (token !== bakeToken) return;
 
-    set({
-      bakeResult: result,
-      recent: recentAfterBake(get().recent, result),
-      baking: false,
-      stale: false,
-      pausedAt: next >= steps.length ? null : next,
-    });
+      set({
+        bakeResult: result,
+        recent: recentAfterBake(get().recent, result),
+        baking: false,
+        stale: false,
+        pausedAt: next >= steps.length ? null : next,
+      });
+    } catch (error) {
+      if (token !== bakeToken) return;
+      set({
+        baking: false,
+        bakeResult: {
+          output: '',
+          outputType: 'text',
+          byteLength: 0,
+          durationMs: 0,
+          completedOperations: [],
+          error: {
+            stepIndex: 0,
+            message: error instanceof Error ? error.message : 'Recipe execution failed.',
+          },
+        },
+      });
+    }
   },
 
   setAutoBake: (on) => {
@@ -681,23 +717,27 @@ export const useStore = create<State>((set, get) => ({
      * both stopped a few layers in. The third call, `detect`, was answering a
      * question nothing on screen asked.
      */
-    const { root, analysis: report } = await inspect(bytes, {
-      decode: { maxDepth: get().decodeDepth },
-    });
-    if (token !== analysisToken) return;
+    try {
+      const { root, analysis: report } = await inspect(bytes, {
+        decode: { maxDepth: get().decodeDepth },
+      });
+      if (token !== analysisToken) return;
 
-    const identification = await identify(bytes);
-    if (token !== analysisToken) return;
-    const chain = toChain(root);
+      const identification = await identify(bytes);
+      if (token !== analysisToken) return;
+      const chain = toChain(root);
 
-    set({
-      root,
-      chain,
-      identification,
-      analysis: report,
-      activeLayerId: chain[chain.length - 1]?.id ?? root.id,
-      analysing: false,
-    });
+      set({
+        root,
+        chain,
+        identification,
+        analysis: report,
+        activeLayerId: chain[chain.length - 1]?.id ?? root.id,
+        analysing: false,
+      });
+    } catch {
+      if (token === analysisToken) set({ analysing: false });
+    }
   },
 
   analyseDeeper: () => {
@@ -738,16 +778,23 @@ export const useStore = create<State>((set, get) => ({
     const token = ++ctfToken;
     ctfStartedOn = { input, inputEncoding };
     set({ ctfRunning: true });
-    const report = await hints(encodeInput(input, inputEncoding), { format: searchTerm });
-    if (token !== ctfToken) return;
+    try {
+      const report = await hints(encodeInput(input, inputEncoding), { format: searchTerm });
+      if (token !== ctfToken) return;
 
-    ctfStartedOn = null;
-    // Unwrapped from an input that has since been replaced, so it describes nothing on screen.
-    if (get().input !== input || get().inputEncoding !== inputEncoding) {
-      set({ ctfRunning: false });
-      return;
+      ctfStartedOn = null;
+      // Unwrapped from an input that has since been replaced, so it describes nothing on screen.
+      if (get().input !== input || get().inputEncoding !== inputEncoding) {
+        set({ ctfRunning: false });
+        return;
+      }
+      set({ ctf: report, ctfRunning: false });
+    } catch {
+      if (token === ctfToken) {
+        ctfStartedOn = null;
+        set({ ctfRunning: false });
+      }
     }
-    set({ ctf: report, ctfRunning: false });
   },
 
   /*

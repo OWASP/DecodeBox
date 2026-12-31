@@ -21,10 +21,16 @@ function ensureWorker(): Worker | null {
     return null;
   }
 
-  try {
-    worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
+  if (typeof Worker === 'undefined') {
+    unavailable = true;
+    return null;
+  }
 
-    worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
+  try {
+    const instance = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
+    worker = instance;
+
+    instance.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       const response = event.data;
       const waiting = pending.get(response.id);
       if (!waiting) return;
@@ -33,16 +39,24 @@ function ensureWorker(): Worker | null {
       else waiting.reject(new Error(response.error));
     });
 
-    worker.addEventListener('error', () => {
-      for (const waiting of pending.values()) waiting.reject(new Error('The engine worker stopped.'));
+    instance.addEventListener('error', () => {
+      if (worker === instance) {
+        worker = null;
+      }
+      try {
+        instance.terminate();
+      } catch {
+        // Ignore termination failures on an already stopped worker.
+      }
+      const failures = [...pending.values()];
       pending.clear();
-      unavailable = true;
-      worker = null;
+      for (const waiting of failures) waiting.reject(new Error('The engine worker stopped.'));
     });
 
-    return worker;
+    return instance;
   } catch {
     unavailable = true;
+    worker = null;
     return null;
   }
 }
@@ -58,18 +72,18 @@ export async function offload<T>(
   if (!instance) return local();
 
   const id = nextId++;
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      pending.set(id, {
-        resolve: (value) => resolve(value as T),
-        reject,
-      });
-      instance.postMessage({ ...request, id } as WorkerRequest);
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, {
+      resolve: (value) => resolve(value as T),
+      reject,
     });
-  } catch {
-    pending.delete(id);
-    return local();
-  }
+    try {
+      instance.postMessage({ ...request, id } as WorkerRequest);
+    } catch (error) {
+      pending.delete(id);
+      reject(error instanceof Error ? error : new Error('Failed to post message to worker.'));
+    }
+  });
 }
 
 export function workerActive(): boolean {
