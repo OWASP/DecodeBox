@@ -19,12 +19,6 @@ export function useHotkeys() {
         return;
       }
 
-      if (event.altKey && !mod && (event.key.toLowerCase() === 'c' || event.code === 'KeyC')) {
-        event.preventDefault();
-        copyOutput(state);
-        return;
-      }
-
       if (
         event.key.toLowerCase() === 'h' &&
         event.altKey &&
@@ -39,6 +33,14 @@ export function useHotkeys() {
       ) {
         event.preventDefault();
         state.setDialog(state.dialog === 'help' ? null : 'help');
+        return;
+      }
+
+      if (state.dialog !== null) return;
+
+      if (event.altKey && !mod && (event.key.toLowerCase() === 'c' || event.code === 'KeyC')) {
+        event.preventDefault();
+        copyOutput(state);
         return;
       }
 
