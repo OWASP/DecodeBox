@@ -31,6 +31,7 @@ function ensureWorker(): Worker | null {
     worker = instance;
 
     instance.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
+      if (worker !== instance) return;
       const response = event.data;
       const waiting = pending.get(response.id);
       if (!waiting) return;
@@ -40,9 +41,8 @@ function ensureWorker(): Worker | null {
     });
 
     instance.addEventListener('error', () => {
-      if (worker === instance) {
-        worker = null;
-      }
+      if (worker !== instance) return;
+      worker = null;
       try {
         instance.terminate();
       } catch {

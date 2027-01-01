@@ -77,6 +77,7 @@ interface State {
   stale: boolean;
 
   analysing: boolean;
+  analysisError: string | null;
   root: Layer | null;
   chain: Layer[];
   activeLayerId: string | null;
@@ -89,6 +90,7 @@ interface State {
   ctf: CtfReport | null;
   searchTerm: string;
   ctfRunning: boolean;
+  ctfError: string | null;
 
   paneWidths: { operations: number; recipe: number };
   paneHeights: { input: number; recipe: number };
@@ -310,6 +312,7 @@ export const useStore = create<State>((set, get) => ({
   baking: false,
 
   analysing: false,
+  analysisError: null,
   root: null,
   chain: [],
   activeLayerId: null,
@@ -324,6 +327,7 @@ export const useStore = create<State>((set, get) => ({
   ctf: null,
   searchTerm: read(SEARCH_TERM_KEY, ''),
   ctfRunning: false,
+  ctfError: null,
 
   paneWidths: read(PANES_KEY, { operations: 264, recipe: 380 }),
   paneHeights: read(HEIGHTS_KEY, { input: 200, recipe: 116 }),
@@ -358,7 +362,9 @@ export const useStore = create<State>((set, get) => ({
         activeLayerId: null,
               identification: null,
         analysis: null,
+        analysisError: null,
         ctf: null,
+        ctfError: null,
         bakeResult: null,
         pausedAt: null,
       });
@@ -389,7 +395,9 @@ export const useStore = create<State>((set, get) => ({
       activeLayerId: null,
           identification: null,
       analysis: null,
+      analysisError: null,
       ctf: null,
+      ctfError: null,
       bakeResult: null,
       pausedAt: null,
       whyOpen: false,
@@ -708,7 +716,7 @@ export const useStore = create<State>((set, get) => ({
     const bytes = encodeInput(input, inputEncoding);
 
     const token = ++analysisToken;
-    set({ analysing: true });
+    set({ analysing: true, analysisError: null });
 
     /*
      * One call, not three. Unwrapping and mapping used to be started together
@@ -734,9 +742,19 @@ export const useStore = create<State>((set, get) => ({
         analysis: report,
         activeLayerId: chain[chain.length - 1]?.id ?? root.id,
         analysing: false,
+        analysisError: null,
       });
-    } catch {
-      if (token === analysisToken) set({ analysing: false });
+    } catch (error) {
+      if (token !== analysisToken) return;
+      set({
+        root: null,
+        chain: [],
+        activeLayerId: null,
+        identification: null,
+        analysis: null,
+        analysing: false,
+        analysisError: error instanceof Error ? error.message : 'Analysis failed.',
+      });
     }
   },
 
@@ -777,7 +795,7 @@ export const useStore = create<State>((set, get) => ({
 
     const token = ++ctfToken;
     ctfStartedOn = { input, inputEncoding };
-    set({ ctfRunning: true });
+    set({ ctfRunning: true, ctfError: null });
     try {
       const report = await hints(encodeInput(input, inputEncoding), { format: searchTerm });
       if (token !== ctfToken) return;
@@ -788,12 +806,15 @@ export const useStore = create<State>((set, get) => ({
         set({ ctfRunning: false });
         return;
       }
-      set({ ctf: report, ctfRunning: false });
-    } catch {
-      if (token === ctfToken) {
-        ctfStartedOn = null;
-        set({ ctfRunning: false });
-      }
+      set({ ctf: report, ctfRunning: false, ctfError: null });
+    } catch (error) {
+      if (token !== ctfToken) return;
+      ctfStartedOn = null;
+      set({
+        ctf: null,
+        ctfRunning: false,
+        ctfError: error instanceof Error ? error.message : 'CTF scan failed.',
+      });
     }
   },
 

@@ -130,6 +130,30 @@ describe('worker client offload()', () => {
     expect(local).not.toHaveBeenCalled();
   });
 
+  it('ignores error and message events from a retired worker after a new worker is spawned', async () => {
+    vi.stubGlobal('Worker', MockWorker);
+    const client = await loadClient();
+    const large = 'a'.repeat(client.WORKER_THRESHOLD);
+    const local = vi.fn().mockResolvedValue('should-not-run');
+
+    const first = client.offload(large, { kind: 'detect', input: large }, local);
+    const retired = MockWorker.instances[0]!;
+    retired.emitError();
+    await expect(first).rejects.toThrow('The engine worker stopped.');
+
+    const second = client.offload(large, { kind: 'detect', input: large }, local);
+    const active = MockWorker.instances[1]!;
+    expect(active.posted).toHaveLength(1);
+
+    // Late error and message events from the retired worker must not touch B's pending request.
+    retired.emitError();
+    retired.emitMessage({ id: active.posted[0]!.id, ok: false, error: 'stale worker error' });
+
+    active.emitMessage({ id: active.posted[0]!.id, ok: true, result: ['from-b'] });
+    await expect(second).resolves.toEqual(['from-b']);
+    expect(local).not.toHaveBeenCalled();
+  });
+
   it('rejects without calling local() if postMessage throws', async () => {
     vi.stubGlobal('Worker', MockWorker);
     const client = await loadClient();

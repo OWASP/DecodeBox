@@ -158,6 +158,7 @@ export function DetectionStrip() {
   const whyOpen = useStore((s) => s.whyOpen);
   const dismissed = useStore((s) => s.suggestionDismissed);
   const analysing = useStore((s) => s.analysing);
+  const analysisError = useStore((s) => s.analysisError);
   const analysis = useStore((s) => s.analysis);
   const toggleWhy = useStore((s) => s.toggleWhy);
   const applySuggestion = useStore((s) => s.applySuggestion);
@@ -179,6 +180,18 @@ export function DetectionStrip() {
       >
         <ScanSearch size={13} aria-hidden="true" className="animate-pulse text-faint" />
         <span className="text-micro text-muted">{t.detection.analysing}</span>
+      </div>
+    );
+  }
+
+  if (analysisError) {
+    return (
+      <div
+        role="alert"
+        className="shrink-0 border-b border-line bg-surface px-3 py-2 font-mono text-micro"
+        style={{ color: 'var(--red)' }}
+      >
+        {analysisError}
       </div>
     );
   }
