@@ -1,4 +1,4 @@
-import { isIPv6 } from '../core/ip';
+import { isIPv4, isIPv6 } from '../core/ip';
 import type { HashMatch } from '../types';
 
 
@@ -150,10 +150,10 @@ export const ARTEFACTS: ArtefactRule[] = [
     terminal: true,
   },
   {
-    test: /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/,
+    test: isIPv4,
     name: 'IPv4 address',
     confidence: 0.9,
-    reason: 'Four dot-separated octets',
+    reason: 'Four valid dot-separated octets',
     terminal: true,
   },
   {

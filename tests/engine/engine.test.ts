@@ -258,6 +258,11 @@ describe('artefact identification', () => {
 
     expect(top('550e8400-e29b-91d4-a716-446655440000')).not.toBe('UUID');
 
+    expect(top('999.999.999.999')).not.toBe('IPv4 address');
+    expect(top('256.1.1.1')).not.toBe('IPv4 address');
+    expect(top('192.168.01.1')).not.toBe('IPv4 address');
+    expect(top('255.255.255.255')).toBe('IPv4 address');
+
     expect(identify('0000000001')).toBeNull();
   });
 

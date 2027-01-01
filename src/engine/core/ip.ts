@@ -26,6 +26,10 @@ export function parseIPv4(text: string): number {
 // Same rule as packets.ts: four 0-255 octets, no leading zeros or spaces.
 const EMBEDDED_IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 
+export function isIPv4(text: string): boolean {
+  return EMBEDDED_IPV4.test(text);
+}
+
 // Return the groups or the diagnostic. Only operations that require an address throw.
 function parseIPv6(text: string): string[] | string {
   const mixed = text.includes('.') && /^(.*:)([^:]*\.[^:]*)$/.exec(text);
