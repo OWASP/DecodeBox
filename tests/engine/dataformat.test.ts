@@ -156,6 +156,25 @@ describe('binary-coded decimal', () => {
     ).toBe('1234567890');
   });
 
+  it('round-trips odd-length packed numbers without adding a trailing zero', async () => {
+    for (const format of ['Raw', 'Bytes'] as const) {
+      expect(
+        await run(
+          '123',
+          ['to-bcd', { 'Output format': format }],
+          ['from-bcd', { 'Input format': format }],
+        ),
+      ).toBe('123');
+      expect(
+        await run(
+          '1230',
+          ['to-bcd', { 'Output format': format }],
+          ['from-bcd', { 'Input format': format }],
+        ),
+      ).toBe('1230');
+    }
+  });
+
   it('will not pretend a fraction is a whole number', async () => {
     expect(await failure('1.5', 'to-bcd')).toMatch(/whole decimal numbers/);
   });

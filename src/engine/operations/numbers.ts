@@ -266,9 +266,12 @@ export const numberOperations: Operation[] = [
 
       let bytes: number[];
       if (packed) {
+        // Pad an odd nibble count on the left when packing bytes, so a trailing
+        // zero nibble never masquerades as an extra digit when decoded.
+        const aligned = nibbles.length % 2 === 1 ? [scheme[0] as number, ...nibbles] : nibbles;
         bytes = [];
-        for (let i = 0; i < nibbles.length; i += 2) {
-          bytes.push(((nibbles[i] as number) << 4) | (nibbles[i + 1] ?? 0));
+        for (let i = 0; i < aligned.length; i += 2) {
+          bytes.push(((aligned[i] as number) << 4) | (aligned[i + 1] as number));
         }
       } else {
         bytes = nibbles;
