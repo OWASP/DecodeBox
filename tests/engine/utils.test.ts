@@ -438,6 +438,24 @@ describe('units and identifiers', () => {
     expect(translucent).toContain('RGBA: rgba(0, 255, 0, 0.25)');
   });
 
+  it('wraps negative hues to the same colour as their positive equivalent', async () => {
+    const blue = await run('hsl(240, 100%, 50%)', 'parse-colour-code');
+    expect(blue).toContain('Hex:  #0000ff');
+    expect(await run('hsl(-120, 100%, 50%)', 'parse-colour-code')).toBe(blue);
+    expect(await run('hsla(-120, 100%, 50%, 0.25)', 'parse-colour-code')).toContain(
+      'RGBA: rgba(0, 0, 255, 0.25)',
+    );
+  });
+
+  it('rejects malformed and out-of-range colour values', async () => {
+    expect(await failure('rgb(300, 0, 0)', 'parse-colour-code')).toMatch(/RGB channel/);
+    expect(await failure('rgba(0, 0, 0, 1.5)', 'parse-colour-code')).toMatch(/Alpha/);
+    expect(await failure('hsl(0, 101%, 50%)', 'parse-colour-code')).toMatch(/Saturation/);
+    expect(await failure('hsl(0, 50%, 101%)', 'parse-colour-code')).toMatch(/Lightness/);
+    expect(await failure('cmyk(1.2, 0, 0, 0)', 'parse-colour-code')).toMatch(/CMYK channel/);
+    expect(await failure('rgb(1..2, 0, 0)', 'parse-colour-code')).toMatch(/Enter a colour/);
+  });
+
   it('reads UNIX permissions in both notations', async () => {
     const octal = await run('755', 'parse-unix-file-permissions');
     expect(octal).toContain('Textual representation: -rwxr-xr-x');

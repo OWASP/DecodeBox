@@ -271,6 +271,28 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   return [hue / 6, saturation, lightness];
 }
 
+const DECIMAL = String.raw`(?:\d+(?:\.\d+)?|\.\d+)`;
+const RGB_PATTERN = new RegExp(
+  String.raw`^rgba?\(\s*(${DECIMAL})\s*,\s*(${DECIMAL})\s*,\s*(${DECIMAL})\s*(?:,\s*(${DECIMAL})\s*)?\)$`,
+  'i',
+);
+const HSL_PATTERN = new RegExp(
+  String.raw`^hsla?\(\s*([+-]?${DECIMAL})\s*,\s*(${DECIMAL})%\s*,\s*(${DECIMAL})%\s*(?:,\s*(${DECIMAL})\s*)?\)$`,
+  'i',
+);
+const CMYK_PATTERN = new RegExp(
+  String.raw`^cmyk\(\s*(${DECIMAL})\s*,\s*(${DECIMAL})\s*,\s*(${DECIMAL})\s*,\s*(${DECIMAL})\s*\)$`,
+  'i',
+);
+
+function colourValue(text: string, label: string, min: number, max: number): number {
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < min || value > max) {
+    throw new OperationError(`${label} must be between ${min} and ${max}.`);
+  }
+  return value;
+}
+
 export const unitOperations: Operation[] = [
   {
     id: 'convert-distance',
@@ -374,28 +396,26 @@ export const unitOperations: Operation[] = [
           parseInt((match[2] as string).repeat(2), 16),
           parseInt((match[3] as string).repeat(2), 16),
         ];
-      } else if (
-        (match = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(
-          text,
-        ))
-      ) {
-        [r, g, b] = [Number(match[1]), Number(match[2]), Number(match[3])];
-        a = match[4] === undefined ? 1 : Number(match[4]);
-      } else if (
-        (match = /^hsla?\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(
-          text,
-        ))
-      ) {
-        const hue = (Number(match[1]) % 360) / 360;
-        [r, g, b] = hslToRgb(hue, Number(match[2]) / 100, Number(match[3]) / 100);
-        a = match[4] === undefined ? 1 : Number(match[4]);
-      } else if (
-        (match = /^cmyk\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/i.exec(text))
-      ) {
-        const black = Number(match[4]);
-        r = Math.round(255 * (1 - Number(match[1])) * (1 - black));
-        g = Math.round(255 * (1 - Number(match[2])) * (1 - black));
-        b = Math.round(255 * (1 - Number(match[3])) * (1 - black));
+      } else if ((match = RGB_PATTERN.exec(text))) {
+        [r, g, b] = [
+          colourValue(match[1] as string, 'RGB channel', 0, 255),
+          colourValue(match[2] as string, 'RGB channel', 0, 255),
+          colourValue(match[3] as string, 'RGB channel', 0, 255),
+        ];
+        a = match[4] === undefined ? 1 : colourValue(match[4], 'Alpha', 0, 1);
+      } else if ((match = HSL_PATTERN.exec(text))) {
+        const hue = ((Number(match[1]) % 360) + 360) % 360;
+        [r, g, b] = hslToRgb(
+          hue / 360,
+          colourValue(match[2] as string, 'Saturation', 0, 100) / 100,
+          colourValue(match[3] as string, 'Lightness', 0, 100) / 100,
+        );
+        a = match[4] === undefined ? 1 : colourValue(match[4], 'Alpha', 0, 1);
+      } else if ((match = CMYK_PATTERN.exec(text))) {
+        const black = colourValue(match[4] as string, 'CMYK channel', 0, 1);
+        r = Math.round(255 * (1 - colourValue(match[1] as string, 'CMYK channel', 0, 1)) * (1 - black));
+        g = Math.round(255 * (1 - colourValue(match[2] as string, 'CMYK channel', 0, 1)) * (1 - black));
+        b = Math.round(255 * (1 - colourValue(match[3] as string, 'CMYK channel', 0, 1)) * (1 - black));
       } else {
         throw new OperationError(
           'Enter a colour as #rrggbb, rgb(), rgba(), hsl(), hsla() or cmyk().',
