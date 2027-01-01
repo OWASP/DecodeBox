@@ -419,6 +419,13 @@ describe('units and identifiers', () => {
     );
   });
 
+  it('rejects coordinates outside the valid latitude and longitude ranges', async () => {
+    expect(await failure('0, 181, 0, 0', 'haversine-distance')).toMatch(/longitude/);
+    expect(await failure('0, 0, 0, -181', 'haversine-distance')).toMatch(/longitude/);
+    expect(await failure('91, 0, 0, 0', 'haversine-distance')).toMatch(/latitude/);
+    expect(await run('0, 180, 0, -180', 'haversine-distance')).toBe('0.000');
+  });
+
   it('converts to the unit it is asked for', async () => {
     expect(
       await run('51.487263,-0.124323, 38.9517,-77.1467', [
