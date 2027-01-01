@@ -103,13 +103,25 @@ function clip(value: string): string {
   return value.length <= MAX_VALUE ? value : `${value.slice(0, MAX_VALUE)}…`;
 }
 
-export function extractIndicators(text: string, depth: number, path: string): Indicator[] {
+// Shared by the cap and the merge, so both agree on what counts as distinct.
+export function indicatorKey({ kind, value }: Pick<Indicator, 'kind' | 'value'>): string {
+  return `${kind}:${value.toLowerCase()}`;
+}
+
+/** Distinct indicators dropped by the per-kind cap are added to `omitted` by key. */
+export function extractIndicators(
+  text: string,
+  depth: number,
+  path: string,
+  omitted?: Set<string>,
+): Indicator[] {
   if (text.length === 0) return [];
   const sample =
     text.length > INDICATOR_SCAN_LIMIT ? text.slice(0, INDICATOR_SCAN_LIMIT) : text;
   const found: Indicator[] = [];
 
   for (const rule of RULES) {
+    const seen = new Set<string>();
     let count = 0;
     // Check for a defanged separator or the character after an ellipsis at the cutoff.
     const source = rule.kind === 'ipv6' ? text.slice(0, sample.length + 4) : sample;
@@ -119,6 +131,18 @@ export function extractIndicators(text: string, depth: number, path: string): In
       if (value.length === 0) continue;
       if (rule.reject?.(value)) continue;
 
+      const key = indicatorKey({ kind: rule.kind, value });
+      if (!seen.has(key)) {
+        if (seen.size >= MAX_PER_KIND) {
+          omitted?.add(key);
+          continue;
+        }
+        seen.add(key);
+      } else if (count >= MAX_PER_KIND) {
+        continue;
+      }
+      count++;
+
       found.push({
         kind: rule.kind,
         value,
@@ -126,8 +150,6 @@ export function extractIndicators(text: string, depth: number, path: string): In
         depth,
         path,
       });
-
-      if (++count >= MAX_PER_KIND) break;
     }
   }
 
@@ -138,7 +160,7 @@ export function mergeIndicators(all: Indicator[]): Indicator[] {
   const byValue = new Map<string, Indicator>();
 
   for (const indicator of all) {
-    const key = `${indicator.kind}:${indicator.value.toLowerCase()}`;
+    const key = indicatorKey(indicator);
     const existing = byValue.get(key);
     if (!existing || indicator.depth < existing.depth) byValue.set(key, indicator);
   }
