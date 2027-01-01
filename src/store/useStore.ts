@@ -810,6 +810,10 @@ export const useStore = create<State>((set, get) => ({
     } catch (error) {
       if (token !== ctfToken) return;
       ctfStartedOn = null;
+      if (get().input !== input || get().inputEncoding !== inputEncoding) {
+        set({ ctfRunning: false });
+        return;
+      }
       set({
         ctf: null,
         ctfRunning: false,
@@ -967,7 +971,11 @@ function runsInvalidatedBy(state: State, previous: State): boolean {
 useStore.subscribe((state, previous) => {
   const inputChanged =
     state.input !== previous.input || state.inputEncoding !== previous.inputEncoding;
-  if (inputChanged) analysisToken += 1;
+  if (inputChanged) {
+    analysisToken += 1;
+    ctfToken += 1;
+    ctfStartedOn = null;
+  }
 
   if (typeof state.rewrapBlockers === 'string') {
     const prompt = rewrapPrompt(state);
@@ -987,7 +995,9 @@ useStore.subscribe((state, previous) => {
     inputEdit: inputChanged && state.autoBake && state.steps.length > 0 && state.input.trim()
       ? state.inputEdit ?? 'stale'
       : null,
-    ...(inputChanged ? { analysing: false } : {}),
+    ...(inputChanged
+      ? { analysing: false, ctfRunning: false, analysisError: null, ctfError: null }
+      : {}),
     ...(empty || previousFailure ? { bakeResult: null, pausedAt: null } : {}),
     ...(empty ? { stale: false } : {}),
     ...(state.steps !== previous.steps ? { rewrapBlockers: null } : {}),

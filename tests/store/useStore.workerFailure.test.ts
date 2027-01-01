@@ -211,4 +211,31 @@ describe('useStore busy-state recovery on engine/worker rejection', () => {
       ctfError: null,
     });
   });
+
+  it('ignores a pending CTF rejection when input is cleared without starting a second scan', async () => {
+    const pending = deferred<engine.CtfReport>();
+    vi.spyOn(engine, 'hints').mockReturnValueOnce(pending.promise);
+
+    useStore.setState({ input: 'flag{pending}' });
+    const run = useStore.getState().runCtf();
+    expect(useStore.getState().ctfRunning).toBe(true);
+
+    useStore.getState().clearInput();
+    expect(useStore.getState()).toMatchObject({
+      input: '',
+      ctf: null,
+      ctfRunning: false,
+      ctfError: null,
+    });
+
+    pending.reject(new Error('The engine worker stopped.'));
+    await run;
+
+    expect(useStore.getState()).toMatchObject({
+      input: '',
+      ctf: null,
+      ctfRunning: false,
+      ctfError: null,
+    });
+  });
 });
