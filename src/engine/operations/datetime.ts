@@ -158,12 +158,14 @@ export const dateTimeOperations: Operation[] = [
     ],
     run: (input, args) => {
       const format = String(arg(args, 'Input format', 'Auto'));
-      const text = input.trim().replace(/^0x/i, '');
+      const value = input.trim();
+      const hasHexPrefix = /^0x/i.test(value);
+      const text = hasHexPrefix ? value.slice(2) : value;
       let ticks: bigint;
       try {
         const asHex =
           format === 'Hexadecimal' ||
-          (format === 'Auto' && /^[0-9a-f]+$/i.test(text) && !/^\d+$/.test(text));
+          (format === 'Auto' && (hasHexPrefix || (/^[0-9a-f]+$/i.test(text) && !/^\d+$/.test(text))));
         ticks = asHex ? BigInt(`0x${text}`) : BigInt(text);
       } catch {
         throw new OperationError('Not a FILETIME value.');

@@ -31,6 +31,24 @@ async function run(input: string, ...entries: Entry[]): Promise<string> {
 }
 
 describe('Windows FILETIME', () => {
+  it('recognises digit-only hexadecimal output by its prefix in Auto mode', async () => {
+    const date = '1601-01-01T00:00:01.000Z';
+    const hex = await run(date, ['to-filetime', { Output: 'Hexadecimal' }]);
+    expect(hex).toBe('0x989680');
+    expect(await run(hex, 'from-filetime')).toContain(date);
+    expect(await run('0X989680', 'from-filetime')).toContain(date);
+    expect(await run('10000000', 'from-filetime')).toContain(date);
+  });
+
+  it('respects explicit FILETIME formats even when the digits are ambiguous', async () => {
+    expect(await run('989680', ['from-filetime', { 'Input format': 'Hexadecimal' }])).toContain(
+      '1601-01-01T00:00:01.000Z',
+    );
+    expect(await run('0x989680', ['from-filetime', { 'Input format': 'Decimal' }])).toContain(
+      '1601-01-01T00:00:00.098Z',
+    );
+  });
+
   it('keeps the milliseconds in both directions', async () => {
     expect(await run('2025-01-01T00:00:00.123Z', 'to-filetime')).toBe('133801632001230000');
     expect(await run('2025-01-01T00:00:00.123Z', ['to-filetime', { Output: 'Hexadecimal' }])).toBe(
