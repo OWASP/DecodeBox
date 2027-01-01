@@ -39,4 +39,15 @@ describe('per-kind indicator cap', () => {
     expect(result.urls).toHaveLength(2);
     expect(result.truncated).toBe(false);
   });
+
+
+  it('does not flag a value dropped in one layer but listed from another', async () => {
+    const all = urls(41);
+    const last = 'http://host40.example/x';
+    // The encoded copy of the 41st URL puts it in a decoded layer too.
+    const result = await run([...all, btoa(last)]);
+    expect(result.urls).toContain(last);
+    expect(result.urls).toHaveLength(41);
+    expect(result.truncated).toBe(false);
+  });
 });
