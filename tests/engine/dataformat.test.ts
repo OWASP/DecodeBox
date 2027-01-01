@@ -82,6 +82,15 @@ describe('IEEE 754 floats', () => {
 });
 
 describe('radix conversion', () => {
+  it.each(['1.2.3', '1..2', '1.2.'])('rejects a second radix point in %s', async (input) => {
+    expect(await failure(input, ['from-base', { Radix: 10 }])).toMatch(/not a number in base 10/);
+  });
+
+  it('accepts signed decimal and non-decimal fractions', async () => {
+    expect(await run('-1.2', ['from-base', { Radix: 10 }])).toBe('-1.2');
+    expect(await run('+f.4', ['from-base', { Radix: 16 }])).toBe('15.25');
+  });
+
   it('reads integers and fractions in another base', async () => {
     expect(await run('1010', ['from-base', { Radix: 2 }])).toBe('10');
     expect(await run('10.1', ['from-base', { Radix: 2 }])).toBe('2.5');
