@@ -133,7 +133,21 @@ function parseFlow(text: string, line: number): Json {
       return scalar(text.slice(start, at), line);
     }
 
-    while (at < text.length && !',]}:'.includes(text[at]!)) at++;
+    while (at < text.length) {
+      const ch = text[at]!;
+      if (ch === ',' || ch === ']' || ch === '}') break;
+      // YAML 1.2 allows ':' inside a flow plain scalar (e.g. a URL) unless it
+      // separates a key/value pair or precedes a flow indicator.
+      if (
+        ch === ':' &&
+        (at + 1 === text.length ||
+          /\s/.test(text[at + 1]!) ||
+          ',[]{}'.includes(text[at + 1]!))
+      ) {
+        break;
+      }
+      at++;
+    }
     return scalar(text.slice(start, at), line);
   }
 

@@ -109,6 +109,17 @@ describe('YAML to JSON', () => {
     });
   });
 
+  it('reads colons inside unquoted flow scalars such as URLs', async () => {
+    const yaml = [
+      'urls: [http://example.com, https://example.org/path]',
+      'link: {home: http://example.com}',
+    ].join('\n');
+    expect(await toJson(yaml)).toEqual({
+      urls: ['http://example.com', 'https://example.org/path'],
+      link: { home: 'http://example.com' },
+    });
+  });
+
   it('reads literal and folded block scalars', async () => {
     const yaml = ['literal: |', '  line one', '  line two', 'folded: >', '  one', '  two', ''].join(
       '\n',
