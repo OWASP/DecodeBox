@@ -1,4 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
+import { batchReport } from './batch.mjs';
 import { loadSdk } from './sdk.mjs';
 
 function analysisReport({ engineVersion, buildId }, { truncated, findings, indicators }) {
@@ -138,6 +139,7 @@ async function bakeReport(sdk, input, recipe, includeOutput) {
 }
 
 const sdk = await loadSdk();
+const analyse = async input => analysisReport(sdk, await sdk.analyse(input));
 // Parse locally before signalling that the CLI can start reading its input.
 const recipe = workerData ? parseRecipe(workerData) : undefined;
 parentPort.once('message', async ({
@@ -145,7 +147,10 @@ parentPort.once('message', async ({
 }) => {
   switch (command) {
     case 'analyse':
-      parentPort.postMessage(analysisReport(sdk, await sdk.analyse(input)));
+      parentPort.postMessage(await analyse(input));
+      break;
+    case 'batch':
+      parentPort.postMessage(await batchReport(sdk, input, analyse));
       break;
     case 'detect':
       parentPort.postMessage(await detectionReport(sdk, input, detectionLimitBytes));

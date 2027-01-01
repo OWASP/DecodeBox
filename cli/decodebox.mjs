@@ -13,6 +13,7 @@ const detectionLimitKiB = 512;
 
 const operations = new Map([
   ['analyse', 'Analysis'],
+  ['batch', 'Batch analysis'],
   ['detect', 'Detection'],
   ['identify', 'Identification'],
   ['auto-decode', 'Automatic decoding'],
@@ -20,6 +21,7 @@ const operations = new Map([
 ]);
 
 const usage = `Usage: decodebox analyse <file|-> --json [--timeout <seconds>]
+       decodebox batch <directory> --json [--recursive] [--max-files <count>] [--timeout <seconds>]
        decodebox detect <file|-> --json [--timeout <seconds>]
        decodebox identify <file|-> --json [--timeout <seconds>]
        decodebox auto-decode <file|-> --json [--max-depth <steps>] [--budget-ms <ms>] [--timeout <seconds>]
@@ -28,6 +30,7 @@ const help = `${usage}
 
 Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report to stdout.
   analyse  Report findings and indicator counts.
+  batch    Analyse regular files in a directory, skipping symlinks.
   detect   Rank possible formats by confidence. Main measurements use up to
            ${detectionLimitKiB} KiB from the start. Larger inputs set sampling.inputExceedsLimit.
            Some checks use smaller samples or inspect the original input.
@@ -38,6 +41,8 @@ Read a file or stdin ("-") up to ${inputLimitMiB} MiB and write one JSON report 
 Options:
   --json               Write the report as JSON (required).
   --timeout <seconds>  Stop processing after 1 to 99999 seconds (default 60).
+  --recursive          Include subdirectories (batch only).
+  --max-files <count>  Attempt 1 to 1000 files (batch only, default 100).
   --max-depth <steps>  Auto-decode depth, 0 to 64 (default 64, 0 permits one step).
   --budget-ms <ms>     Auto-decode SDK time budget, 0 to 60000 ms (default 10000).
   --recipe <file>      Read a UTF-8 JSON recipe file up to ${inputLimitMiB} MiB (bake only).
@@ -46,7 +51,7 @@ Options:
   --version            Show the CLI and SDK versions.
 
 Exit codes: 0 report written, 2 usage or input error,
-3 SDK, execution, timeout or output failure, 4 truncated report (analyse only).
+3 SDK, execution, timeout or output failure, 4 incomplete report (analyse or batch).
 `;
 
 const sdkErrors = {
@@ -65,6 +70,8 @@ function command() {
     allowPositionals: true,
     options: {
       json: { type: 'boolean' },
+      recursive: { type: 'boolean' },
+      'max-files': { type: 'string' },
       timeout: { type: 'string' },
       'max-depth': { type: 'string' },
       'budget-ms': { type: 'string' },
@@ -84,11 +91,17 @@ function command() {
   const args = { name, source, seconds: Number(seconds) };
   const { 'max-depth': depth, 'budget-ms': budget, recipe, 'include-output': includeOutput } = values;
   if (name !== 'auto-decode' && (depth !== undefined || budget !== undefined)) return;
+  if (name !== 'batch' && (values.recursive || values['max-files'] !== undefined)) return;
   if (name === 'bake') {
     if (recipe && recipe !== '-') return { ...args, recipePath: recipe, includeOutput };
     return;
   }
   if (recipe !== undefined || includeOutput !== undefined) return;
+  if (name === 'batch') {
+    const count = values['max-files'] ?? '100';
+    if (!source || source === '-' || !/^[1-9][0-9]{0,3}$/.test(count) || Number(count) > 1000) return;
+    return { ...args, batch: { source, recursive: values.recursive, maxFiles: Number(count) } };
+  }
   if (name !== 'auto-decode') return args;
 
   const maxDepth = depth ?? '64';
@@ -167,9 +180,14 @@ async function main() {
     const [sdkLimit] = await Promise.race([stopped, once(worker, 'message')]);
     if (!Number.isSafeInteger(sdkLimit) || sdkLimit < 1) return fail('Invalid SDK input limit.', 3);
     const limit = Math.min(sdkLimit, inputLimitMiB * 1024 * 1024);
-    stream = args.source === '-' ? process.stdin : createReadStream(args.source);
-    const input = await Promise.race([stopped, readInput(stream, limit)]);
-    if (!input) return fail(`Input exceeds the ${limit} byte limit.`, 2);
+    let input;
+    if (args.batch) {
+      input = { ...args.batch, limit };
+    } else {
+      stream = args.source === '-' ? process.stdin : createReadStream(args.source);
+      input = await Promise.race([stopped, readInput(stream, limit)]);
+      if (!input) return fail(`Input exceeds the ${limit} byte limit.`, 2);
+    }
 
     signal = AbortSignal.timeout(args.seconds * 1000);
     worker.postMessage({
@@ -181,6 +199,9 @@ async function main() {
       await write(JSON.stringify(report) + '\n');
     } catch {
       return fail('Cannot write report.', 3);
+    }
+    if (args.batch) {
+      return report.truncated || report.summary.failed || report.files.some(file => file.truncated) ? 4 : 0;
     }
     return args.name === 'analyse' && report.truncated ? 4 : 0;
   } catch (error) {
@@ -195,7 +216,9 @@ async function main() {
         return fail(`Recipe failed at step index ${error.stepIndex}.`, 3);
       }
     }
-    if (!stream) {
+    if (args.batch && error?.code === 'BATCH_INPUT') return fail('Cannot scan batch directory.', 2);
+    if (args.batch && error?.code === 'BATCH_SCAN_LIMIT') return fail('Batch scan limit exceeded.', 2);
+    if (!signal && !stream) {
       return fail(sdkErrors[error?.code] ?? 'DecodeBox SDK could not be loaded.', 3, error?.stack);
     }
     // Preserve analysis diagnostics. Newer commands report only the worker exit code.
