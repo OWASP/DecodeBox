@@ -191,7 +191,9 @@ function widenCaseLiterals(input: string): string {
   let out = '';
   let i = 0;
   while (i < input.length) {
-    const char = input[i] as string;
+    // A letter can be one code point and two code units, as 𐐀 is, so read the
+    // whole code point and advance by its width.
+    const char = String.fromCodePoint(input.codePointAt(i) as number);
 
     if (char === '\\') {
       const end = escapeEnd(input, i);
@@ -210,14 +212,14 @@ function widenCaseLiterals(input: string): string {
     }
 
     if (/\p{L}/u.test(char)) {
-      const besideRange = input[i - 1] === '-' || input[i + 1] === '-';
+      const besideRange = input[i - 1] === '-' || input[i + char.length] === '-';
       out += besideRange ? char : widen(char);
-      i += 1;
+      i += char.length;
       continue;
     }
 
     out += char;
-    i += 1;
+    i += char.length;
   }
   return out;
 }

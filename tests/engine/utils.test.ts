@@ -125,6 +125,18 @@ describe('casing', () => {
     }
   });
 
+  it('widens a letter that is two code units, such as 𐐀', async () => {
+    const widened = await run('𐐀', 'to-case-insensitive-regex');
+
+    expect(widened).toBe('[𐐨𐐀]');
+    // With the u flag and no i flag, the rewrite matches either case.
+    expect(new RegExp(widened, 'u').test('𐐀')).toBe(true);
+    expect(new RegExp(widened, 'u').test('𐐨')).toBe(true);
+    expect(new RegExp(widened, 'u').test('a')).toBe(false);
+    // A neighbouring hyphen still leaves the letter for the range passes.
+    expect(await run('𐐀-𐐨', 'to-case-insensitive-regex')).toBe('𐐀-𐐨');
+  });
+
   it('keeps a named group and its backreference intact', async () => {
     const pattern = '(?<word>\\w+)\\s+\\k<word>';
     const widened = await run(pattern, 'to-case-insensitive-regex');
