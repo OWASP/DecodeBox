@@ -356,8 +356,10 @@ export const numberOperations: Operation[] = [
       let value: bigint;
       if (trimmed === '') {
         value = 0n;
-      } else if (/^0x[0-9a-f]+$/i.test(trimmed) || /^[+-]?\d+$/.test(trimmed)) {
-        value = BigInt(trimmed);
+      } else if (/^[+-]?(?:0x[0-9a-f]+|\d+)$/i.test(trimmed)) {
+        const negative = trimmed.startsWith('-');
+        const magnitude = BigInt(trimmed.replace(/^[+-]/, ''));
+        value = negative ? -magnitude : magnitude;
       } else {
         const text = /^(["']).*\1$/s.test(trimmed) ? trimmed.slice(1, -1) : trimmed;
         value = 0n;
@@ -373,7 +375,9 @@ export const numberOperations: Operation[] = [
       }
 
       if (format === 'Decimal') return value.toString();
-      if (format === 'Hexadecimal') return `0x${value.toString(16)}`;
+      if (format === 'Hexadecimal') {
+        return value < 0n ? `-0x${(-value).toString(16)}` : `0x${value.toString(16)}`;
+      }
 
       if (value === 0n) return '';
       if (value < 0n) throw new OperationError('A negative integer has no text form.');
