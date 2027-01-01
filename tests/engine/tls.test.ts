@@ -206,6 +206,12 @@ describe('Protobuf', () => {
     const decoded = await run('089601', 'from-hex', 'protobuf-decode');
     expect(await run(decoded, 'protobuf-encode', ['to-hex', { Delimiter: 'None' }])).toBe('089601');
   });
+
+  it('round-trips nested messages through the encoder', async () => {
+    const hex = '1a03089601120774657374696e67';
+    const decoded = await run(hex, 'from-hex', 'protobuf-decode');
+    expect(await run(decoded, 'protobuf-encode', ['to-hex', { Delimiter: 'None' }])).toBe(hex);
+  });
 });
 
 describe('JA4', () => {
