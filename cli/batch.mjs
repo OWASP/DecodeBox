@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
-import { lstat, open, opendir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { lstat, open, opendir, realpath } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 
 const scanLimit = 10_000;
@@ -40,9 +40,13 @@ async function readFile(path, limit) {
 }
 
 export async function batchReport(sdk, { source, recursive, maxFiles, limit }, analyse) {
-  const root = resolve(source);
-  let paths;
+  let root, paths;
   try {
+    // Resolve parent links before collapsing "..", leaving the final component for lstat.
+    while (source !== '.' && basename(source) === '.') source = dirname(source);
+    root = basename(source) === '..'
+      ? await realpath(source)
+      : join(await realpath(dirname(source)), basename(source));
     paths = await listFiles(root, recursive);
   } catch (error) {
     throw Object.assign(new Error('Cannot scan batch directory'), {

@@ -128,6 +128,25 @@ test('batch skips symlinks and rejects a linked root', () => {
   if (process.platform !== 'win32') symlinkSync(join(other, 'secret'), join(dir, 'file'));
   assert.deepEqual(run([...batch(dir), '--recursive']).files, []);
   assert.match(run(batch(link), '', 2), /Cannot scan/);
+  assert.match(run(batch(link + '/'), '', 2), /Cannot scan/);
+  assert.match(run(batch(link + '/.'), '', 2), /Cannot scan/);
+});
+
+test('batch resolves symlink parents before .. when selecting the directory', {
+  skip: process.platform === 'win32',
+}, () => {
+  const dir = batchDir();
+  const other = batchDir();
+  mkdirSync(join(other, 'nested'));
+  symlinkSync(join(other, 'nested'), join(dir, 'link'));
+  mkdirSync(join(dir, 'samples'));
+  mkdirSync(join(other, 'samples'));
+  writeFileSync(join(dir, 'samples', 'wrong.txt'), 'wrong');
+  writeFileSync(join(other, 'samples', 'expected.txt'), 'https://example.org');
+
+  const report = run(batch(dir + '/link/../samples'));
+  assert.deepEqual(report.files.map(file => file.path), ['expected.txt']);
+  assert.equal(report.files[0].indicatorCounts.url, 1);
 });
 
 test('batch returns a usable report when every file exceeds the input limit', () => {
