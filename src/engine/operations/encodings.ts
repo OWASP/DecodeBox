@@ -48,7 +48,7 @@ function toBase85(bytes: Uint8Array, delimited: boolean, alphabet: string): stri
 }
 
 function fromBase85(text: string, alphabet: string): Uint8Array {
-  const cleaned = text.replace(/^<~/, '').replace(/~>$/, '').replace(/\s/g, '');
+  const cleaned = text.replace(/\s/g, '').replace(/^<~/, '').replace(/~>$/, '');
   const out: number[] = [];
   let group: number[] = [];
   const standard = alphabet === B85_ALPHABETS[B85_DEFAULT];

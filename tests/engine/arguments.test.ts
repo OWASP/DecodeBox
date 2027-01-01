@@ -493,6 +493,13 @@ describe('radix alphabets', () => {
     }
   });
 
+  it('ignores whitespace around and inside Base85 delimiters', () => {
+    const encoded = run('to-base85', payload, { 'Include delimiters': true });
+    expect(encoded.startsWith('<~') && encoded.endsWith('~>')).toBe(true);
+    expect(run('from-base85', `\n  ${encoded}\n`)).toBe(payload);
+    expect(run('from-base85', `<~ ${encoded.slice(2, -2)} ~>`)).toBe(payload);
+  });
+
   it('uses the z shorthand only where it exists', () => {
     const zeros = String.fromCharCode(0, 0, 0, 0);
     expect(run('to-base85', zeros)).toBe('z');
