@@ -336,6 +336,15 @@ describe('text and integers', () => {
     expect(await run('"  test  "', 'text-integer')).toBe('2314978187545944096');
   });
 
+  it('handles signed hexadecimal integers in both directions', async () => {
+    expect(await run('-4276803', ['text-integer', { 'Output format': 'Hexadecimal' }])).toBe(
+      '-0x414243',
+    );
+    expect(await run('-0x414243', 'text-integer')).toBe('-4276803');
+    expect(await run('+0xA', 'text-integer')).toBe('10');
+    expect(await run('-0xa', ['text-integer', { 'Output format': 'Hexadecimal' }])).toBe('-0xa');
+  });
+
   it('says which character is out of range', async () => {
     expect(await failure('aΓa', 'text-integer')).toMatch(/outside Latin-1/);
   });
