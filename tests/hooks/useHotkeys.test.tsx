@@ -213,4 +213,87 @@ describe('useHotkeys', () => {
     expect(otherDialogEvent.defaultPrevented).toBe(false);
     expect(store.getState().dialog).toBe('share');
   });
+
+  it('ignores workspace and dialog-switching shortcuts while a dialog is open, while keeping Alt+H toggle and Escape', async () => {
+    const store = await mount();
+    const origin = container.querySelector<HTMLButtonElement>('[data-testid="focus-origin"]')!;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const runRecipeSpy = vi.fn().mockResolvedValue(undefined);
+
+    act(() => {
+      store.setState({
+        sidebarOpen: false,
+        activity: 'detection',
+        whyOpen: true,
+        outputMaximised: true,
+        chain: [layer('first', 'hello')],
+        activeLayerId: 'first',
+        runRecipe: runRecipeSpy,
+      });
+    });
+
+    origin.focus();
+    act(() => window.dispatchEvent(altHEvent()));
+    expect(store.getState().dialog).toBe('help');
+
+    const shortcuts: KeyboardEventInit[] = [
+      { key: 'k', ctrlKey: true },
+      { key: 'k', metaKey: true },
+      { key: 'b', ctrlKey: true },
+      { key: 'b', metaKey: true },
+      { key: 'Enter', ctrlKey: true },
+      { key: 'Enter', metaKey: true },
+      { key: 'c', ctrlKey: true, shiftKey: true },
+      { key: 'c', metaKey: true, shiftKey: true },
+      { key: 'c', altKey: true },
+      { key: 's', ctrlKey: true },
+      { key: 's', metaKey: true },
+      { key: 'l', ctrlKey: true },
+      { key: 'l', metaKey: true },
+    ];
+
+    for (const init of shortcuts) {
+      const event = new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      act(() => window.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(false);
+    }
+
+    expect(store.getState().dialog).toBe('help');
+    expect(store.getState().sidebarOpen).toBe(false);
+    expect(store.getState().activity).toBe('detection');
+    expect(runRecipeSpy).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(container.querySelector('input[type="search"]'));
+
+    // Alt+H still toggles Help closed.
+    const closeViaAltH = altHEvent();
+    act(() => window.dispatchEvent(closeViaAltH));
+    expect(closeViaAltH.defaultPrevented).toBe(true);
+    expect(store.getState().dialog).toBeNull();
+    expect(document.activeElement).toBe(origin);
+
+    // Reopen Help, lose focus to document.body, and verify Escape closes only the active dialog.
+    act(() => window.dispatchEvent(altHEvent()));
+    expect(store.getState().dialog).toBe('help');
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect(document.activeElement).toBe(document.body);
+
+    const escapeEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => document.body.dispatchEvent(escapeEvent));
+
+    expect(escapeEvent.defaultPrevented).toBe(true);
+    expect(store.getState().dialog).toBeNull();
+    expect(store.getState().whyOpen).toBe(true);
+    expect(store.getState().outputMaximised).toBe(true);
+    expect(document.activeElement).toBe(origin);
+  });
 });

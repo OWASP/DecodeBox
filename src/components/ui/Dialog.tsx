@@ -10,39 +10,97 @@ interface Props {
   closeLabel: string;
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]';
+
+const openDialogs: symbol[] = [];
+
+function isFocusable(el: HTMLElement): boolean {
+  if (el.hasAttribute('disabled') || el.matches(':disabled')) return false;
+  if (el.matches('button, input, select, textarea')) {
+    const disabledFieldset = el.closest('fieldset[disabled]');
+    if (disabledFieldset) {
+      const firstLegend = disabledFieldset.querySelector(':scope > legend');
+      if (!firstLegend || !firstLegend.contains(el)) return false;
+    }
+  }
+  const rawTabIndex = el.getAttribute('tabindex');
+  if (rawTabIndex !== null) {
+    const parsed = Number.parseInt(rawTabIndex, 10);
+    if (!Number.isNaN(parsed) && parsed < 0) return false;
+  }
+  if (el.tabIndex < 0) return false;
+  if (el.hidden || el.closest('[hidden], [inert]') !== null) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  return true;
+}
+
+function getFocusable(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isFocusable);
+}
+
 export function Dialog({ title, subtitle, onClose, children, closeLabel }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const restoreTo = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    restoreTo.current = document.activeElement as HTMLElement | null;
-    panel.current?.querySelector<HTMLElement>('input, button, textarea')?.focus();
-    return () => restoreTo.current?.focus?.();
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const id = Symbol('dialog');
+    openDialogs.push(id);
+    restoreTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    getFocusable(panel.current)[0]?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (openDialogs[openDialogs.length - 1] !== id) return;
+      if (event.defaultPrevented || event.isComposing) return;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+
+      if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+
+      const container = panel.current;
+      if (!container) return;
+      const focusable = getFocusable(container);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+      if (!active || !container.contains(active) || !focusable.includes(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      const index = openDialogs.indexOf(id);
+      if (index !== -1) openDialogs.splice(index, 1);
+      if (restoreTo.current?.isConnected) restoreTo.current.focus();
+    };
   }, []);
-
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-
-    const focusable = panel.current?.querySelectorAll<HTMLElement>(
-      'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-    );
-    if (!focusable || focusable.length === 0) return;
-
-    const first = focusable[0]!;
-    const last = focusable[focusable.length - 1]!;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
 
   return (
     <div
@@ -50,7 +108,6 @@ export function Dialog({ title, subtitle, onClose, children, closeLabel }: Props
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      onKeyDown={onKeyDown}
     >
       <button
         type="button"
