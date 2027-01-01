@@ -1,4 +1,4 @@
-import { constants } from 'node:fs';
+import { constants, fstatSync } from 'node:fs';
 import { lstat, open, opendir, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
@@ -54,11 +54,23 @@ export async function batchReport(sdk, { source, recursive, maxFiles, limit }, a
     });
   }
 
+  const output = fstatSync(1, { bigint: true });
   const files = [];
-  for (const path of paths.slice(0, maxFiles)) {
+  let truncated = false;
+  for (const path of paths) {
+    const absolute = join(root, path);
+    // The shell creates a redirected report before discovery. It can sort on either side of the cap.
+    if (output.isFile()) {
+      const stat = await lstat(absolute, { bigint: true }).catch(() => null);
+      if (stat?.dev === output.dev && stat.ino === output.ino) continue;
+    }
+    if (files.length === maxFiles) {
+      truncated = true;
+      break;
+    }
     let input;
     try {
-      input = await readFile(join(root, path), limit);
+      input = await readFile(absolute, limit);
     } catch {
       files.push({ path, status: 'error', error: { code: 'UNREADABLE_FILE' } });
       continue;
@@ -67,11 +79,10 @@ export async function batchReport(sdk, { source, recursive, maxFiles, limit }, a
       files.push({ path, status: 'error', error: { code: 'INPUT_TOO_LARGE' } });
       continue;
     }
-    const { truncated, findings, indicatorCounts } = await analyse(input);
-    files.push({ path, status: 'success', truncated, findings, indicatorCounts });
+    const { truncated: partial, findings, indicatorCounts } = await analyse(input);
+    files.push({ path, status: 'success', truncated: partial, findings, indicatorCounts });
   }
   const failed = files.filter(file => file.status === 'error').length;
-  const truncated = paths.length > maxFiles;
   return {
     schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
     truncated, limits: { maxFiles }, limitReached: truncated ? 'maxFiles' : null,

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -58,6 +60,27 @@ function run(args, input, status = 0, options) {
 
 const batch = directory => ['batch', directory, '--json'];
 const batchDir = () => mkdtempSync(join(temp, 'batch '));
+
+test('batch excludes its redirected report before counting files and checking for truncation', () => {
+  const dir = batchDir();
+  writeFileSync(join(dir, 'sample.txt'), 'https://example.org');
+  for (const name of ['a.json', 'z.json']) {
+    const output = join(dir, name);
+    const fd = openSync(output, 'w');
+    try {
+      const result = spawnSync(process.execPath, [cli, ...batch(dir), '--max-files', '1'], {
+        stdio: ['ignore', fd, 'pipe'], encoding: 'utf8', timeout: 10_000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+    } finally {
+      closeSync(fd);
+    }
+    const report = JSON.parse(readFileSync(output, 'utf8'));
+    assert.deepEqual(report.files.map(file => file.path), ['sample.txt']);
+    assert.equal(report.truncated, false);
+    rmSync(output);
+  }
+});
 
 test('analyse and batch flag partial scans of input and decoded layers', () => {
   const dir = batchDir();

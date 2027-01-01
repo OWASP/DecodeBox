@@ -191,8 +191,9 @@ The report may lack later matches. The CLI writes JSON and exits with code 4.
 
 ### Batch analysis
 
-`batch` runs the same analysis as `analyse` on each regular file. It skips symlinks
-and special files. Subdirectories are included only with `--recursive`. Paths are
+`batch` runs the same analysis as `analyse` on each regular file. It skips symlinks,
+special files and the file receiving directly redirected stdout, if any.
+Subdirectories are included only with `--recursive`. Paths are
 relative to the requested directory, use `/` separators and are sorted by UTF-16
 code unit before applying `--max-files` (default 100, range 1 to 1000).
 Filenames are visible in the report. Raw and decoded content and individual
