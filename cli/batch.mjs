@@ -5,11 +5,6 @@ import { buffer } from 'node:stream/consumers';
 
 const scanLimit = 10_000;
 
-function deviceId(stat) {
-  // On Windows, Node 22 can return a wider volume serial for lstat than for fstat.
-  return process.platform === 'win32' ? BigInt.asUintN(32, stat.dev) : stat.dev;
-}
-
 async function listFiles(root, recursive) {
   const files = [];
   const directories = [''];
@@ -30,15 +25,18 @@ async function listFiles(root, recursive) {
   return files.sort();
 }
 
-async function readFile(path, limit) {
+async function readFile(path, limit, output, atLimit) {
+  if (atLimit && !output.isFile()) return {};
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
-    const stat = await file.stat();
+    const stat = await file.stat({ bigint: true });
     if (!stat.isFile()) throw new Error('Expected a regular file');
-    if (stat.size > limit) return;
+    // Compare open handles because Windows path and handle stats can disagree.
+    if (output.isFile() && stat.ino === output.ino && stat.dev === output.dev) return { skip: true };
+    if (atLimit || stat.size > limit) return {};
     // The stream end is inclusive. Read one extra byte in case the file grew.
     const bytes = await buffer(file.createReadStream({ end: limit, autoClose: false }));
-    if (bytes.length <= limit) return bytes;
+    return bytes.length <= limit ? { input: bytes } : {};
   } finally {
     await file.close();
   }
@@ -63,28 +61,19 @@ export async function batchReport(sdk, { source, recursive, maxFiles, limit }, a
   const files = [];
   let truncated = false;
   for (const path of paths) {
-    const absolute = join(root, path);
-    // The shell creates a redirected report before discovery. It can sort on either side of the cap.
-    if (output.isFile()) {
-      const stat = await lstat(absolute, { bigint: true }).catch(() => null);
-      if (stat?.ino === output.ino && deviceId(stat) === deviceId(output)) continue;
-    }
-    if (files.length === maxFiles) {
+    const atLimit = files.length === maxFiles;
+    const result = await readFile(join(root, path), limit, output, atLimit)
+      .catch(() => ({ error: 'UNREADABLE_FILE' }));
+    if (result.skip) continue;
+    if (atLimit) {
       truncated = true;
       break;
     }
-    let input;
-    try {
-      input = await readFile(absolute, limit);
-    } catch {
-      files.push({ path, status: 'error', error: { code: 'UNREADABLE_FILE' } });
+    if (!result.input) {
+      files.push({ path, status: 'error', error: { code: result.error ?? 'INPUT_TOO_LARGE' } });
       continue;
     }
-    if (!input) {
-      files.push({ path, status: 'error', error: { code: 'INPUT_TOO_LARGE' } });
-      continue;
-    }
-    const { truncated: partial, findings, indicatorCounts } = await analyse(input);
+    const { truncated: partial, findings, indicatorCounts } = await analyse(result.input);
     files.push({ path, status: 'success', truncated: partial, findings, indicatorCounts });
   }
   const failed = files.filter(file => file.status === 'error').length;
