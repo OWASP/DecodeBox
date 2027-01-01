@@ -445,6 +445,11 @@ export const unitOperations: Operation[] = [
           throw new OperationError(`${latitude} is not a latitude.`);
         }
       }
+      for (const longitude of [lon1, lon2]) {
+        if (longitude < -180 || longitude > 180) {
+          throw new OperationError(`${longitude} is not a longitude.`);
+        }
+      }
 
       const dLat = (lat2 - lat1) * TO_RADIANS;
       const dLon = (lon2 - lon1) * TO_RADIANS;
