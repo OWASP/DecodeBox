@@ -184,11 +184,10 @@ Each finding includes `id`, `severity`, `title`, `depth` and the decoding `path`
 The report omits raw input, decoded content, evidence and individual indicator values.
 Counts group indicators by kind, even when there are no findings.
 
-The SDK scans the first 128 KiB of each layer for findings. This is separate from
-the 4 MiB input limit. The pinned SDK 0.4.0 can miss findings past that point
-while reporting `truncated: false`. Newer SDK builds on `main` flag a layer
-that exceeds this scan limit. When `truncated` is true, the CLI still writes
-valid JSON to stdout and exits with code 4.
+The pinned SDK 0.4.0 scans the first 128 KiB of each layer for findings and
+256 KiB for indicators. The CLI reports `truncated: true` if any input or
+decoded layer exceeds the smaller limit, even when the SDK omits that flag.
+The report may lack later matches. The CLI writes JSON and exits with code 4.
 
 ### Batch analysis
 
@@ -232,7 +231,7 @@ files, an unreadable file and two later files named `z-extra-a.txt` and
   An empty directory produces zero counts and exits 0.
 - Batch `truncated` is true only when the file cap skips eligible files. With
   exactly three files in this example it would be false and `limitReached` would
-  be null. A successful row retains the SDK’s own `truncated` flag. Either kind
+  be null. A successful row uses the same `truncated` flag as `analyse`. Either kind
   of truncation or any failed row gives exit 4.
 - Discovery scans at most 10,000 directory entries in total, including skipped
   entries. If there are more, or a directory cannot be scanned, the sorted list

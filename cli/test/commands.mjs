@@ -59,6 +59,26 @@ function run(args, input, status = 0, options) {
 const batch = directory => ['batch', directory, '--json'];
 const batchDir = () => mkdtempSync(join(temp, 'batch '));
 
+test('analyse and batch flag partial scans of input and decoded layers', () => {
+  const dir = batchDir();
+  const limit = 128 * 1024;
+  const exact = Buffer.alloc(limit, 32);
+  const over = Buffer.alloc(limit + 1, 32);
+  const late = Buffer.from('log entry. '.repeat(24_000) + '\nhttps://example.org');
+  const compressed = gzipSync(Buffer.from('a short line. '.repeat(10_000)));
+  assert.equal(run(analyse, exact).truncated, false);
+  for (const input of [over, late, compressed]) {
+    assert.equal(run(analyse, input, 4).truncated, true);
+  }
+  writeFileSync(join(dir, 'a'), exact);
+  writeFileSync(join(dir, 'b'), late);
+  writeFileSync(join(dir, 'c'), compressed);
+  const report = run(batch(dir), '', 4);
+  assert.deepEqual(report.files.map(file => file.truncated), [false, true, true]);
+  assert.equal(report.truncated, false);
+  assert.equal(report.limitReached, null);
+});
+
 test('batch matches analyse, counts unreadable files and only truncates when skipping work', () => {
   const dir = batchDir();
   const args = [...batch(dir), '--max-files', '3'];

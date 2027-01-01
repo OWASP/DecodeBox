@@ -2,11 +2,17 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { batchReport } from './batch.mjs';
 import { loadSdk } from './sdk.mjs';
 
-function analysisReport({ engineVersion, buildId }, { truncated, findings, indicators }) {
+// SDK 0.4.0 stops scanning findings at 128 KiB without setting its truncation flag.
+function exceedsScanLimit(node) {
+  return node.output.length > 128 * 1024 || node.children.some(exceedsScanLimit);
+}
+
+function analysisReport({ engineVersion, buildId }, { root, truncated, findings, indicators }) {
   const indicatorCounts = Object.create(null);
   for (const { kind } of indicators) indicatorCounts[kind] = (indicatorCounts[kind] ?? 0) + 1;
   return {
-    schemaVersion: 1, engineVersion, buildId, truncated,
+    schemaVersion: 1, engineVersion, buildId,
+    truncated: truncated || (engineVersion === '0.4.0' && exceedsScanLimit(root)),
     findings: findings.map(({ id, severity, title, depth, path }) => ({
       id, severity, title, depth, path,
     })),
