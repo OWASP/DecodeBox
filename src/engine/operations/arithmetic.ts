@@ -59,7 +59,7 @@ function parseNumbers(input: string, delimiterName: string): NumberList {
     const isHex = /^-?0x[0-9a-fA-F]+$/.test(token);
     const isInteger = /^-?[0-9]+$/.test(token);
     const value = Number(token);
-    if (!Number.isFinite(value)) continue;
+    if (!Number.isFinite(value) && !isHex && !isInteger) continue;
 
     values.push(value);
     if (exact !== null) {
