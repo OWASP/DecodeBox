@@ -5,6 +5,11 @@ import { buffer } from 'node:stream/consumers';
 
 const scanLimit = 10_000;
 
+function deviceId(stat) {
+  // On Windows, Node 22 can return a wider volume serial for lstat than for fstat.
+  return process.platform === 'win32' ? BigInt.asUintN(32, stat.dev) : stat.dev;
+}
+
 async function listFiles(root, recursive) {
   const files = [];
   const directories = [''];
@@ -62,7 +67,7 @@ export async function batchReport(sdk, { source, recursive, maxFiles, limit }, a
     // The shell creates a redirected report before discovery. It can sort on either side of the cap.
     if (output.isFile()) {
       const stat = await lstat(absolute, { bigint: true }).catch(() => null);
-      if (stat?.dev === output.dev && stat.ino === output.ino) continue;
+      if (stat?.ino === output.ino && deviceId(stat) === deviceId(output)) continue;
     }
     if (files.length === maxFiles) {
       truncated = true;
