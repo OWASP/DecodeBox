@@ -361,6 +361,18 @@ describe('units and identifiers', () => {
     ).toBe('453.59237');
   });
 
+  it('uses the international nautical mile and cable definitions', async () => {
+    expect(
+      await run('1', [
+        'convert-distance',
+        { 'Input units': 'Nautical miles', 'Output units': 'Metres (m)' },
+      ]),
+    ).toBe('1852');
+    expect(
+      await run('1', ['convert-distance', { 'Input units': 'Cables', 'Output units': 'Metres (m)' }]),
+    ).toBe('185.2');
+  });
+
   it('converts knots using the exact nautical-mile definition', async () => {
     const metresPerSecond = 1852 / 3600;
 
