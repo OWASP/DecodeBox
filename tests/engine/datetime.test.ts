@@ -76,6 +76,22 @@ describe('Translate DateTime Format', () => {
     expect(await run('01/01/0099 12:00:00', 'translate-datetime-format')).toContain('January 0099');
   });
 
+  it.each(['01/04/1999 24:00:00', '01/04/1999 12:60:00', '01/04/1999 12:00:60'])(
+    'rejects %s instead of rolling into another time',
+    async (time) => {
+      const result = await bake(time, recipe('translate-datetime-format'));
+      expect(result.error?.message).toMatch(/not a real time/);
+    },
+  );
+
+  it('rejects an out-of-range 12-hour clock hour', async () => {
+    const result = await bake(
+      '01/04/1999 13:30:00 PM',
+      recipe(['translate-datetime-format', { 'Input format string': 'DD/MM/YYYY hh:mm:ss A' }]),
+    );
+    expect(result.error?.message).toMatch(/not a real time/);
+  });
+
   it('accepts leap day and lets an offset move it across midnight', async () => {
     expect(await run('29/02/2024 12:00:00', 'translate-datetime-format')).toContain('29th February 2024');
     expect(

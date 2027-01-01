@@ -309,8 +309,23 @@ function parseDateTime(input: string, format: string, zone: string): number {
   };
   readers.forEach((read, i) => read(fields, match[i + 1] ?? ''));
 
+  if (fields.meridiem !== null && (fields.hour < 1 || fields.hour > 12)) {
+    throw new OperationError('Those fields are not a real time.');
+  }
   if (fields.meridiem === 'pm' && fields.hour < 12) fields.hour += 12;
   if (fields.meridiem === 'am' && fields.hour === 12) fields.hour = 0;
+  if (
+    fields.hour < 0 ||
+    fields.hour > 23 ||
+    fields.minute < 0 ||
+    fields.minute > 59 ||
+    fields.second < 0 ||
+    fields.second > 59 ||
+    fields.millisecond < 0 ||
+    fields.millisecond > 999
+  ) {
+    throw new OperationError('Those fields are not a real time.');
+  }
 
   // setUTCFullYear preserves years 0000–0099, which Date.UTC maps to 1900–1999.
   const date = new Date(0);
