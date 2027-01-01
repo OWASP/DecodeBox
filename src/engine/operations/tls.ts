@@ -260,6 +260,45 @@ function decodeProtobuf(bytes: Uint8Array, depth = 0): ProtoField[] {
   return fields;
 }
 
+function encodeProtobuf(fields: ProtoField[], depth = 0): Uint8Array {
+  if (depth > 20) throw new OperationError('Protobuf nested too deeply.');
+  const out: number[] = [];
+  const writeVarint = (value: bigint) => {
+    let remaining = value;
+    while (remaining >= 0x80n) {
+      out.push(Number(remaining & 0x7fn) | 0x80);
+      remaining >>= 7n;
+    }
+    out.push(Number(remaining));
+  };
+
+  for (const entry of fields) {
+    const wire = Object.entries(WIRE_TYPES).find(([, name]) => name === entry.type)?.[0];
+    if (wire === undefined) throw new OperationError(`'${entry.type}' is not a wire type.`);
+    writeVarint(BigInt(entry.field) * 8n + BigInt(wire));
+
+    if (wire === '0') {
+      writeVarint(BigInt(String(entry.value)));
+    } else if (wire === '2') {
+      const body = Array.isArray(entry.value)
+        ? encodeProtobuf(entry.value as ProtoField[], depth + 1)
+        : (() => {
+            const text = String(entry.value);
+            return /^0x[0-9a-f]*$/i.test(text)
+              ? new Uint8Array((text.slice(2).match(/../g) ?? []).map((p) => parseInt(p, 16)))
+              : runtime.encode(text);
+          })();
+      writeVarint(BigInt(body.length));
+      out.push(...body);
+    } else {
+      const text = String(entry.value).replace(/^0x/i, '');
+      const body = (text.match(/../g) ?? []).map((p) => parseInt(p, 16));
+      out.push(...body);
+    }
+  }
+  return new Uint8Array(out);
+}
+
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -604,38 +643,7 @@ export const tlsOperations: Operation[] = [
         throw new OperationError('Input must be the JSON that Protobuf Decode produces.');
       }
       if (!Array.isArray(fields)) throw new OperationError('Expected a list of fields.');
-
-      const out: number[] = [];
-      const writeVarint = (value: bigint) => {
-        let remaining = value;
-        while (remaining >= 0x80n) {
-          out.push(Number(remaining & 0x7fn) | 0x80);
-          remaining >>= 7n;
-        }
-        out.push(Number(remaining));
-      };
-
-      for (const entry of fields) {
-        const wire = Object.entries(WIRE_TYPES).find(([, name]) => name === entry.type)?.[0];
-        if (wire === undefined) throw new OperationError(`'${entry.type}' is not a wire type.`);
-        writeVarint(BigInt(entry.field) * 8n + BigInt(wire));
-
-        if (wire === '0') {
-          writeVarint(BigInt(String(entry.value)));
-        } else if (wire === '2') {
-          const text = String(entry.value);
-          const body = /^0x[0-9a-f]*$/i.test(text)
-            ? new Uint8Array((text.slice(2).match(/../g) ?? []).map((p) => parseInt(p, 16)))
-            : runtime.encode(text);
-          writeVarint(BigInt(body.length));
-          out.push(...body);
-        } else {
-          const text = String(entry.value).replace(/^0x/i, '');
-          const body = (text.match(/../g) ?? []).map((p) => parseInt(p, 16));
-          out.push(...body);
-        }
-      }
-      return bytesToLatin1(new Uint8Array(out));
+      return bytesToLatin1(encodeProtobuf(fields));
     },
   },
 ];
