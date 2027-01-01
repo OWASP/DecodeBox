@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
@@ -55,6 +55,110 @@ function run(args, input, status = 0, options) {
   assert.equal(result.stderr, '');
   return JSON.parse(result.stdout);
 }
+
+const batch = directory => ['batch', directory, '--json'];
+const batchDir = () => mkdtempSync(join(temp, 'batch '));
+
+test('batch matches analyse, counts unreadable files and only truncates when skipping work', () => {
+  const dir = batchDir();
+  const args = [...batch(dir), '--max-files', '3'];
+  const encoded = 'aHR0cHM6Ly9leGFtcGxlLm9yZw==';
+  const hex = '48656c6c6f2c20776f726c6421';
+  writeFileSync(join(dir, 'private.txt'), 'sensitive');
+  writeFileSync(join(dir, 'data.hex'), hex);
+  writeFileSync(join(dir, 'challenge.b64'), encoded);
+  // chmod is ineffective under privileged CI users and differs across platforms.
+  const denyRead = 'data:text/javascript,' + encodeURIComponent(`
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const open = fs.open;
+    fs.open = async (path, ...args) => {
+      if (String(path).endsWith('private.txt')) throw Error('sensitive');
+      return open(path, ...args);
+    };
+    syncBuiltinESMExports();
+  `);
+  const options = { node: ['--import', denyRead] };
+  const expected = {
+    schemaVersion: 1, engineVersion: sdk.engineVersion, buildId: sdk.buildId,
+    truncated: false, limits: { maxFiles: 3 }, limitReached: null,
+    summary: { attempted: 3, successful: 2, failed: 1 },
+    files: [
+      { path: 'challenge.b64', status: 'success', truncated: false, findings: [],
+        indicatorCounts: { url: 1, domain: 1 } },
+      { path: 'data.hex', status: 'success', truncated: false, findings: [], indicatorCounts: {} },
+      { path: 'private.txt', status: 'error', error: { code: 'UNREADABLE_FILE' } },
+    ],
+  };
+  assert.deepEqual(run(args, '', 4, options), expected);
+  for (const [index, input] of [encoded, hex].entries()) {
+    const { truncated, findings, indicatorCounts } = run(analyse, input);
+    assert.deepEqual(expected.files[index], {
+      path: expected.files[index].path, status: 'success', truncated, findings, indicatorCounts,
+    });
+  }
+  writeFileSync(join(dir, 'z-extra-b.txt'), 'b');
+  writeFileSync(join(dir, 'z-extra-a.txt'), 'a');
+  assert.deepEqual(run(args, '', 4, options), { ...expected, truncated: true, limitReached: 'maxFiles' });
+  const full = run(batch(dir), '', 4, options);
+  assert.equal(full.files[3].status, 'success');
+  assert.deepEqual(full.summary, { attempted: 5, successful: 4, failed: 1 });
+  assert.equal(run(args, '', 4).summary.failed, 0);
+});
+
+test('batch recurses only on request and sorts relative paths before applying the limit', () => {
+  const dir = batchDir();
+  assert.deepEqual(run(batch(dir)).summary, { attempted: 0, successful: 0, failed: 0 });
+  mkdirSync(join(dir, 'a'));
+  writeFileSync(join(dir, 'z'), '');
+  writeFileSync(join(dir, 'a', 'nested'), 'abc');
+  writeFileSync(join(dir, 'a.txt'), 'def');
+  assert.deepEqual(run(batch(dir)).files.map(f => f.path), ['a.txt', 'z']);
+  const args = [...batch(dir), '--recursive', '--max-files'];
+  assert.deepEqual(run([...args, '2'], '', 4).files.map(f => f.path), ['a.txt', 'a/nested']);
+  assert.equal(run([...args, '3']).truncated, false);
+});
+
+test('batch skips symlinks and rejects a linked root', () => {
+  const dir = batchDir();
+  const other = batchDir();
+  writeFileSync(join(other, 'secret'), 'secret');
+  const link = join(dir, 'linked');
+  symlinkSync(other, link, 'junction');
+  if (process.platform !== 'win32') symlinkSync(join(other, 'secret'), join(dir, 'file'));
+  assert.deepEqual(run([...batch(dir), '--recursive']).files, []);
+  assert.match(run(batch(link), '', 2), /Cannot scan/);
+});
+
+test('batch returns a usable report when every file exceeds the input limit', () => {
+  const dir = batchDir();
+  writeFileSync(join(dir, 'large'), Buffer.alloc(4194305));
+  const report = run(batch(dir), '', 4);
+  assert.equal(report.truncated, false);
+  assert.deepEqual(report.summary, { attempted: 1, successful: 0, failed: 1 });
+  assert.deepEqual(report.files, [{ path: 'large', status: 'error', error: { code: 'INPUT_TOO_LARGE' } }]);
+});
+
+test('batch bounds discovery before selecting a sorted subset', () => {
+  const many = 'data:text/javascript,' + encodeURIComponent(`
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    fs.opendir = async function* () {
+      for (let i = 0; i < 10001; i++) yield { name: String(i), isFile: () => true };
+    };
+    syncBuiltinESMExports();
+  `);
+  assert.match(run(batch(batchDir()), '', 2, { node: ['--import', many] }), /scan limit/);
+});
+
+test('batch rejects invalid inputs and keeps directory options local to batch', () => {
+  for (const args of [batch('-'), batch(emptyRecipe), batch(join(temp, 'missing')),
+    ['batch', temp], [...analyse, '--recursive'], [...detect, '--max-files', '1'],
+    [...batch(temp), '--max-depth', '1'], [...batch(temp), '--recipe', emptyRecipe],
+    ...['0', '1.5', '1001', '-1'].map(count => [...batch(temp), '--max-files', count])]) {
+    assert.doesNotMatch(run(args, '', 2), /private-|Error:/);
+  }
+});
 
 test('file and stdin reports match a direct SDK call and keep nested paths', async () => {
   const file = join(temp, 'sample file');
@@ -438,6 +542,7 @@ test('prints help and version on stdout', () => {
   assert.match(help.stdout, /decodebox identify/);
   assert.match(help.stdout, /decodebox auto-decode/);
   assert.match(help.stdout, /decodebox bake/);
+  assert.match(help.stdout, /decodebox batch/);
   assert.ok(help.stdout.includes(`${detectionLimit / 1024} KiB`));
   assert.equal(help.stderr, '');
   const version = spawnCli(['--version']);
@@ -549,7 +654,7 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
   const bin = join(cwd, 'decodebox.mjs');
   const crash = "setImmediate(() => { throw Error('secret'); });";
   function check(load, body, message, args = analyse, engineVersion = 'test', status = 3) {
-    const method = args[0] === 'auto-decode' ? 'autoDecode' : args[0];
+    const method = { 'auto-decode': 'autoDecode', batch: 'analyse' }[args[0]] ?? args[0];
     writeFileSync(join(cwd, 'sdk.mjs'), `export async function loadSdk() {
       ${load}
       return { engineVersion: ${JSON.stringify(engineVersion)}, buildId: 'test', capabilities: () => ({ maxInputLength: 10 }),
@@ -557,6 +662,10 @@ test('reports SDK failures, crashes and hangs as exit 3 without leaking details'
     }`);
     assert.equal(run(args, 'input', status, { bin }).trim(), message);
   }
+  const dir = batchDir();
+  writeFileSync(join(dir, 'sample'), 'abc');
+  check('', 'for (;;) {}', 'Batch analysis timed out after 1 s.', [...batch(dir), '--timeout', '1']);
+  check('', "throw Error('secret');", 'Batch analysis failed.', batch(dir));
   check("throw Error('secret');", '', 'DecodeBox SDK could not be loaded.');
   check('', 'for (;;) {}', 'Analysis timed out after 1 s.', [...analyse, '--timeout', '1']);
   check('', 'for (;;) {}', 'Detection timed out after 1 s.', [...detect, '--timeout', '1']);
