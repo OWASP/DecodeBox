@@ -1,8 +1,10 @@
 import { asBytes } from './bytes';
 
 
-export function hexdumpOf(value: string): string {
-  const bytes = asBytes(value);
+export function hexdumpOf(value: string, maxBytes?: number): string {
+  const allBytes = asBytes(value);
+  const bytes =
+    maxBytes !== undefined && maxBytes >= 0 ? allBytes.subarray(0, maxBytes) : allBytes;
   const lines: string[] = [];
 
   for (let offset = 0; offset < bytes.length; offset += 16) {

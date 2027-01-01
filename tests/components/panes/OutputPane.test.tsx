@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { t } from '../../../src/i18n/en';
 import { useStore } from '../../../src/store/useStore';
-import { OutputPane } from '../../../src/components/panes/OutputPane';
+import { OutputPane, MAX_HEXDUMP_BYTES } from '../../../src/components/panes/OutputPane';
+import { hexdumpOf } from '../../../src/engine';
 
 it('shows the original bytes in Hexdump even when the Raw text stays the same', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -398,6 +399,98 @@ it('keeps .txt extension when downloading short text matching 2- or 3-byte signa
     createObjectURL.mockRestore();
     revokeObjectURL.mockRestore();
     clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('bounds hexdumpOf when maxBytes is provided', () => {
+  const input = 'A'.repeat(48);
+  expect(hexdumpOf(input, 16).split('\n')).toHaveLength(1);
+  expect(hexdumpOf(input).split('\n')).toHaveLength(3);
+});
+
+it('bounds Hexdump rendering above MAX_HEXDUMP_BYTES while preserving full Raw and Copy output', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const initial = useStore.getState();
+
+  try {
+    const exactOutput = 'A'.repeat(MAX_HEXDUMP_BYTES);
+    useStore.setState({
+      steps: [{ uid: 'step-1', opId: 'to-hex', args: [], disabled: false }],
+      bakeResult: {
+        output: exactOutput,
+        outputType: 'text',
+        byteLength: MAX_HEXDUMP_BYTES,
+        durationMs: 1,
+        completedOperations: [],
+      },
+    });
+    await act(() => root.render(<OutputPane />));
+
+    const tabs = () => container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    act(() => tabs().item(1).click());
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(container.querySelector('pre')?.textContent).toContain('0000fff0');
+
+    const justOverOutput = 'A'.repeat(MAX_HEXDUMP_BYTES + 1);
+    await act(async () => {
+      useStore.setState({
+        bakeResult: {
+          output: justOverOutput,
+          outputType: 'text',
+          byteLength: justOverOutput.length,
+          durationMs: 1,
+          completedOperations: [],
+        },
+      });
+    });
+
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      'Showing first 65,536 B of 65,537 B in Hexdump. Use Raw view or Download for the full output.',
+    );
+
+    const oversizedOutput = 'A'.repeat(128 * 1024);
+    await act(async () => {
+      useStore.setState({
+        bakeResult: {
+          output: oversizedOutput,
+          outputType: 'text',
+          byteLength: oversizedOutput.length,
+          durationMs: 1,
+          completedOperations: [],
+        },
+      });
+    });
+
+    const notice = container.querySelector('[role="status"]');
+    expect(notice?.textContent).toBe(
+      'Showing first 64.0 KB of 128.0 KB in Hexdump. Use Raw view or Download for the full output.',
+    );
+    const hexText = container.querySelector('pre')?.textContent ?? '';
+    expect(hexText).toContain('0000fff0');
+    expect(hexText).not.toContain('00010000');
+
+    // Copy and Raw view still preserve the full output.
+    const copyButton = container.querySelector<HTMLButtonElement>(
+      `[aria-label="${t.output.copy}"]`,
+    )!;
+    await act(async () => {
+      copyButton.click();
+    });
+    expect(writeText).toHaveBeenCalledWith(oversizedOutput);
+
+    act(() => tabs().item(0).click());
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    expect(container.querySelector('pre')?.textContent).toBe(oversizedOutput);
+  } finally {
+    act(() => root.unmount());
+    useStore.setState(initial, true);
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
 });

@@ -28,6 +28,8 @@ function jsonPreview(text: string): { json: boolean; pretty: string } {
   }
 }
 
+export const MAX_HEXDUMP_BYTES = 64 * 1024;
+
 export function OutputPane() {
   const steps = useStore((s) => s.steps);
   const result = useStore((s) => s.bakeResult);
@@ -90,7 +92,22 @@ export function OutputPane() {
   type View = 'raw' | 'hexdump';
   const [view, setView] = useState<View>('raw');
 
-  const hexdump = useMemo(() => (view === 'hexdump' ? hexdumpOf(output) : ''), [view, output]);
+  const hexdump = useMemo(
+    () => (view === 'hexdump' ? hexdumpOf(output, MAX_HEXDUMP_BYTES) : ''),
+    [view, output],
+  );
+  const hexdumpTruncated = view === 'hexdump' && bytes.length > MAX_HEXDUMP_BYTES;
+  const hexdumpNotice = useMemo(() => {
+    if (!hexdumpTruncated) return '';
+    const shownFormatted = formatBytes(MAX_HEXDUMP_BYTES);
+    const totalFormatted = formatBytes(bytes.length);
+    return shownFormatted === totalFormatted
+      ? t.output.hexdumpTruncated(
+          `${MAX_HEXDUMP_BYTES.toLocaleString('en-US')} B`,
+          `${bytes.length.toLocaleString('en-US')} B`,
+        )
+      : t.output.hexdumpTruncated(shownFormatted, totalFormatted);
+  }, [hexdumpTruncated, bytes.length]);
 
   const copy = async () => {
     const requestId = ++copyRequestId.current;
@@ -298,14 +315,25 @@ export function OutputPane() {
                 <p className="font-mono text-micro text-faint">{t.output.imageNote}</p>
               </div>
             ) : (
-              <pre
-                className={cx(
-                  'p-3 font-mono text-[0.9375rem] leading-[1.7] text-text',
-                  view === 'raw' && wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre',
+              <>
+                {hexdumpTruncated && (
+                  <p
+                    role="status"
+                    className="border-b border-line px-3 py-1.5 font-mono text-micro"
+                    style={{ color: 'var(--amber)' }}
+                  >
+                    {hexdumpNotice}
+                  </p>
                 )}
-              >
-                {view === 'raw' ? json ? <JsonView source={pretty} /> : pretty : hexdump}
-              </pre>
+                <pre
+                  className={cx(
+                    'p-3 font-mono text-[0.9375rem] leading-[1.7] text-text',
+                    view === 'raw' && wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre',
+                  )}
+                >
+                  {view === 'raw' ? json ? <JsonView source={pretty} /> : pretty : hexdump}
+                </pre>
+              </>
             )}
           </div>
         </div>
