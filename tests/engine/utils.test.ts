@@ -85,6 +85,72 @@ describe('casing', () => {
     expect(await run('[K-`]', 'to-case-insensitive-regex')).toBe('[K-`k-z]');
   });
 
+  it('leaves the syntax of the expression alone when widening case', async () => {
+    expect(await run('\\s+', 'to-case-insensitive-regex')).toBe('\\s+');
+    expect(await run('\\d\\w\\b', 'to-case-insensitive-regex')).toBe('\\d\\w\\b');
+    expect(await run('\\x41\\u00e9', 'to-case-insensitive-regex')).toBe('\\x41\\u00e9');
+    expect(await run('\\p{L}+', 'to-case-insensitive-regex')).toBe('\\p{L}+');
+    expect(await run('\\k<name>', 'to-case-insensitive-regex')).toBe('\\k<name>');
+    expect(await run('a\\sb', 'to-case-insensitive-regex')).toBe('[aA]\\s[bB]');
+    // A doubled backslash is a literal one, so the letter after it is matched.
+    expect(await run('\\\\s', 'to-case-insensitive-regex')).toBe('\\\\[sS]');
+
+    const named = await run('(?<word>\\w+)', 'to-case-insensitive-regex');
+    expect(named).toBe('(?<word>\\w+)');
+    expect(() => new RegExp(named)).not.toThrow();
+  });
+
+  it('matches the same text as the original expression, ignoring case', async () => {
+    const cases: Array<[string, string[]]> = [
+      // One escape and a literal backslash before a letter are different.
+      ['\\s', ['a b', 'a\tb', 'ab']],
+      ['\\\\s', ['a\\s', 'a\\S', 'as']],
+      ['\\S+\\s\\d', ['abc 1', 'ABC 2', 'abc  1']],
+      // Literal letters and ranges still match either case.
+      ['café', ['café', 'CAFÉ', 'cafe']],
+      ['[a-z]+\\d{2,3}', ['abc12', 'ABC123', 'ABC1']],
+    ];
+
+    for (const [pattern, samples] of cases) {
+      const widened = await run(pattern, 'to-case-insensitive-regex');
+      const before = new RegExp(pattern, 'i');
+      const after = new RegExp(widened);
+      for (const sample of samples) {
+        expect({ pattern, sample, matched: after.test(sample) }).toEqual({
+          pattern,
+          sample,
+          matched: before.test(sample),
+        });
+      }
+    }
+  });
+
+  it('widens a letter that is two code units, such as 𐐀', async () => {
+    const widened = await run('𐐀', 'to-case-insensitive-regex');
+
+    expect(widened).toBe('[𐐨𐐀]');
+    // With the u flag and no i flag, the rewrite matches either case.
+    expect(new RegExp(widened, 'u').test('𐐀')).toBe(true);
+    expect(new RegExp(widened, 'u').test('𐐨')).toBe(true);
+    expect(new RegExp(widened, 'u').test('a')).toBe(false);
+    // A neighbouring hyphen still leaves the letter for the range passes.
+    expect(await run('𐐀-𐐨', 'to-case-insensitive-regex')).toBe('𐐀-𐐨');
+  });
+
+  it('keeps a named group and its backreference intact', async () => {
+    const pattern = '(?<word>\\w+)\\s+\\k<word>';
+    const widened = await run(pattern, 'to-case-insensitive-regex');
+
+    // The names survive, and the expression is still valid.
+    expect(widened).toBe('(?<word>\\w+)\\s+\\k<word>');
+    const expression = new RegExp(widened);
+    expect(expression.test('go go')).toBe(true);
+    expect(expression.test('go no')).toBe(false);
+    // A backreference stays case-sensitive, because JavaScript cannot make
+    // \k<name> ignore case without the i flag. Only literals are widened.
+    expect(expression.test('Go gO')).toBe(false);
+  });
+
   it('collapses a widened expression back', async () => {
     expect(
       await run('[sS]0[mM][eE][tT][hH]![nN][Gg] [wr][On][g]?', 'from-case-insensitive-regex'),

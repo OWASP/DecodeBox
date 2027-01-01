@@ -154,6 +154,76 @@ function expandAlphabetRange(input: string): string[] {
 
 const MAX_CASINGS = 20;
 
+// A letter inside the expression's own syntax is not a literal the expression
+// matches, so it stays as written: an escape (\s, \d, \x41, \u00e9, \p{L},
+// \k<name>), a named group ((?<name>...)) or a range bound such as a-z.
+function escapeEnd(input: string, start: number): number {
+  const next = input[start + 1];
+  if (next === undefined) return start + 1;
+  if ((next === 'p' || next === 'P' || next === 'u') && input[start + 2] === '{') {
+    const close = input.indexOf('}', start + 3);
+    return close === -1 ? input.length : close + 1;
+  }
+  if (next === 'k' && input[start + 2] === '<') {
+    const close = input.indexOf('>', start + 3);
+    return close === -1 ? input.length : close + 1;
+  }
+  if (next === 'x' && /^[0-9a-fA-F]{2}$/.test(input.slice(start + 2, start + 4))) {
+    return start + 4;
+  }
+  if (next === 'u' && /^[0-9a-fA-F]{4}$/.test(input.slice(start + 2, start + 6))) {
+    return start + 6;
+  }
+  if (next === 'c' && /[A-Za-z]/.test(input[start + 2] ?? '')) return start + 3;
+  return start + 2;
+}
+
+function widenCaseLiterals(input: string): string {
+  // Any letter with one lower and one upper form, not just ASCII: é and É.
+  // A letter like ß, whose capital is two letters, has no class to go in.
+  const widen = (letter: string): string => {
+    const lower = letter.toLowerCase();
+    const upper = letter.toUpperCase();
+    if (lower === upper || [...lower].length !== 1 || [...upper].length !== 1) return letter;
+    return `[${lower}${upper}]`;
+  };
+
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    // A letter can be one code point and two code units, as 𐐀 is, so read the
+    // whole code point and advance by its width.
+    const char = String.fromCodePoint(input.codePointAt(i) as number);
+
+    if (char === '\\') {
+      const end = escapeEnd(input, i);
+      out += input.slice(i, end);
+      i = end;
+      continue;
+    }
+
+    // (?<= and (?<! are lookbehinds, so only a real name follows (?<.
+    if (input.startsWith('(?<', i) && input[i + 3] !== '=' && input[i + 3] !== '!') {
+      const close = input.indexOf('>', i + 3);
+      const end = close === -1 ? input.length : close + 1;
+      out += input.slice(i, end);
+      i = end;
+      continue;
+    }
+
+    if (/\p{L}/u.test(char)) {
+      const besideRange = input[i - 1] === '-' || input[i + char.length] === '-';
+      out += besideRange ? char : widen(char);
+      i += char.length;
+      continue;
+    }
+
+    out += char;
+    i += char.length;
+  }
+  return out;
+}
+
 export const casingOperations: Operation[] = [
   {
     id: 'swap-case',
@@ -232,15 +302,7 @@ export const casingOperations: Operation[] = [
         throw new OperationError('Input is not a valid regular expression.');
       }
 
-      // Any letter with one lower and one upper form, not just ASCII: é and É.
-      // A letter like ß, whose capital is two letters, has no class to go in.
-      const literals = input.replace(/\p{L}/gu, (letter: string, offset: number) => {
-        if (input[offset - 1] === '-' || input[offset + letter.length] === '-') return letter;
-        const lower = letter.toLowerCase();
-        const upper = letter.toUpperCase();
-        if (lower === upper || [...lower].length !== 1 || [...upper].length !== 1) return letter;
-        return `[${lower}${upper}]`;
-      });
+      const literals = widenCaseLiterals(input);
 
       return literals
         .replace(
