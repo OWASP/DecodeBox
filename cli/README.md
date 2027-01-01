@@ -251,9 +251,9 @@ files, an unreadable file and two later files named `z-extra-a.txt` and
 | 3 | SDK verification, execution, timeout or output failure |
 | 4 | Incomplete `analyse` or `batch` report. Read the JSON on stdout |
 
-`--timeout` accepts 1 to 99999 whole seconds (default 60). For single-input commands, the timer starts after
-the CLI reads the input. All commands run in a worker so the CLI can stop even a
-synchronous SDK call. A timeout leaves stdout empty.
+`--timeout` accepts 1 to 99999 whole seconds (default 60). For single-input commands,
+the timer starts after the CLI reads the input. All commands run in a worker so
+the CLI can stop even a synchronous SDK call. A timeout leaves stdout empty.
 
 By default, diagnostics omit arguments, input and decoded data. Set
 `DECODEBOX_DEBUG=1` for SDK and execution stack traces, which may contain sensitive
