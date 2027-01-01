@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { analyse, flatten, hints, toMarkdown } from '../../src/engine/index';
+import { analyse, flatten, hints, inspect, toMarkdown } from '../../src/engine/index';
 import { extractIndicators } from '../../src/engine/analysis/indicators';
 import * as detection from '../../src/engine/detection/detect';
 import * as embedded from '../../src/engine/detection/embedded';
@@ -180,6 +180,110 @@ describe('analysis', () => {
         result.findings.map((f) => f.id),
         `missed ${expected} in ${input.slice(0, 32)}`,
       ).toContain(expected);
+    }
+  });
+
+  it('does not flag benign PEM/PGP blocks, dividers or prose as sql-injection', async () => {
+    const benign = [
+      '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END CERTIFICATE-----',
+      '-----BEGIN PGP PUBLIC KEY BLOCK-----\nmQENBFexampleKeyMaterial==\n-----END PGP PUBLIC KEY BLOCK-----',
+      "Don't forget to review the notes.\n\n---",
+      'Best regards,\nAlice\n-- ',
+      'Please select an option --',
+      "He said 'hello' -- and left",
+      'color: red; --primary: blue;',
+    ];
+
+    for (const input of benign) {
+      const analysed = await analyse(input);
+      const inspected = await inspect(input);
+
+      expect(analysed.findings.map((f) => f.id), `analyse() false positive on ${input}`).not.toContain(
+        'sql-injection',
+      );
+      expect(
+        inspected.analysis.findings.map((f) => f.id),
+        `inspect() false positive on ${input}`,
+      ).not.toContain('sql-injection');
+    }
+  });
+
+  it('still detects genuine sql-injection comment payloads through analyse() and inspect()', async () => {
+    const payloads = [
+      "admin'--",
+      "admin' --",
+      "admin')--",
+      "admin'-- -",
+      "user=admin'--&pass=123",
+      "' OR 'a'='a' --",
+      '1; DROP TABLE users --',
+      '1 OR 1=1 --',
+      Buffer.from('1; DROP TABLE users --').toString('base64'),
+    ];
+
+    for (const input of payloads) {
+      const analysed = await analyse(input);
+      const inspected = await inspect(input);
+
+      expect(analysed.findings.map((f) => f.id), `analyse() missed ${input}`).toContain(
+        'sql-injection',
+      );
+      expect(inspected.analysis.findings.map((f) => f.id), `inspect() missed ${input}`).toContain(
+        'sql-injection',
+      );
+    }
+  });
+
+  it('does not flag benign query parameters, cookies or key-value headers as command-injection', async () => {
+    const benign = [
+      'https://example.com/items?type=book&id=42',
+      'https://example.com/search?q=test&cat=news',
+      'Cookie: theme=dark; id=123',
+      'Cookie: theme=dark; id = 123',
+      'https://example.com/items?a=1&id-token=abc&id[]=42&cat.name=books',
+      'status=ok; id: 42',
+      'type=book&sh=1&nc=0&ls=true',
+    ];
+
+    for (const input of benign) {
+      const analysed = await analyse(input);
+      const inspected = await inspect(input);
+
+      expect(
+        analysed.findings.map((f) => f.id),
+        `analyse() false positive on ${input}`,
+      ).not.toContain('command-injection');
+      expect(
+        inspected.analysis.findings.map((f) => f.id),
+        `inspect() false positive on ${input}`,
+      ).not.toContain('command-injection');
+    }
+  });
+
+  it('still detects genuine command-injection chains through analyse() and inspect()', async () => {
+    const payloads = [
+      '1; id',
+      'foo; id\n=bar',
+      'https://example.com/ping?host=127.0.0.1;id&debug=1',
+      'foo && cat /etc/passwd',
+      'foo; cat</etc/passwd',
+      'x | whoami',
+      '`uname -a`',
+      "a; sh -c 'id'",
+      '$(id)',
+      Buffer.from('foo && cat /etc/passwd').toString('base64'),
+    ];
+
+    for (const input of payloads) {
+      const analysed = await analyse(input);
+      const inspected = await inspect(input);
+
+      expect(analysed.findings.map((f) => f.id), `analyse() missed ${input}`).toContain(
+        'command-injection',
+      );
+      expect(inspected.analysis.findings.map((f) => f.id), `inspect() missed ${input}`).toContain(
+        'command-injection',
+      );
     }
   });
 

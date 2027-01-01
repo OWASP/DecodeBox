@@ -217,7 +217,7 @@ const RULES: Rule[] = [
     test: (text) =>
       match(
         text,
-        /(?:'\s*(?:or|and)\s+'?\d+'?\s*=\s*'?\d|\bunion\s+(?:all\s+)?select\b|\bsleep\s*\(\s*\d|\bbenchmark\s*\(|\bwaitfor\s+delay\b|\bxp_cmdshell\b|--\s*$)/i,
+        /(?:'\s*(?:or|and)\s+'?\d+'?\s*=\s*'?\d|\bunion\s+(?:all\s+)?select\b|\bsleep\s*\(\s*\d|\bbenchmark\s*\(|\bwaitfor\s+delay\b|\bxp_cmdshell\b|[';](?:[ \t]*\))*[ \t]*(?<!-)--(?!-)(?:\+|[ \t]*(?:[-+][ \t]*)?(?=$|[\r\n&]))|(?:;[ \t]*(?:select|insert|update|delete|drop|alter|create|exec(?:ute)?|shutdown|declare)\b[^\n]{0,120}|\b(?:or|and)[ \t]+'?[a-z0-9_]+'?[ \t]*=[ \t]*'?[a-z0-9_]+'?)[ \t]*(?<!-)--(?!-)(?:\s|$|\+))/i,
       ),
   },
   {
@@ -249,7 +249,10 @@ const RULES: Rule[] = [
     detail: 'Shell metacharacters are chained onto a command in a way that runs a second one.',
     reference: 'CWE-78',
     test: (text) =>
-      match(text, /[;&|`]\s*(?:cat|ls|id|whoami|uname|nc|curl|wget|ping|sh|bash)\b|\$\(\s*(?:id|whoami|cat)\b/i),
+      match(
+        text,
+        /[;&|`]\s*(?:cat|ls|id|whoami|uname|nc|curl|wget|ping|sh|bash)\b(?![-.[:]|[ \t]*=)|\$\(\s*(?:id|whoami|cat)\b(?![-.[:]|[ \t]*=)/i,
+      ),
   },
   {
     id: 'ssrf-metadata',
