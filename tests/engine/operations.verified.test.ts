@@ -253,6 +253,16 @@ describe('line and selection operations cut where they say', () => {
 });
 
 describe('arithmetic and set operations compute the right numbers', () => {
+  it('keeps exact arithmetic for integers beyond the Number range', async () => {
+    const huge = '1' + '0'.repeat(400);
+    expect(await text(huge, 'sum')).toBe(huge);
+    expect(await text(`${huge} 1`, 'sum')).toBe((BigInt(huge) + 1n).toString());
+    expect(await text(`${huge} 2`, 'multiply')).toBe((BigInt(huge) * 2n).toString());
+    expect(await text(`-${huge} 1`, 'sum')).toBe((-BigInt(huge) + 1n).toString());
+    const hugeHex = 'f'.repeat(300);
+    expect(await text(`0x${hugeHex} 1`, 'sum')).toBe((BigInt(`0x${hugeHex}`) + 1n).toString());
+  });
+
   it('modular arithmetic', async () => {
     expect(await text('', ['modular-inverse', { 'Value (a)': '3', 'Modulus (m)': '11' }])).toContain('4');
     expect(
