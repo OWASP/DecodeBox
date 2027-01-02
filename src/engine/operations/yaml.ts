@@ -115,7 +115,7 @@ function parseFlow(text: string, line: number): Json {
     while (at < text.length && /\s/.test(text[at]!)) at++;
   }
 
-  function value(): Json {
+  function value(isKey = false): Json {
     skip();
     const ch = text[at];
     if (ch === '[') return sequence();
@@ -133,21 +133,19 @@ function parseFlow(text: string, line: number): Json {
       return scalar(text.slice(start, at), line);
     }
 
+    let compactColon: number | undefined;
     while (at < text.length) {
       const ch = text[at]!;
       if (ch === ',' || ch === ']' || ch === '}') break;
-      // YAML 1.2 allows ':' inside a flow plain scalar (e.g. a URL) unless it
-      // separates a key/value pair or precedes a flow indicator.
-      if (
-        ch === ':' &&
-        (at + 1 === text.length ||
-          /\s/.test(text[at + 1]!) ||
-          ',[]{}'.includes(text[at + 1]!))
-      ) {
-        break;
+      if (ch === ':') {
+        const next = text[at + 1];
+        if (next === undefined || /\s/.test(next) || ',[]{}'.includes(next)) break;
+        if (isKey) compactColon ??= at;
       }
       at++;
     }
+    // Prefer the delimiter in {a:b: 1}, falling back to the first colon for {key:value}.
+    if (text[at] !== ':' && compactColon !== undefined) at = compactColon;
     return scalar(text.slice(start, at), line);
   }
 
@@ -183,7 +181,7 @@ function parseFlow(text: string, line: number): Json {
       return out;
     }
     for (;;) {
-      const key = value();
+      const key = value(true);
       skip();
       if (text[at] !== ':') {
         throw new OperationError(`Expected ':' after a key in the flow mapping on line ${line}.`);
