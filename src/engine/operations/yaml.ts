@@ -115,7 +115,7 @@ function parseFlow(text: string, line: number): Json {
     while (at < text.length && /\s/.test(text[at]!)) at++;
   }
 
-  function value(): Json {
+  function value(isKey = false): Json {
     skip();
     const ch = text[at];
     if (ch === '[') return sequence();
@@ -133,7 +133,19 @@ function parseFlow(text: string, line: number): Json {
       return scalar(text.slice(start, at), line);
     }
 
-    while (at < text.length && !',]}:'.includes(text[at]!)) at++;
+    let compactColon: number | undefined;
+    while (at < text.length) {
+      const ch = text[at]!;
+      if (ch === ',' || ch === ']' || ch === '}') break;
+      if (ch === ':') {
+        const next = text[at + 1];
+        if (next === undefined || /\s/.test(next) || ',[]{}'.includes(next)) break;
+        if (isKey) compactColon ??= at;
+      }
+      at++;
+    }
+    // Prefer the delimiter in {a:b: 1}, falling back to the first colon for {key:value}.
+    if (text[at] !== ':' && compactColon !== undefined) at = compactColon;
     return scalar(text.slice(start, at), line);
   }
 
@@ -169,7 +181,7 @@ function parseFlow(text: string, line: number): Json {
       return out;
     }
     for (;;) {
-      const key = value();
+      const key = value(true);
       skip();
       if (text[at] !== ':') {
         throw new OperationError(`Expected ':' after a key in the flow mapping on line ${line}.`);

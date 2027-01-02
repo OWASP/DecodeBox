@@ -109,6 +109,28 @@ describe('YAML to JSON', () => {
     });
   });
 
+  it('reads colons inside unquoted flow scalars such as URLs', async () => {
+    const yaml = [
+      'urls: [http://example.com, https://example.org/path]',
+      'link: {home: http://example.com}',
+    ].join('\n');
+    expect(await toJson(yaml)).toEqual({
+      urls: ['http://example.com', 'https://example.org/path'],
+      link: { home: 'http://example.com' },
+    });
+  });
+
+  it('keeps compact flow mappings working with plain values and URLs', async () => {
+    expect(await toJson('map: {key:value}')).toEqual({ map: { key: 'value' } });
+    expect(await toJson('link: {home:http://example.com}')).toEqual({
+      link: { home: 'http://example.com' },
+    });
+  });
+
+  it('prefers a separate mapping delimiter over a colon inside a plain key', async () => {
+    expect(await toJson('map: {a:b: 1}')).toEqual({ map: { 'a:b': 1 } });
+  });
+
   it('reads literal and folded block scalars', async () => {
     const yaml = ['literal: |', '  line one', '  line two', 'folded: >', '  one', '  two', ''].join(
       '\n',
