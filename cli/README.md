@@ -13,6 +13,8 @@ Examples use a POSIX shell:
 decodebox analyse sample.b64 --json
 decodebox analyse - --json < sample.b64
 decodebox analyse sample.b64 --json --timeout 30
+decodebox batch ./challenge/ --max-files 3 --json
+decodebox batch ./logs/ --recursive --json
 decodebox detect sample.b64 --json
 decodebox detect - --json < sample.b64
 decodebox detect sample.b64 --json --timeout 30
@@ -24,8 +26,8 @@ decodebox bake sample.b64 --recipe recipe.json --json
 decodebox bake - --recipe recipe.json --json --include-output < sample.b64
 ```
 
-Use `-` for stdin. The CLI accepts files and stdin up to and including 4 MiB.
-Larger inputs exit with code 2.
+Single-input commands accept a file or `-` for stdin up to and including 4 MiB.
+Larger inputs exit with code 2. Batch takes a directory and reports oversize files individually.
 Empty input is valid. The command writes one JSON document to stdout and diagnostics
 to stderr. Each command versions its JSON schema independently.
 
@@ -188,6 +190,67 @@ while reporting `truncated: false`. Newer SDK builds on `main` flag a layer
 that exceeds this scan limit. When `truncated` is true, the CLI still writes
 valid JSON to stdout and exits with code 4.
 
+### Batch analysis
+
+`batch` runs the same analysis as `analyse` on each regular file. It skips symlinks,
+special files and the file receiving directly redirected stdout, if any.
+Subdirectories are included only with `--recursive`. Paths are
+relative to the requested directory, use `/` separators and are sorted by UTF-16
+code unit before applying `--max-files` (default 100, range 1 to 1000).
+Filenames are visible in the report. Raw and decoded content and individual
+indicator values are omitted.
+
+Save the report outside the scanned directory. PowerShell can create the output
+file before the scan starts and pipe stdout to it, so a report inside the
+directory can count toward `--max-files`.
+
+```powershell
+decodebox batch ./samples --max-files 1 --json > ./report.json
+```
+
+For example, `decodebox batch ./challenge/ --max-files 3 --json` with two readable
+files, an unreadable file and two later files named `z-extra-a.txt` and
+`z-extra-b.txt` returns exit 4 and a report like this:
+
+```json
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.4.0",
+  "buildId": "44cd2128bccb",
+  "truncated": true,
+  "limits": { "maxFiles": 3 },
+  "limitReached": "maxFiles",
+  "summary": { "attempted": 3, "successful": 2, "failed": 1 },
+  "files": [
+    {
+      "path": "challenge.b64", "status": "success", "truncated": false,
+      "findings": [], "indicatorCounts": { "url": 1, "domain": 1 }
+    },
+    {
+      "path": "data.hex", "status": "success", "truncated": false,
+      "findings": [], "indicatorCounts": {}
+    },
+    { "path": "private.txt", "status": "error", "error": { "code": "UNREADABLE_FILE" } }
+  ]
+}
+```
+
+- Each unreadable or oversized file consumes one attempt. Its error code is
+  `UNREADABLE_FILE` or `INPUT_TOO_LARGE`. Processing continues even after a failure.
+  If every attempted file fails, the report still lists the errors and exits 4.
+  An empty directory produces zero counts and exits 0.
+- Batch `truncated` is true only when the file cap skips eligible files. With
+  exactly three files in this example it would be false and `limitReached` would
+  be null. A successful row retains the SDK’s own `truncated` flag. Either kind
+  of truncation or any failed row gives exit 4.
+- Discovery scans at most 10,000 directory entries in total, including skipped
+  entries. If there are more, or a directory cannot be scanned, the sorted list
+  cannot be established. The command exits 2 without a report. A symlink as the
+  input directory is rejected.
+- Files are processed one at a time with the same byte limit as `analyse`.
+  One timeout covers discovery, reads and analysis. SDK or runtime failure
+  aborts the batch with exit 3 and no JSON report.
+
 ### Exit codes and diagnostics
 
 | Exit | Meaning |
@@ -195,11 +258,11 @@ valid JSON to stdout and exits with code 4.
 | 0 | Successful report, including detection or identification with no matches |
 | 2 | Invalid arguments, unreadable input or input over the size limit |
 | 3 | SDK verification, execution, timeout or output failure |
-| 4 | The SDK truncated analysis (`analyse` only). Read the partial JSON report on stdout |
+| 4 | Incomplete `analyse` or `batch` report. Read the JSON on stdout |
 
-`--timeout` accepts 1 to 99999 whole seconds (default 60). The timer starts after
-the CLI reads the input. All commands run in a worker so the CLI can stop even a
-synchronous SDK call. A timeout leaves stdout empty.
+`--timeout` accepts 1 to 99999 whole seconds (default 60). For single-input commands,
+the timer starts after the CLI reads the input. All commands run in a worker so
+the CLI can stop even a synchronous SDK call. A timeout leaves stdout empty.
 
 By default, diagnostics omit arguments, input and decoded data. Set
 `DECODEBOX_DEBUG=1` for SDK and execution stack traces, which may contain sensitive

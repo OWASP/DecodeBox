@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
+  appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -103,10 +103,22 @@ test('the installed command runs offline and rejects a modified SDK', async t =>
   const expected = await sdk.analyse(Buffer.from(large));
   assert.deepEqual(report.findings.map(f => f.id), expected.findings.map(f => f.id));
 
+  mkdirSync(join(cwd, 'samples'));
+  writeFileSync(join(cwd, 'samples', 'nested'), large);
+  const batch = invoke('batch', 'samples');
+  assert.equal(batch.status, 4, batch.stderr);
+  const result = JSON.parse(batch.stdout);
+  assert.equal(result.truncated, false);
+  assert.equal(result.limitReached, null);
+  assert.deepEqual(result.files, [{
+    path: 'nested', status: 'success', truncated: true,
+    findings: report.findings, indicatorCounts: report.indicatorCounts,
+  }]);
+
   appendFileSync(join(pkg, 'dist/decodebox.mjs'), '\n');
   await assert.rejects(loadSdk(), /SHA-256/);
-  for (const name of ['analyse', 'detect', 'identify', 'auto-decode', 'bake']) {
-    const corrupt = invoke(name, '-', '', name === 'bake' ? recipeOptions : []);
+  for (const name of ['analyse', 'detect', 'identify', 'auto-decode', 'bake', 'batch']) {
+    const corrupt = invoke(name, name === 'batch' ? 'samples' : '-', '', name === 'bake' ? recipeOptions : []);
     assert.equal(corrupt.status, 3);
     assert.equal(corrupt.stdout, '');
     assert.match(corrupt.stderr, /^DecodeBox SDK failed its integrity check\.\s*$/);

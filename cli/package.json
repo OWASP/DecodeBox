@@ -19,6 +19,7 @@
   "files": [
     "NOTICE",
     "worker.mjs",
+    "batch.mjs",
     "decodebox.mjs",
     "sdk.json",
     "sdk.mjs",
