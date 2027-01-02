@@ -5,6 +5,7 @@ import type { AnalyseOptions } from '../engine/analysis/types';
 import type { CtfOptions } from '../engine/ctf/types';
 import type { InspectOptions } from '../engine/inspect';
 import type { OperationArg, Recipe, RecipeStep } from '../engine/types';
+import { discoverInverse } from '../engine/core/rewrap';
 import { bytesToLatin1 } from '../engine/core/bytes';
 import { CHARSET_NAMES } from '../engine/core/charsets';
 import { runtime } from '../engine/runtime';
@@ -61,6 +62,34 @@ export interface Step {
   /** Set to true to skip execution. The SDK still validates the step. */
   disabled?: boolean;
 }
+
+/**
+ * Result of discovering the inverse of one operation step.
+ *
+ * `available` means an inverse step can be constructed; it does not guarantee
+ * byte-for-byte round-tripping. `requires-context` identifies information that
+ * must be supplied separately. `lossy` means the operation discarded information.
+ * `unsupported` means DecodeBox has no supported inverse mapping.
+ */
+export type InverseResult =
+  | {
+      status: 'available';
+      step: Step;
+    }
+  | {
+      status: 'requires-context';
+      inverseOpId: string;
+      missingContext: readonly string[];
+      reason: string;
+    }
+  | {
+      status: 'lossy';
+      reason: string;
+    }
+  | {
+      status: 'unsupported';
+      reason: string;
+    };
 
 /**
  * Error with a machine-readable `code` and a human-readable `message`. ES modules can import
@@ -378,6 +407,41 @@ export function getOperation(id: string) {
   const op = engine.getOperation(id);
   return op ? engine.publicDefinition(op) : null;
 }
+
+/**
+ * Discover the inverse of one operation step without executing it.
+ *
+ * @param step - A single operation step. Its operation ID and arguments are validated.
+ * @returns Whether an inverse can be constructed, requires additional context,
+ * is lossy, or is unsupported.
+ * @throws {@link DecodeBoxError} with `UNKNOWN_OPERATION` for an unknown operation,
+ * or `INVALID_INPUT` for invalid step arguments.
+ * @example
+ * ```js
+ * const result = DecodeBox.getInverse({ opId: "rot13", args: { Amount: 5 } });
+ * if (result.status === "available") {
+ *   console.log(result.step.args?.Amount); // 21
+ * }
+ * ```
+ * @category Operations and recipes
+ */
+export function getInverse(step: Step): InverseResult {
+  const prepared = prepare(step, 0);
+  const result = discoverInverse(prepared, engine.publicDefinitions());
+
+  if (result.status !== 'available') return result;
+
+  const target = engine.getOperation(result.step.opId);
+  const args = argumentValues(result.step.args, target?.args.length ?? result.step.args.length);
+
+  return {
+    status: 'available',
+    step: {
+      opId: result.step.opId,
+      args,
+    },
+  };
+}
 /**
  * Run a recipe when you need multiple steps, execution metadata, or the index of a failed step.
  *
@@ -596,6 +660,7 @@ export const DecodeBox = Object.freeze({
   capabilities,
   listOperations,
   getOperation,
+  getInverse,
   executeOperation,
   bake,
   detect,
