@@ -74,6 +74,15 @@ describe('Bacon cipher', () => {
       await run('abcdefghiJ', ['bacon-decode', { Translation: 'Case' }]),
     ).toBe('AB');
   });
+
+  it('inverts only encoded bits when keeping extra characters', async () => {
+    const args = { 'Keep extra characters': true, 'Invert translation': true };
+    expect(await run('A1', ['bacon-encode', args])).toBe('111111');
+    expect(await run('A0', ['bacon-encode', args])).toBe('111110');
+    expect(await run('A-B', ['bacon-encode', { ...args, Translation: 'A/B' }])).toBe(
+      'BBBBB-BBBBA',
+    );
+  });
 });
 
 describe('Bifid cipher', () => {
