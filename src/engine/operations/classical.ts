@@ -102,16 +102,15 @@ export const classicalOperations: Operation[] = [
       const alphabet = BACON_ALPHABETS[String(arg(args, 'Alphabet', 'Standard (I=J and U=V)'))];
       if (!alphabet) throw new OperationError('Unknown Bacon alphabet.');
 
+      const invert = arg(args, 'Invert translation', false);
       let out = input.replace(/./g, (char) => {
         const code = char.toUpperCase().charCodeAt(0) - 65;
         if (code < 0 || code > 25) return char;
         const mapped = alphabet.codes ? (alphabet.codes[code] as number) : code;
-        return mapped.toString(2).padStart(5, '0');
+        const bits = mapped.toString(2).padStart(5, '0');
+        return invert ? bits.replace(/[01]/g, (bit) => (bit === '0' ? '1' : '0')) : bits;
       });
 
-      if (arg(args, 'Invert translation', false)) {
-        out = out.replace(/[01]/g, (bit) => (bit === '0' ? '1' : '0'));
-      }
       if (!arg(args, 'Keep extra characters', false)) {
         out = (out.replace(/[^01]/g, '').match(/.{5}/g) ?? []).join(' ');
       }
