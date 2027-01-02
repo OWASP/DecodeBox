@@ -200,6 +200,14 @@ code unit before applying `--max-files` (default 100, range 1 to 1000).
 Filenames are visible in the report. Raw and decoded content and individual
 indicator values are omitted.
 
+Save the report outside the scanned directory. PowerShell can create the output
+file before the scan starts and pipe stdout to it, so a report inside the
+directory can count toward `--max-files`.
+
+```powershell
+decodebox batch ./samples --max-files 1 --json > ./report.json
+```
+
 For example, `decodebox batch ./challenge/ --max-files 3 --json` with two readable
 files, an unreadable file and two later files named `z-extra-a.txt` and
 `z-extra-b.txt` returns exit 4 and a report like this:
