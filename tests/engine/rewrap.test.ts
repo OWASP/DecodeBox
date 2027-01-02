@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { OPERATIONS } from '../../src/engine/operations/index';
-import { INVERSES, carryArgs, rewrap, whyNotInvertible } from '../../src/engine/core/rewrap';
+import {
+  INVERSES,
+  carryArgs,
+  discoverInverse,
+  rewrap,
+  whyNotInvertible,
+} from '../../src/engine/core/rewrap';
 import { bake } from '../../src/engine/core/bake';
 import type { RecipeStep } from '../../src/engine/types';
 
@@ -47,6 +53,86 @@ describe('the inverse table', () => {
   it('never claims a hash can be undone', () => {
     const hashes = OPERATIONS.filter((o) => o.category === 'Hashing').map((o) => o.id);
     expect(hashes.filter((id) => INVERSES[id])).toEqual([]);
+  });
+});
+
+describe('discoverInverse', () => {
+  it('constructs an available inverse and transforms its arguments', () => {
+    const original = step('rot13', { Amount: 5 });
+
+    const result = discoverInverse(original, OPERATIONS);
+
+    expect(result.status).toBe('available');
+    if (result.status !== 'available') return;
+
+    expect(result.step.opId).toBe('rot13');
+    expect(result.step.args.find((arg) => arg.name === 'Amount')?.value).toBe(21);
+  });
+
+  it('preserves ROT13 because it is self-inverse', () => {
+    const result = discoverInverse(step('rot13'), OPERATIONS);
+
+    expect(result.status).toBe('available');
+    if (result.status !== 'available') return;
+
+    expect(result.step.args.find((arg) => arg.name === 'Amount')?.value).toBe(13);
+  });
+
+  it('reports missing context for Bech32 decoding', () => {
+    const result = discoverInverse(step('from-bech32'), OPERATIONS);
+
+    expect(result).toMatchObject({
+      status: 'requires-context',
+      inverseOpId: 'to-bech32',
+      missingContext: ['Human-readable part'],
+    });
+
+    if (result.status === 'requires-context') {
+      expect('step' in result).toBe(false);
+    }
+  });
+
+  it('reports lossy operations explicitly', () => {
+    const result = discoverInverse(step('remove-whitespace'), OPERATIONS);
+
+    expect(result.status).toBe('lossy');
+    if (result.status !== 'lossy') return;
+
+    expect(result.reason).toMatch(/original whitespace is discarded/i);
+  });
+
+  it('reports unsupported operations separately from lossy ones', () => {
+    const result = discoverInverse(step('rot-n'), OPERATIONS);
+
+    expect(result.status).toBe('unsupported');
+  });
+
+  it('does not classify parity-bit as inherently lossy', () => {
+    const result = discoverInverse(step('parity-bit'), OPERATIONS);
+
+    expect(result.status).toBe('unsupported');
+  });
+
+  it('does not mutate the original step arguments', () => {
+    const original = step('rot13', { Amount: 5 });
+    const originalArgs = structuredClone(original.args);
+
+    discoverInverse(original, OPERATIONS);
+
+    expect(original.args).toEqual(originalArgs);
+  });
+
+  it('reports an unavailable inverse when its target is missing', () => {
+    const operationsWithoutBase64Encoder = OPERATIONS.filter(
+      (operation) => operation.id !== 'to-base64',
+    );
+
+    const result = discoverInverse(
+      step('from-base64'),
+      operationsWithoutBase64Encoder,
+    );
+
+    expect(result.status).toBe('unsupported');
   });
 });
 
