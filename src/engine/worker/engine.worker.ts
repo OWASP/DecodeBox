@@ -21,9 +21,13 @@ export type WorkerRequest =
   | { id: number; kind: 'inspect'; input: string; options?: InspectOptions }
   | { id: number; kind: 'hints'; input: string; options?: Partial<CtfOptions> };
 
+export type WorkerReadyMessage = { kind: 'ready' };
+
 export type WorkerResponse =
   | { id: number; ok: true; result: unknown }
   | { id: number; ok: false; error: string };
+
+export type WorkerMessage = WorkerReadyMessage | WorkerResponse;
 
 async function handle(request: WorkerRequest): Promise<unknown> {
   switch (request.kind) {
@@ -59,3 +63,5 @@ self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       self.postMessage(response);
     });
 });
+
+self.postMessage({ kind: 'ready' } satisfies WorkerReadyMessage);

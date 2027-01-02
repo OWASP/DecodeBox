@@ -210,6 +210,7 @@ function LayerRow({ layer, last }: { layer: Layer; last: boolean }) {
 export function CtfView() {
   const report = useStore((s) => s.ctf);
   const running = useStore((s) => s.ctfRunning);
+  const ctfError = useStore((s) => s.ctfError);
   const input = useStore((s) => s.input);
   const analysis = useStore((s) => s.analysis);
   const chain = useStore((s) => s.chain);
@@ -242,6 +243,16 @@ export function CtfView() {
         </header>
 
         <LayerFind />
+
+        {ctfError && (
+          <p
+            role="alert"
+            className="rounded-card border border-line bg-surface px-3 py-2 font-mono text-micro"
+            style={{ color: 'var(--red)' }}
+          >
+            {ctfError}
+          </p>
+        )}
 
         {flags.length > 0 && (
           <section
