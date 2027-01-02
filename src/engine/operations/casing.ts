@@ -117,7 +117,15 @@ function unescapeString(input: string): string {
   return input.replace(
     /\\(u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|[0-7]{1,3}|.)/g,
     (_match, body: string, braced?: string, unit?: string, byte?: string) => {
-      if (braced !== undefined) return String.fromCodePoint(parseInt(braced, 16));
+      if (braced !== undefined) {
+        const code = parseInt(braced, 16);
+        if (code > 0x10ffff) {
+          throw new OperationError(
+            `'\\u{${braced}}' is past the highest code point (0x10FFFF).`,
+          );
+        }
+        return String.fromCodePoint(code);
+      }
       if (unit !== undefined) return String.fromCharCode(parseInt(unit, 16));
       if (byte !== undefined) return String.fromCharCode(parseInt(byte, 16));
       if (/^[0-7]{1,3}$/.test(body)) return String.fromCharCode(parseInt(body, 8));

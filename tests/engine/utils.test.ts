@@ -140,6 +140,12 @@ describe('casing', () => {
     expect(await run(input, 'unescape-string')).toBe(expected);
   });
 
+  it('rejects braced unicode escapes past the highest code point with an OperationError', async () => {
+    expect(await failure('\\u{110000}', 'unescape-string')).toMatch(/highest code point/);
+    expect(await failure('\\u{FFFFFF}', 'unescape-string')).toMatch(/highest code point/);
+    expect(await run('a\\u{10FFFF}b', 'unescape-string')).toBe('a\u{10FFFF}b');
+  });
+
   it('expands character ranges', async () => {
     expect(await run('a-f', 'expand-alphabet-range')).toBe('abcdef');
     expect(await run('0-9', ['expand-alphabet-range', { Delimiter: ',' }])).toBe(
