@@ -1025,7 +1025,9 @@ describe('from-hex and from-binary on empty input', () => {
 
   it('only strips 0x at the start of a hex token', async () => {
     expect(await run('0x41 0x42', 'from-hex')).toBe('AB');
+    expect(await run('41 0x42', 'from-hex')).toBe('AB');
     expect(await run('0x41,0X42', 'from-hex')).toBe('AB');
+    expect(await run('0x41:0x42', 'from-hex')).toBe('AB');
     expect(await failure('410x42', 'from-hex')).toMatch(/not hex digits/);
     expect(await failure('0x410x42', 'from-hex')).toMatch(/not hex digits/);
   });

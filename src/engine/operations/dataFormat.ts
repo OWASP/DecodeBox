@@ -180,6 +180,7 @@ export const dataFormatOperations: Operation[] = [
     ],
     run: (input) => {
       if (input.length === 0) return bytesToLatin1(new Uint8Array(0));
+      // Only a leading 0x prefix belongs to a hex token; a mid-token 0x is invalid.
       const cleaned = input
         .replace(/(^|[\s,:;-])0x/gi, '$1')
         .replace(/[\s,:;-]/g, '');
