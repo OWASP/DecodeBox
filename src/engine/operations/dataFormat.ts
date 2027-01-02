@@ -180,7 +180,9 @@ export const dataFormatOperations: Operation[] = [
     ],
     run: (input) => {
       if (input.length === 0) return bytesToLatin1(new Uint8Array(0));
-      const cleaned = input.replace(/0x/gi, '').replace(/[\s,:;-]/g, '');
+      const cleaned = input
+        .replace(/(^|[\s,:;-])0x/gi, '$1')
+        .replace(/[\s,:;-]/g, '');
       if (cleaned.length === 0) throw new OperationError('No hex digits found.');
       if (cleaned.length % 2 !== 0) {
         throw new OperationError('Hex input has an odd number of digits.');
