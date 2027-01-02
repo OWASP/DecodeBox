@@ -220,6 +220,87 @@ const WHY_NOT: Readonly<Record<string, string>> = {
   ror13: 'it is a hash, not a rotation — the name is misleading',
 };
 
+export interface InverseContextRequirement {
+  inverseOpId: string;
+  missingContext: readonly string[];
+  reason: string;
+}
+
+export const INVERSE_CONTEXT_REQUIREMENTS: Readonly<
+  Record<string, InverseContextRequirement>
+> = {
+  'from-bech32': {
+    inverseOpId: 'to-bech32',
+    missingContext: ['Human-readable part'],
+    reason:
+      'The decoder does not retain the original human-readable part as an operation argument.',
+  },
+};
+
+export const LOSSY_INVERSES: Readonly<Record<string, string>> = {
+  'remove-whitespace': 'The original whitespace is discarded.',
+  'remove-null-bytes': 'The removed null bytes are not retained.',
+  'remove-diacritics': 'The original diacritics are not retained.',
+  'remove-line-numbers': 'The removed line numbers are not retained.',
+  'remove-ansi-escape-codes': 'The removed escape codes are not retained.',
+  unique: 'Duplicate values are discarded.',
+  'to-upper-case': 'The original letter casing is not retained.',
+  'to-lower-case': 'The original letter casing is not retained.',
+  'json-minify': 'The original formatting is not retained.',
+  'xml-minify': 'The original formatting is not retained.',
+  'sql-minify': 'The original formatting is not retained.',
+  'javascript-minify': 'The original formatting is not retained.',
+  'sort-json-keys': 'The original key order is not retained.',
+  'strip-exif': 'The removed metadata is not retained.',
+  'strip-http-headers': 'The removed headers are not retained.',
+
+  md2: 'Hash generation is one-way.',
+  md4: 'Hash generation is one-way.',
+  md5: 'Hash generation is one-way.',
+  'sha-0': 'Hash generation is one-way.',
+  'sha-1': 'Hash generation is one-way.',
+  'sha-256': 'Hash generation is one-way.',
+  'sha-384': 'Hash generation is one-way.',
+  'sha-512': 'Hash generation is one-way.',
+  sha3: 'Hash generation is one-way.',
+  keccak: 'Hash generation is one-way.',
+  shake: 'Hash generation is one-way.',
+  ripemd: 'Hash generation is one-way.',
+  sm3: 'Hash generation is one-way.',
+  'has-160': 'Hash generation is one-way.',
+  blake2b: 'Hash generation is one-way.',
+  blake2s: 'Hash generation is one-way.',
+  blake3: 'Hash generation is one-way.',
+  whirlpool: 'Hash generation is one-way.',
+  murmurhash3: 'Hash generation is one-way.',
+  'nt-hash': 'Hash generation is one-way.',
+  'lm-hash': 'Hash generation is one-way.',
+  bcrypt: 'Password hashing is one-way.',
+  scrypt: 'Password hashing is one-way.',
+  argon2: 'Password hashing is one-way.',
+  hmac: 'MAC generation is one-way.',
+  cmac: 'MAC generation is one-way.',
+  pbkdf2: 'Key derivation is one-way.',
+  'ascon-hash': 'Hash generation is one-way.',
+  'ascon-mac': 'MAC generation is one-way.',
+  ssdeep: 'Fuzzy hash generation does not preserve the original input.',
+  ctph: 'Fuzzy hash generation does not preserve the original input.',
+
+  'crc-32': 'Checksum generation is one-way.',
+  'crc-16': 'Checksum generation is one-way.',
+  'crc-checksum': 'Checksum generation is one-way.',
+  'adler-32': 'Checksum generation is one-way.',
+  'fletcher-8': 'Checksum generation is one-way.',
+  'fletcher-16': 'Checksum generation is one-way.',
+  'fletcher-32': 'Checksum generation is one-way.',
+  'fletcher-64': 'Checksum generation is one-way.',
+  'luhn-checksum': 'Checksum generation is one-way.',
+  'xor-checksum': 'Checksum generation is one-way.',
+  'tcp-ip-checksum': 'Checksum generation is one-way.',
+  'all-checksums': 'Checksum generation does not preserve the original input.',
+  'generate-all-hashes': 'Hash generation is one-way.',
+};
+
 const READ_ONLY_CATEGORIES = new Set([
   'Hashing',
   'Forensics',
@@ -272,6 +353,88 @@ export function carryArgs(target: OperationArg[], source: OperationArg[]): Opera
       ...(found.toggleValue !== undefined ? { toggleValue: found.toggleValue } : {}),
     };
   });
+}
+
+export type InverseDiscoveryResult =
+  | {
+      status: 'available';
+      step: {
+        opId: string;
+        args: OperationArg[];
+      };
+    }
+  | {
+      status: 'requires-context';
+      inverseOpId: string;
+      missingContext: readonly string[];
+      reason: string;
+    }
+  | {
+      status: 'lossy';
+      reason: string;
+    }
+  | {
+      status: 'unsupported';
+      reason: string;
+    };
+
+export function discoverInverse(
+  step: Pick<RecipeStep, 'opId' | 'args'>,
+  operations: readonly OperationDef[],
+): InverseDiscoveryResult {
+  const contextRequirement = INVERSE_CONTEXT_REQUIREMENTS[step.opId];
+
+  if (contextRequirement) {
+    return {
+      status: 'requires-context',
+      ...contextRequirement,
+    };
+  }
+
+  const lossyReason = LOSSY_INVERSES[step.opId];
+
+  if (lossyReason) {
+    const operation = operations.find((op) => op.id === step.opId);
+
+    return {
+      status: 'lossy',
+      reason: operation
+        ? `${operation.name} cannot be reversed: ${lossyReason}`
+        : lossyReason,
+    };
+  }
+
+  const rule = INVERSES[step.opId];
+
+  if (!rule) {
+    const operation = operations.find((op) => op.id === step.opId);
+
+    return {
+      status: 'unsupported',
+      reason: operation
+        ? `${operation.name} has no supported inverse mapping.`
+        : `No inverse mapping exists for "${step.opId}".`,
+    };
+  }
+
+  const target = operations.find((op) => op.id === rule.op);
+
+  if (!target) {
+    return {
+      status: 'unsupported',
+      reason: `The inverse operation "${rule.op}" is not in the catalogue.`,
+    };
+  }
+
+  const carried = carryArgs(target.args, step.args);
+
+  return {
+    status: 'available',
+    step: {
+      opId: target.id,
+      args: rule.args ? rule.args(carried, step.args) : carried,
+    },
+  };
 }
 
 export function rewrap(

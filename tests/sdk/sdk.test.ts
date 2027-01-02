@@ -5,6 +5,65 @@ import sdk from '../../src/sdk/index';
 import { browserProvider } from '../../src/engine/runtime/browser';
 import { argon2 } from '../../src/engine/operations/argon2';
 
+describe('getInverse', () => {
+  it('constructs an inverse ROT13 step with transformed arguments', () => {
+    const result = sdk.getInverse({
+      opId: 'rot13',
+      args: { Amount: 5 },
+    });
+
+    expect(result.status).toBe('available');
+    if (result.status !== 'available') return;
+
+    expect(result.step.opId).toBe('rot13');
+    expect(result.step.args?.Amount).toBe(21);
+  });
+
+  it('reports Bech32 decoding as requiring context', () => {
+    const result = sdk.getInverse({ opId: 'from-bech32' });
+
+    expect(result).toMatchObject({
+      status: 'requires-context',
+      inverseOpId: 'to-bech32',
+      missingContext: ['Human-readable part'],
+    });
+
+    if (result.status === 'requires-context') {
+      expect('step' in result).toBe(false);
+    }
+  });
+
+  it('reports lossy operations', () => {
+    const result = sdk.getInverse({ opId: 'remove-whitespace' });
+
+    expect(result.status).toBe('lossy');
+    if (result.status === 'lossy') {
+      expect(result.reason).toMatch(/whitespace/i);
+    }
+  });
+
+  it('distinguishes unsupported operations from lossy operations', () => {
+    const result = sdk.getInverse({ opId: 'rot-n' });
+
+    expect(result.status).toBe('unsupported');
+  });
+
+  it('throws UNKNOWN_OPERATION for an unknown operation ID', () => {
+    expect(() => sdk.getInverse({ opId: 'not-a-real-operation' })).toThrowError(
+      expect.objectContaining({ code: 'UNKNOWN_OPERATION' }),
+    );
+  });
+
+  it('throws INVALID_INPUT for invalid arguments', () => {
+    expect(() =>
+      sdk.getInverse({
+        opId: 'rot13',
+        args: { Amount: Infinity },
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
+});
+
 describe('public SDK v1', () => {
   it('exposes apiVersion, engineVersion, and buildId metadata', () => {
     expect(sdk.apiVersion).toBe('1.0.0');
