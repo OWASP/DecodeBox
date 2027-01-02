@@ -103,13 +103,51 @@ function clip(value: string): string {
   return value.length <= MAX_VALUE ? value : `${value.slice(0, MAX_VALUE)}…`;
 }
 
-export function extractIndicators(text: string, depth: number, path: string): Indicator[] {
+// Shared by the cap and the merge, so both agree on what counts as distinct.
+export function indicatorKey({ kind, value }: Pick<Indicator, 'kind' | 'value'>): string {
+  return `${kind}:${value.toLowerCase()}`;
+}
+
+/** Keys dropped by the per-kind cap. Each kind stops growing once it holds `limit + 1`. */
+export interface Omitted {
+  limit: number;
+  keys: Map<Indicator['kind'], Set<string>>;
+}
+
+/** The most distinct indicators of one kind that `layers` layers can list. */
+export function omittedTracker(layers: number): Omitted {
+  return { limit: MAX_PER_KIND * layers, keys: new Map() };
+}
+
+function recordOmitted({ limit, keys }: Omitted, kind: Indicator['kind'], key: string): void {
+  const dropped = keys.get(kind) ?? new Set<string>();
+  if (dropped.size <= limit) keys.set(kind, dropped.add(key));
+}
+
+/** True when at least one dropped indicator is missing from `listed`. */
+export function hasUnlisted({ limit, keys }: Omitted, listed: Indicator[]): boolean {
+  const listedKeys = new Set(listed.map(indicatorKey));
+  for (const dropped of keys.values()) {
+    // More than every layer together can list, so one is certainly missing.
+    if (dropped.size > limit) return true;
+    for (const key of dropped) if (!listedKeys.has(key)) return true;
+  }
+  return false;
+}
+
+export function extractIndicators(
+  text: string,
+  depth: number,
+  path: string,
+  omitted?: Omitted,
+): Indicator[] {
   if (text.length === 0) return [];
   const sample =
     text.length > INDICATOR_SCAN_LIMIT ? text.slice(0, INDICATOR_SCAN_LIMIT) : text;
   const found: Indicator[] = [];
 
   for (const rule of RULES) {
+    const seen = new Set<string>();
     let count = 0;
     // Check for a defanged separator or the character after an ellipsis at the cutoff.
     const source = rule.kind === 'ipv6' ? text.slice(0, sample.length + 4) : sample;
@@ -119,6 +157,18 @@ export function extractIndicators(text: string, depth: number, path: string): In
       if (value.length === 0) continue;
       if (rule.reject?.(value)) continue;
 
+      const key = indicatorKey({ kind: rule.kind, value });
+      if (!seen.has(key)) {
+        if (seen.size >= MAX_PER_KIND) {
+          if (omitted) recordOmitted(omitted, rule.kind, key);
+          continue;
+        }
+        seen.add(key);
+      } else if (count >= MAX_PER_KIND) {
+        continue;
+      }
+      count++;
+
       found.push({
         kind: rule.kind,
         value,
@@ -126,8 +176,6 @@ export function extractIndicators(text: string, depth: number, path: string): In
         depth,
         path,
       });
-
-      if (++count >= MAX_PER_KIND) break;
     }
   }
 
@@ -138,7 +186,7 @@ export function mergeIndicators(all: Indicator[]): Indicator[] {
   const byValue = new Map<string, Indicator>();
 
   for (const indicator of all) {
-    const key = `${indicator.kind}:${indicator.value.toLowerCase()}`;
+    const key = indicatorKey(indicator);
     const existing = byValue.get(key);
     if (!existing || indicator.depth < existing.depth) byValue.set(key, indicator);
   }

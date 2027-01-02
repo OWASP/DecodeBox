@@ -3,7 +3,13 @@ import type { Analysis, AnalyseOptions } from './types';
 import { DEFAULT_ANALYSE_OPTIONS, SEVERITY_ORDER } from './types';
 import { explore, type Spine } from './explore';
 import { flatten } from './report';
-import { extractIndicators, INDICATOR_SCAN_LIMIT, mergeIndicators } from './indicators';
+import {
+  extractIndicators,
+  hasUnlisted,
+  INDICATOR_SCAN_LIMIT,
+  mergeIndicators,
+  omittedTracker,
+} from './indicators';
 import { FINDING_SCAN_LIMIT, findIssues, mergeFindings } from './findings';
 
 export async function analyse(
@@ -21,9 +27,12 @@ export async function analyse(
   );
   const findingScanTruncated = all.some((node) => node.output.length > FINDING_SCAN_LIMIT);
 
+  const omitted = omittedTracker(all.length);
   const indicators = mergeIndicators(
-    all.flatMap((node) => extractIndicators(node.output, node.depth, node.path)),
+    all.flatMap((node) => extractIndicators(node.output, node.depth, node.path, omitted)),
   );
+  // A value dropped in one layer may still be listed from another.
+  const indicatorCapTruncated = hasUnlisted(omitted, indicators);
 
   const findings = mergeFindings(
     all.flatMap((node) => findIssues(node.output, node.depth, node.path, node.format)),
@@ -38,7 +47,8 @@ export async function analyse(
     indicators,
     findings,
     durationMs: runtime.now() - started,
-    truncated: truncated || indicatorScanTruncated || findingScanTruncated,
+    truncated:
+      truncated || indicatorScanTruncated || findingScanTruncated || indicatorCapTruncated,
   };
 }
 
