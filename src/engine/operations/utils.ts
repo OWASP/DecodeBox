@@ -37,8 +37,12 @@ interface NumericLine {
 
 function numericLine(line: string): NumericLine | null {
   let text = line.trim();
-  // Keep the prefixed integer forms accepted by Number, including hex offsets.
-  if (/^0(?:x[\da-f]+|b[01]+|o[0-7]+)$/i.test(text)) text = BigInt(text).toString();
+  // Keep the prefixed integer forms accepted by Number, including signed hex offsets.
+  const prefixed = /^([+-]?)0(x[\da-f]+|b[01]+|o[0-7]+)$/i.exec(text);
+  if (prefixed) {
+    const magnitude = BigInt(`0${prefixed[2]}`).toString();
+    text = prefixed[1] === '-' ? `-${magnitude}` : magnitude;
+  }
 
   const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
   if (!match || (!match[2] && !match[3])) return null;
