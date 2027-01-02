@@ -108,12 +108,38 @@ export function indicatorKey({ kind, value }: Pick<Indicator, 'kind' | 'value'>)
   return `${kind}:${value.toLowerCase()}`;
 }
 
-/** Distinct indicators dropped by the per-kind cap are added to `omitted` by key. */
+/** Keys dropped by the per-kind cap. Each kind stops growing once it holds `limit + 1`. */
+export interface Omitted {
+  limit: number;
+  keys: Map<Indicator['kind'], Set<string>>;
+}
+
+/** The most distinct indicators of one kind that `layers` layers can list. */
+export function omittedTracker(layers: number): Omitted {
+  return { limit: MAX_PER_KIND * layers, keys: new Map() };
+}
+
+function recordOmitted({ limit, keys }: Omitted, kind: Indicator['kind'], key: string): void {
+  const dropped = keys.get(kind) ?? new Set<string>();
+  if (dropped.size <= limit) keys.set(kind, dropped.add(key));
+}
+
+/** True when at least one dropped indicator is missing from `listed`. */
+export function hasUnlisted({ limit, keys }: Omitted, listed: Indicator[]): boolean {
+  const listedKeys = new Set(listed.map(indicatorKey));
+  for (const dropped of keys.values()) {
+    // More than every layer together can list, so one is certainly missing.
+    if (dropped.size > limit) return true;
+    for (const key of dropped) if (!listedKeys.has(key)) return true;
+  }
+  return false;
+}
+
 export function extractIndicators(
   text: string,
   depth: number,
   path: string,
-  omitted?: Set<string>,
+  omitted?: Omitted,
 ): Indicator[] {
   if (text.length === 0) return [];
   const sample =
@@ -134,7 +160,7 @@ export function extractIndicators(
       const key = indicatorKey({ kind: rule.kind, value });
       if (!seen.has(key)) {
         if (seen.size >= MAX_PER_KIND) {
-          omitted?.add(key);
+          if (omitted) recordOmitted(omitted, rule.kind, key);
           continue;
         }
         seen.add(key);

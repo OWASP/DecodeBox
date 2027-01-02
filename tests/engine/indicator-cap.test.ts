@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { analyse } from '../../src/engine/analysis';
+import {
+  extractIndicators,
+  hasUnlisted,
+  omittedTracker,
+} from '../../src/engine/analysis/indicators';
 
 const urls = (count: number) =>
   Array.from({ length: count }, (_, i) => `http://host${i}.example/x`);
@@ -49,5 +54,17 @@ describe('per-kind indicator cap', () => {
     expect(result.urls).toContain(last);
     expect(result.urls).toHaveLength(41);
     expect(result.truncated).toBe(false);
+  });
+
+  it('bounds overflow tracking for high-cardinality input', async () => {
+    const input = urls(5000);
+    const omitted = omittedTracker(1);
+    const listed = extractIndicators(input.join('\n'), 0, '', omitted);
+    expect(omitted.keys.get('url')?.size).toBe(41);
+    expect(hasUnlisted(omitted, listed)).toBe(true);
+
+    const result = await run(input);
+    expect(result.urls).toHaveLength(40);
+    expect(result.truncated).toBe(true);
   });
 });

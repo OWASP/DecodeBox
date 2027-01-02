@@ -5,9 +5,10 @@ import { explore, type Spine } from './explore';
 import { flatten } from './report';
 import {
   extractIndicators,
+  hasUnlisted,
   INDICATOR_SCAN_LIMIT,
-  indicatorKey,
   mergeIndicators,
+  omittedTracker,
 } from './indicators';
 import { FINDING_SCAN_LIMIT, findIssues, mergeFindings } from './findings';
 
@@ -26,13 +27,12 @@ export async function analyse(
   );
   const findingScanTruncated = all.some((node) => node.output.length > FINDING_SCAN_LIMIT);
 
-  const omitted = new Set<string>();
+  const omitted = omittedTracker(all.length);
   const indicators = mergeIndicators(
     all.flatMap((node) => extractIndicators(node.output, node.depth, node.path, omitted)),
   );
   // A value dropped in one layer may still be listed from another.
-  const listed = new Set(indicators.map(indicatorKey));
-  const indicatorCapTruncated = [...omitted].some((key) => !listed.has(key));
+  const indicatorCapTruncated = hasUnlisted(omitted, indicators);
 
   const findings = mergeFindings(
     all.flatMap((node) => findIssues(node.output, node.depth, node.path, node.format)),
