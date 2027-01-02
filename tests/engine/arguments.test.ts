@@ -1030,6 +1030,17 @@ describe('the remaining settings', () => {
     expect(out.split('\r\n')[0]).toHaveLength(20);
   });
 
+  it('encodes trailing space and tab so quoted-printable transport cannot strip them', () => {
+    expect(run('to-quoted-printable', 'abc ')).toBe('abc=20');
+    expect(run('to-quoted-printable', 'abc\t')).toBe('abc=09');
+    expect(run('from-quoted-printable', 'abc=20')).toBe('abc ');
+    expect(run('from-quoted-printable', 'abc=09')).toBe('abc\t');
+
+    const wrapped = run('to-quoted-printable', 'a'.repeat(75) + ' ');
+    expect(wrapped).toBe('a'.repeat(75) + '=\r\n=20');
+    expect(run('from-quoted-printable', wrapped)).toBe('a'.repeat(75) + ' ');
+  });
+
   it('can escape JSON without the surrounding quotes', () => {
     expect(run('json-escape', 'a"b')).toBe('"a\\"b"');
     expect(run('json-escape', 'a"b', { 'Include the quotes': false })).toBe('a\\"b');

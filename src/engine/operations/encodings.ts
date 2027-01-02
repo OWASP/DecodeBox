@@ -284,11 +284,24 @@ function toQuotedPrintable(text: string, width = 76): string {
   let out = '';
   let lineLength = 0;
   const usable = Math.max(4, width) - 1;
+  const hex = (byte: number) => `=${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+  const tokens = Array.from(bytes, (byte) =>
+    (byte >= 33 && byte <= 60) || (byte >= 62 && byte <= 126) || byte === 32 || byte === 9
+      ? String.fromCharCode(byte)
+      : hex(byte),
+  );
 
-  for (const byte of bytes) {
-    const literal =
-      (byte >= 33 && byte <= 60) || (byte >= 62 && byte <= 126) || byte === 32 || byte === 9;
-    const encoded = literal ? String.fromCharCode(byte) : `=${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+  for (let i = 0; i < tokens.length; i++) {
+    let encoded = tokens[i] as string;
+    // RFC 2045 §5.1 rule 3: trailing whitespace on an encoded line must be
+    // encoded, otherwise a transport agent may strip it.
+    if (
+      (encoded === ' ' || encoded === '\t') &&
+      (i === tokens.length - 1 ||
+        lineLength + encoded.length + (tokens[i + 1] as string).length > usable)
+    ) {
+      encoded = hex(bytes[i] as number);
+    }
 
     if (lineLength + encoded.length > usable) {
       out += '=\r\n';
