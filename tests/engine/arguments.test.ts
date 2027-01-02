@@ -181,6 +181,17 @@ describe('Sort', () => {
       '-2e500\n-.5\n-0\n+0.0\n0e9\n1e-500\n1e500\n.\n1e\n+',
     );
   });
+
+  it('orders signed hex, binary and octal prefixes by their numeric values', () => {
+    const input = '0x20\n-0x10\n5\n+0b101\n-0o17\n0o10\n-0b11';
+    const args = { Order: 'Numeric' };
+    const expected = '-0x10\n-0o17\n-0b11\n5\n+0b101\n0o10\n0x20';
+    expect(run('sort', input, args)).toBe(expected);
+    expect(run('sort', expected, { ...args, Reverse: true })).toBe(
+      '0x20\n0o10\n5\n+0b101\n-0b11\n-0o17\n-0x10',
+    );
+    expect(run('sort', '0x20\n-0x10\n5', args)).toBe('-0x10\n5\n0x20');
+  });
 });
 
 describe('Count occurrences', () => {
