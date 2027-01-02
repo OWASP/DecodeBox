@@ -374,12 +374,18 @@ function needsQuotes(text: string): boolean {
   return ['true', 'false', 'null', 'yes', 'no', 'on', 'off', '~'].includes(text.toLowerCase());
 }
 
-function emitScalar(value: Json): string {
+function emitScalar(value: Json, contentIndent = 0): string {
   if (value === null) return 'null';
   if (typeof value === 'boolean') return String(value);
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '.nan';
   const text = String(value);
-  if (text.includes('\n')) return `|-\n${text.replace(/\n$/, '').replace(/^/gm, '  ')}`;
+  if (text.includes('\n')) {
+    const trailingNewline = text.endsWith('\n');
+    const chomp = trailingNewline ? '|' : '|-';
+    const body = trailingNewline ? text.slice(0, -1) : text;
+    const indent = ' '.repeat(contentIndent);
+    return `${chomp}\n${body.replace(/^/gm, indent)}`;
+  }
   return needsQuotes(text) ? JSON.stringify(text) : text;
 }
 
@@ -392,9 +398,12 @@ function emit(value: Json, indent: number): string {
       .map((item) => {
         if (item !== null && typeof item === 'object') {
           const body = emit(item, indent + 2);
+          if (body === '{}' || body === '[]') {
+            return `${pad}- ${body}`;
+          }
           return `${pad}- ${body.slice(indent + 2)}`;
         }
-        return `${pad}- ${emitScalar(item)}`;
+        return `${pad}- ${emitScalar(item, indent + 2)}`;
       })
       .join('\n');
   }
@@ -412,15 +421,13 @@ function emit(value: Json, indent: number): string {
           const childIndent = Array.isArray(child) ? indent : indent + 2;
           return `${pad}${name}:\n${emit(child, childIndent)}`;
         }
-        const rendered = emitScalar(child);
-        return rendered.startsWith('|-')
-          ? `${pad}${name}: ${rendered.replace(/\n/g, `\n${pad}`)}`
-          : `${pad}${name}: ${rendered}`;
+        const rendered = emitScalar(child, indent + 2);
+        return `${pad}${name}: ${rendered}`;
       })
       .join('\n');
   }
 
-  return `${pad}${emitScalar(value)}`;
+  return `${pad}${emitScalar(value, indent + 2)}`;
 }
 
 export const yamlOperations: Operation[] = [
