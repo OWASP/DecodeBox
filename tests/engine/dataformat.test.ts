@@ -156,6 +156,13 @@ describe('binary-coded decimal', () => {
     ).toBe('1234567890');
   });
 
+  it('pads packed bytes on the left and preserves a real trailing zero', async () => {
+    const bytes = { 'Output format': 'Bytes' };
+    expect(await run('123', ['to-bcd', bytes])).toBe('00000001 00100011');
+    expect(await run('1230', ['to-bcd', bytes])).toBe('00010010 00110000');
+    expect(await run('123', 'to-bcd')).toBe('0001 0010 0011');
+  });
+
   it('round-trips odd-length packed numbers without adding a trailing zero', async () => {
     for (const format of ['Raw', 'Bytes'] as const) {
       expect(
